@@ -1,0 +1,9 @@
+name: _workspace
+publish_to: none
+
+environment:
+  sdk: ^3.13.7
+
+workspace:
+  - property_testing
+  - property_testing_cli
