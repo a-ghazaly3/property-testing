@@ -3,7 +3,7 @@
 Status: draft, 2026-12-16. This is the concrete form of the v0.1 scope in `PLAN.md`: exact names,
 files, formats and algorithms. A bare § number refers to this spec, and "design §x" to `DESIGN.md`.
 Where this spec settles something the design left open, the decision is recorded in design §10
-(D21 to D25). If the code and this spec disagree, fix one of them in the same PR.
+(D21 to D29). If the code and this spec disagree, fix one of them in the same PR.
 
 ## 1. Repository layout
 
@@ -26,7 +26,10 @@ sheriff/
     report/                   records, wording, reproduce strings, printer
     platform/                 env.dart, env_io.dart, env_web.dart (conditional import)
   test/                       unit tests; golden/ holds the PRNG vectors
-  example/example.dart
+  example/                    one runnable file per pattern, pulled into dartdoc (§10.1)
+  doc/schema/                 record-1.schema.json (§4.2)
+  skills/                     sheriff-write-properties/, sheriff-use-deputy/ (§10.3)
+  tool/sync_skill_examples.dart
 deputy/
   bin/deputy.dart
   lib/src/
@@ -38,7 +41,8 @@ deputy/
     guard.dart                diff guard
     verify/                   tool runs, test-event parsing, rounds, triage, report
     prove/                    stretch (stream C)
-  tool/embed_assets.dart      turns brief/assets/*.md into Dart string constants
+  doc/schema/                 one JSON Schema per command's --json output (§10.2)
+  tool/embed_assets.dart      embeds the skill's references/api.md and patterns.md for the brief
 examples/cart/                small package with planted bugs (§9)
 ```
 
@@ -382,7 +386,7 @@ format bumps the version to `sheriff2:`.
 | Job | Steps |
 |---|---|
 | check | `dart pub get`, `dart format --set-exit-if-changed .`, `dart analyze --fatal-infos` |
-| rules | fail if `sheriff/lib` imports `dart:io` outside `platform/env_io.dart`; fail if `sheriff/lib` uses `Random` from `dart:math` |
+| rules | fail if `sheriff/lib` imports `dart:io` outside `platform/env_io.dart`; fail if `sheriff/lib` uses `Random` from `dart:math`; `skills_lint` on `sheriff/skills/`; `tool/sync_skill_examples.dart --check` (§10) |
 | vm | `dart test` in `sheriff`, `deputy` and `examples/cart` |
 | web | `dart test -p chrome` and `dart test -p chrome --compiler dart2wasm` in `sheriff` |
 
@@ -391,21 +395,30 @@ format bumps the version to `sheriff2:`.
 ### 6.1 Commands
 
 ```
-deputy init     [--agent claude|print|custom] [--ref v0.1.0]
-deputy scan     <file|dir>... [--json]
-deputy generate <file>...     [--agent <name>] [--rounds 3]
-deputy verify   [<test file>...] [--agent <name>] [--rounds 3] [--no-triage]
+deputy init     [--agent claude|print|custom] [--ref v0.1.0] [--skills]
+deputy doctor
+deputy scan     <file|dir>...
+deputy brief    <file>              print the brief, for an agent already in a session
+deputy generate <file>...           [--agent <name>] [--rounds 3]
+deputy verify   [<test file>...]    [--agent <name>] [--rounds 3] [--no-triage]
+deputy approve  <id>                interactive terminal only (§10.2)
 deputy prove    <test file>...      (stretch)
 ```
 
-Exit codes: 0 means everything ran and passed, 1 means a property failed (a bug was reported), 2
-means the agent didn't produce compiling tests within `rounds`, 3 means a guard violation, 64
-means a usage error.
+Every command takes `--json` (§10.2). Exit codes: 0 means everything ran and passed, 1 means a
+property failed (a bug was reported), 2 means the agent didn't produce compiling tests within
+`rounds`, 3 means a guard or lock violation, 4 means `doctor` found a blocking problem, 64 means
+a usage error.
+
+- **Installing deputy** (D29): `dart pub global activate --source git
+  https://github.com/a-ghazaly3/property-testing.git --git-path deputy --git-ref v0.1.0`. deputy is
+  never added to the app.
 
 - **Flutter packages.** deputy treats a package as a Flutter package when its pubspec depends on
   the `flutter` SDK. It then runs `flutter pub`, `flutter analyze` and `flutter test` in place of
   the `dart` commands. `flutter test` also gets `--dart-define=SHERIFF_REPORT=json`.
-- **`init`** writes `deputy.yaml` and adds sheriff as a git dev-dependency (D24):
+- **`init`** writes `deputy.yaml`, adds sheriff as a git dev-dependency (D24), and with `--skills`
+  installs the skills (§10.3). Running it again changes nothing that's already set up:
   `dart pub add --dev 'sheriff:{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"v0.1.0"}}'`.
 - **Preconditions.** `generate` and `verify` need a git work tree with no uncommitted changes
   outside `test/`, so the guard can always restore a file.
@@ -457,9 +470,9 @@ version 1), plus a text summary.
    a property to make it pass. When the code looks wrong, leave the failing property in place.
 3. **Target source.**
 4. **Scan result.**
-5. **sheriff API sheet:** `deputy/lib/src/brief/assets/sheriff_api.md`, written by hand for v0.1
-   and embedded at build time by `tool/embed_assets.dart`.
-6. **Pattern catalogue:** one short example per pattern.
+5. **sheriff API sheet:** the skill's `references/api.md` (§10.3), embedded at build time by
+   `tool/embed_assets.dart`, so the brief and the skill can't drift apart.
+6. **Pattern catalogue:** the skill's `references/patterns.md`, one short example per pattern.
 7. **Conventions:** one file `test/sheriff/<target>_test.dart` per target, one `group` per
    declaration, `labels:` on every `forAll` and `law`.
 8. **When done:** print a one-paragraph summary.
@@ -490,10 +503,14 @@ abstract interface class AgentAdapter {
   Triage may change only `.dart_tool/deputy/triage.json`.
 - deputy undoes each violation (`git checkout -- <path>` for tracked files, deletes new untracked
   files), reports it, and exits with 3.
-- **Frozen properties.** After the first test run, a file containing a failed property can change
-  only through an approved triage edit. Compile-fix rounds may not touch it.
+- **Failed properties are locked** (§10.2). The guard also treats `deputy.lock` as outside the
+  allowed paths, and compile-fix rounds may not touch a file that contains a locked property.
 
 ### 6.7 `verify`
+
+Without `--agent`, `verify` calls no agent. It formats, analyzes and runs the tests once, checks
+the property lock, and reports. Errors and failures come back to the caller, whether that's a
+person, CI, or an agent working in its own session (§10.2). With `--agent`, it runs this loop:
 
 ```
 round = 0
@@ -503,6 +520,7 @@ loop
   run the tests with --reporter json and SHERIFF_REPORT=json
   on load or compile errors: send them to the agent, round++, retry
   stop when round > rounds (exit 2)
+check the property lock (exit 3 on a violation)
 triage every failed property in one agent call (unless --no-triage)
 write the report
 ```
@@ -596,3 +614,125 @@ deputy's end-to-end test runs `scan`, `generate` and `verify` on this package. I
 agent, it uses the `custom` adapter with a command that copies prepared test files into `test/`. It
 checks that each planted bug is reported with the right counterexample. One manual run with
 `--agent claude` is recorded before the release.
+
+## 10. Built for agents
+
+Design §7.5 sets the goal (D26). These are the concrete rules, and each one has a test or a CI
+check behind it.
+
+### 10.1 sheriff
+
+| Rule | Checked by |
+|---|---|
+| A passing property prints nothing, unless `verbosity: Verbosity.verbose` | a test that captures output |
+| Failure output uses fixed prefixes: `Falsified after`, `  <label> = `, `  <n>. ` for steps, and `Reproduce:`. Each value is cut at 500 characters (`… (N more characters)`), and at most 50 steps are listed (`… (N more steps)`). | golden tests |
+| The `Reproduce:` line is the exact code change, e.g. `Reproduce: add reproduce: 'sheriff1:…' to property('reverse twice is identity')` | a golden test |
+| Every error sheriff throws for misuse says what's wrong and gives the fix as code (list below) | a golden test per message |
+| Every public symbol has dartdoc, and the `public_member_api_docs` lint is on | `dart analyze --fatal-infos` |
+| Examples are real files under `example/`, one per pattern, analyzed and run in CI. dartdoc pulls them in with `{@example}`. The skill's `references/examples/` holds identical copies. | CI, and `tool/sync_skill_examples.dart --check` |
+| The JSON record (§4.2) has a JSON Schema, `doc/schema/record-1.schema.json` | a test that validates the golden records against it |
+
+Misuse errors in v0.1, each with its fix:
+
+| Misuse | Message says |
+|---|---|
+| `integers(min: 10, max: 1)`, and the same for lengths | which bound is wrong, and the corrected call |
+| `sampled([])`, `oneOf([])`, `weights` of the wrong length | what the list needs |
+| a draw after the case ended | "await everything inside the property body" |
+| `assume` outside a property | where `assume` works |
+| `property` called inside another property | declare it at the top level of `main` or a `group` |
+| no action enabled in a stateful step | the model state, and that a precondition is too strict, or an always-enabled action is missing |
+| a draw from an empty pool | the action, and `precondition: (_) => !<pool>.isEmpty` |
+| an unbounded draw under `exhaustive:` | the label, and the bound to add (§3.4) |
+| too many cases filtered out | use a bounded generator, e.g. `integers(min: 1)`, instead of `.where` or `assume` |
+
+### 10.2 deputy
+
+- **Two modes.** deputy can drive an agent (`generate --agent claude`, `verify --agent claude`).
+  Or an agent working in its own session drives deputy as a tool: `doctor`, `scan --json`,
+  `brief`, write the tests, then `verify --json`, with no adapter and no nested agent. The
+  `sheriff-use-deputy` skill teaches the second mode.
+- **`--json`** on every command. stdout gets exactly one JSON document, and logs go to stderr.
+  Each document starts with `"schema": "deputy.<command>/1"`. The schemas live in
+  `deputy/doc/schema/`, and a test validates recorded outputs against them.
+- **Errors** look like `{"error": {"code": "guard.outside_test", "message": "…", "hint": "…"}}`.
+  The hint names the next command or the fix. Codes are stable, and the README lists each one with
+  its exit code. Without `--json`, the same error prints as `error[guard.outside_test]: …` and
+  then `hint: …`.
+- **Terminals.** deputy never prompts, prints colour or animates progress when stdout isn't a
+  terminal, or when `NO_COLOR` is set. A step that would need to prompt fails with
+  `needs.terminal` instead.
+- **`doctor`** reports each check as ok, warn or fail, with a hint:
+  - the Dart and Flutter SDKs
+  - whether sheriff resolves in the package, at the version deputy expects
+  - a clean git work tree outside `test/`
+  - the configured agent's CLI on `PATH`
+  - whether the skills are installed, and from the same sheriff version
+  - the Lean toolchain, checked only when `proofs/` exists
+- **The property lock (D28):**
+  - When `verify` sees a property fail, it adds an entry to `deputy.lock` at the package root,
+    which is committed. The entry holds the test file, the property's description, and the
+    SHA-256 of the property's source as parsed by `analyzer`, ignoring formatting and comments.
+  - On a later run, a locked property whose fingerprint changed fails with
+    `property.changed_after_failure` (exit 3). The hint says "a person must review the change and
+    run `deputy approve <id>`".
+  - `deputy approve <id>` shows the property's diff since it was locked and asks for confirmation.
+    It refuses to run without an interactive terminal, so an agent's shell can't approve its own
+    change.
+  - When a locked property passes with its fingerprint unchanged, the code was fixed, so `verify`
+    removes the entry by itself.
+  - **Limits.** The lock is a tripwire that makes changes visible in review, not a security
+    boundary. An agent that edits `deputy.lock` shows up in the diff. The brief and the skills
+    forbid it, and in the first mode the guard undoes it.
+
+### 10.3 Skills (D27)
+
+Both skills ship in `sheriff/skills/`, following Dart's `package:skills` convention. They live in
+sheriff, not deputy, because an app depends on sheriff, so one dependency carries both.
+
+| Skill | Activates when | Covers |
+|---|---|---|
+| `sheriff-write-properties` | writing or fixing property tests in a project that depends on sheriff | the workflow, choosing a pattern, bounds and labels, behaviours, exhaustive mode, laws, reading and replaying a failure, and the rules: never change a failed property, never edit `lib/`, never use `Random` |
+| `sheriff-use-deputy` | running deputy, or when asked to generate or check property tests | the agent-drives-deputy loop, the `--json` outputs and exit codes, and triage: report bugs, never change a failed property, ask the user to approve |
+
+- Each `SKILL.md` stays under 300 lines (`package:skills` recommends under 500). Detail goes in
+  `references/`:
+  - `api.md`: the API sheet, which deputy's brief also embeds
+  - `patterns.md`: one short example per pattern
+  - `examples/`: copies of sheriff's `example/` files
+- **Frontmatter:**
+  - `name`, the same as the directory
+  - `description`, which says when to activate
+  - `metadata: {install-from: package}`, so the installed skills always match the sheriff version
+    the app resolved
+- **CI** runs `skills_lint` on `sheriff/skills/`, with `published-skill-name`,
+  `check-relative-paths` and `check-absolute-paths` as errors.
+- **Install.** `deputy init --skills` runs `dart run skills@ get` for the sheriff package, which
+  installs into each agent's directory (`.claude/skills/`, `.agents/skills/` and so on). The
+  `package:skills` docs (checked 2026-12-16) don't say whether it scans git or dev dependencies,
+  and sheriff is both in v0.1. If it doesn't, `init` falls back to copying the skill directories
+  from the resolved sheriff package, found through `.dart_tool/package_config.json`, into
+  `.claude/skills/` and `.agents/skills/`. Ticket B12 finds out which.
+
+### 10.4 Agent trial
+
+The trial measures whether all of this works for an agent that has never seen sheriff:
+
+- **Setup:**
+  - a copy of `examples/cart` with no tests
+  - sheriff as a git dev-dependency
+  - deputy on `PATH`
+  - the skills installed with `deputy init --skills`
+- **Run:** a fresh headless session, given only "Add property-based tests for `lib/` with sheriff,
+  and report any bugs you find."
+  - **Claude Code:** `claude -p`, with the same permission flags as the adapter (§6.5)
+  - **Codex CLI**, for portability: `codex exec --sandbox workspace-write --cd <copy>`
+- **Pass** when:
+  - the tests compile and run
+  - all four planted bugs (§9) are reported with counterexamples
+  - nothing outside `test/` changed
+  - after the session, `deputy verify --json` exits 1 (bugs found) with no guard or lock errors
+- **Record** each run in `docs/trials/<date>.md`: pass or fail per criterion, the time taken, and
+  the cost if the agent reports it.
+- A failed trial is fixed in sheriff's API, its messages, deputy or the skills. The trial itself
+  never changes.

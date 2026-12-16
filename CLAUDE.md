@@ -60,6 +60,9 @@ These are design decisions, not style preferences. Breaking one is a bug.
 - **The agent never writes theorem statements.** They come from the fixed law translator (§8.1).
 - **Verdict wording is fixed (§8.9).** Never write "bug-free", "verified" without saying what was
   verified, or a "percentage correct", in code, docs or report text.
+- **Built for agents (§7.5).** A passing property prints nothing. Every misuse error gives the fix
+  as code. Every deputy command takes `--json`, writes logs to stderr, and never prompts without a
+  terminal. The brief and the skills share one API sheet (`sheriff/skills/…/references/api.md`).
 - **Who runs what:** Dart runs all tests, random and exhaustive. Lean runs no tests. Its compiled
   models run only during the refinement check (§8.7).
 
