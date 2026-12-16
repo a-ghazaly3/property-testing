@@ -808,6 +808,7 @@ awaiting sign-off.
 | D27 | Agent skills ship inside the sheriff package (`sheriff/skills/`, named `sheriff-…`), are installed with `dart run skills@ get`, and are checked with `skills_lint`. Both skills live in sheriff, so one dependency carries them. | proposed | §7.4, `SPEC.md` §10.3 |
 | D28 | Once a property has failed, its fingerprint goes into `deputy.lock`. Changing it fails `deputy verify` until a person runs `deputy approve`, which only runs in an interactive terminal. | proposed | §7.3, `SPEC.md` §10.2 |
 | D29 | deputy is installed globally (`dart pub global activate`), not added to the app, so its `analyzer` dependency can't clash with the app's dependencies | proposed | §2, `SPEC.md` §6.1 |
+| D30 | sheriff supports Dart 3.5 and later (Flutter 3.24 and later), the lowest SDK a pub workspace member can declare. A CI job tests on 3.5.0. deputy's floor follows its `analyzer` version. | proposed | `SPEC.md` §5 |
 
 ## 11. Open questions
 

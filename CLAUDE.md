@@ -41,8 +41,13 @@ dart analyze                         # all packages
 dart format .                        # format
 (cd property_testing && dart test)   # tests run per package, not from the root
 (cd property_testing_cli && dart test)
+(cd property_testing && dart test -p chrome)                       # web (JS)
+(cd property_testing && dart test -p chrome --compiler dart2wasm)  # web (wasm)
 (cd property_testing_cli && dart run)
 ```
+
+The web runs need Chrome. If only Chromium is installed, set `CHROME_EXECUTABLE` to its path
+first (for example `/usr/bin/chromium`).
 
 ## Rules from the design
 
