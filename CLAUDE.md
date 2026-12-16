@@ -1,0 +1,63 @@
+# CLAUDE.md
+
+An AI-assisted property-based testing framework for Dart and Flutter. Properties can earn three
+verdicts: **tested** (random cases), **exhaustive** (every input within bounds) and **proven**
+(Lean-checked laws, linked back to the Dart code).
+
+**`docs/DESIGN.md` is the source of truth.** Read §1 (goal and principles), §10 (decisions so far)
+and §11 (open questions) before designing or building anything. Change the design there, not only
+in code or chat.
+
+## Layout
+
+A pub workspace (root `pubspec.yaml`, Dart SDK `^3.13.7`):
+
+| Directory | Today | Planned name (design §2) |
+|---|---|---|
+| `property_testing/` | Library starter (template code only) | `chell`: the engine |
+| `property_testing_cli/` | Console starter (template code only) | `aperture`: the agent-driven CLI |
+| (not created yet) | | `chell_flutter`: widget properties |
+
+Renaming the packages is milestone M0. The `property_testing` name is already taken on pub.dev, so
+don't publish under it.
+
+## Commands
+
+Run from the repo root unless noted:
+
+```sh
+dart pub get                         # resolves the whole workspace
+dart analyze                         # all packages
+dart format .                        # format
+(cd property_testing && dart test)   # tests run per package, not from the root
+(cd property_testing_cli && dart test)
+(cd property_testing_cli && dart run)
+```
+
+## Rules from the design
+
+These are design decisions, not style preferences. Breaking one is a bug.
+
+- **The engine stays pure Dart.** `chell/lib` must not import `dart:io`. Code that needs files (the
+  failure database) goes behind a conditional import. Everything must run on the VM, JS and wasm.
+- **Determinism.** Generators never call `Random` directly. Every random decision goes through the
+  test case as a recorded choice (§3.1). The PRNG uses only 32-bit operations, so a seed gives the
+  same sequence on every platform (§3.2).
+- **The agent proposes, a checker decides.** No agent output counts until a mechanical check
+  (compiler, `dart test`, Lean checker, gate, refinement) accepts it.
+- **aperture never lets an agent edit `lib/`, or weaken a property to make it pass.** Properties are
+  the spec.
+- **The agent never writes theorem statements.** They come from the fixed law translator (§8.1).
+- **Verdict wording is fixed (§8.9).** Never write "bug-free", "verified" without saying what was
+  verified, or a "percentage correct", in code, docs or report text.
+- **Who runs what:** Dart runs all tests, random and exhaustive. Lean runs no tests. Its compiled
+  models run only during the refinement check (§8.7).
+
+## Working in this repo
+
+- Another agent also works on this repo. `main` is the default and only long-lived branch. Work on a
+  branch off `origin/main`, push it, and merge through a PR. Never rewrite `main`.
+- Keep `docs/DESIGN.md` in step with decisions. When something is settled, add it to §10 and
+  remove it from §11. Keep section references (§x.y) valid when renumbering.
+- Use the team's vocabulary in code and docs: law, property, verdict, harness, behaviour, action,
+  model, refinement, gate.
