@@ -3,8 +3,8 @@
 Status: draft, 2026-12-16. Deadline: **Thursday 2026-12-24**, code freeze at noon.
 
 This plan cuts the design (`DESIGN.md`) down to what fits in eight days, and splits it into tickets.
-`SPEC.md` says exactly how each piece works: names, files, formats and algorithms. Every § number
-here refers to `DESIGN.md`. The decisions this plan relies on are D15 to D29 in §10.
+`SPEC.md` says exactly how each piece works: names, files, formats and algorithms. A bare § number
+refers to `DESIGN.md`. "spec §x" refers to `SPEC.md`, and so does the rest of a list it starts. The decisions this plan relies on are D15 to D30 in §10.
 
 ## Goal
 
@@ -18,15 +18,15 @@ the deadline and nothing else does (D15).
 
 | Area | What | Spec |
 |---|---|---|
-| Setup | Rename packages to `sheriff` and `deputy`, CI on VM, Chrome and wasm, the 32-bit PRNG | §1, §3.1, §5 |
-| Engine | Choices and spans, generators with edge bias, `property`, `forAll1`–`forAll4`, shrinker, failure report | §2, §3 |
-| Reproducibility | Seeds, `sheriff1:` reproduce strings, environment variables, JSON records | §2.3, §4 |
-| Insight | `assume`, `note`, `collect`, `classify`, `cover`, health checks | §2.2, §3.4 |
-| Stateful | Harness, behaviour, actions, invariants, pools | §2.5 |
-| Exhaustive | Exhaust phase for functions, representative sets, verdicts and fixed wording | §3.6, §4.3 |
-| Laws | `law1`–`law4` as an ordinary property API, so laws written now can be proven later | §2.1 |
-| deputy | `init`, `scan`, `generate` (Claude Code, `print`, `custom`), `verify` with triage | §6 |
-| Built for agents | Quiet, bounded output and fix-it errors in sheriff. In deputy: `--json` everywhere, `doctor`, `brief`, the property lock and a mode where an agent drives deputy. Two skills. An agent trial on `examples/cart`. | §10 |
+| Setup | Rename packages to `sheriff` and `deputy`, CI on VM, Chrome and wasm, the 32-bit PRNG | spec §1, §3.1, §5 |
+| Engine | Choices and spans, generators with edge bias, `property`, `forAll1`–`forAll4`, shrinker, failure report | spec §2, §3 |
+| Reproducibility | Seeds, `sheriff1:` reproduce strings, environment variables, JSON records | spec §2.3, §4 |
+| Insight | `assume`, `note`, `collect`, `classify`, `cover`, health checks | spec §2.2, §3.4 |
+| Stateful | Harness, behaviour, actions, invariants, pools | spec §2.5 |
+| Exhaustive | Exhaust phase for functions, representative sets, verdicts and fixed wording | spec §3.6, §4.3 |
+| Laws | `law1`–`law4` as an ordinary property API, so laws written now can be proven later | spec §2.1 |
+| deputy | `init`, `scan`, `generate` (Claude Code, `print`, `custom`), `verify` with triage | spec §6 |
+| Built for agents | Quiet, bounded output and fix-it errors in sheriff. In deputy: `--json` everywhere, `doctor`, `brief`, the property lock and a mode where an agent drives deputy. Two skills. An agent trial on `examples/cart`. | spec §10 |
 | App integration | sheriff properties in the target app's test suite, written through deputy and triaged | none |
 
 **Stretch, in this order:** stateful exhaustive, swarm testing, then the proven slice for laws over
@@ -90,7 +90,7 @@ reviewer checks.
 
 | # | Ticket | Needs | Done when | Day |
 |---|---|---|---|---|
-| A1 | Rename the packages, add `examples/cart` to the workspace, CI (spec §1, §5) | none | CI is green. The rules job fails on a planted `dart:io` import. | Thu |
+| A1 | Rename the packages, add `examples/cart` to the workspace, CI (spec §1, §5), and set sheriff's SDK floor to `^3.5.0` (D30) | none | CI is green, including the min-sdk job. The rules job fails on a planted `dart:io` import. | Thu |
 | A2 | Public API stubs with dartdoc (spec §2) | A1 | `dart analyze --fatal-infos` is clean with `public_member_api_docs` on, and every name in spec §2 exists | Thu |
 | A3 | PRNG (spec §3.1) | A1 | The golden vectors match on VM, Chrome and wasm | Thu |
 | A4 | Dependency smoke test in a throwaway Flutter app (risks R3, R8) | A2 | One property runs under `flutter test`, and the env var and `--dart-define` both reach sheriff. D20 records the outcome. | Thu |
@@ -189,4 +189,4 @@ the guard, the property lock, the fixed wording, the skills, or the Claude Code 
 - **The target app:** its repository, whether it's Dart or Flutter, and which logic to cover first.
   Needed Thursday.
 - **A third agent for stream C:** yes or no.
-- **Sign-off** on the proposed decisions D18 to D29 in §10.
+- **Sign-off** on the proposed decisions D18 to D30 in §10.

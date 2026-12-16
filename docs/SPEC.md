@@ -3,7 +3,7 @@
 Status: draft, 2026-12-16. This is the concrete form of the v0.1 scope in `PLAN.md`: exact names,
 files, formats and algorithms. A bare § number refers to this spec, and "design §x" to `DESIGN.md`.
 Where this spec settles something the design left open, the decision is recorded in design §10
-(D21 to D29). If the code and this spec disagree, fix one of them in the same PR.
+(D21 to D30). If the code and this spec disagree, fix one of them in the same PR.
 
 ## 1. Repository layout
 
@@ -389,6 +389,7 @@ format bumps the version to `sheriff2:`.
 | rules | fail if `sheriff/lib` imports `dart:io` outside `platform/env_io.dart`; fail if `sheriff/lib` uses `Random` from `dart:math`; `skills_lint` on `sheriff/skills/`; `tool/sync_skill_examples.dart --check` (§10) |
 | vm | `dart test` in `sheriff`, `deputy` and `examples/cart` |
 | web | `dart test -p chrome` and `dart test -p chrome --compiler dart2wasm` in `sheriff` |
+| min-sdk | resolve, analyze and test `sheriff` with Dart 3.5.0, its lowest supported SDK (D30) |
 
 ## 6. deputy
 
