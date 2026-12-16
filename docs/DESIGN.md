@@ -167,7 +167,7 @@ choices, so exhausting the space means walking the whole tree:
 
 ```dart
 property('discount never exceeds subtotal', (t) {
-  final cart = t.draw(carts(maxItems: 3, maxQty: 5), label: 'cart');
+  final cart = t.draw(carts(maxItems: 3, maxQty: 5, prices: [0, 1, 5, 99]), label: 'cart');
   final code = t.draw(enums(Promo.values), label: 'code');
   expect(applyPromo(cart, code).total, lessThanOrEqualTo(cart.subtotal));
 }, exhaustive: Exhaustive(budget: 200000));
@@ -538,9 +538,9 @@ agent involved. Only when refinement fails does `aperture prove` need the agent 
 Reports use fixed wording for each verdict:
 
 - **tested:** "held on 100 random cases (seed 4F2A…)"
-- **exhaustive:** "held for all 48,000 cases with at most 3 items and quantity ≤ 5"
+- **exhaustive:** "held for all 33,684 cases: up to 3 items, quantity 1–5, price in {0, 1, 5, 99}, every promo"
 - **proven:** "proven for all inputs, for a Lean model of `applyPromo`. The model matched the Dart
-  code on all 48,000 bounded cases and 10,000 random cases (VM)."
+  code on all 33,684 bounded cases and 10,000 random cases (VM)."
 
 Reports never say "bug-free" or "verified" without saying what was verified. A proven verdict
 still depends on:
