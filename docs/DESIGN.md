@@ -1,8 +1,10 @@
-# chell: design
+# sheriff: design
 
-Status: draft, 2026-12-16. `chell`, `chell_flutter` and `aperture` are working names, all free on
-pub.dev as of 2026-12-15. They come from Portal: Chell is the test subject who breaks every test
-chamber, and Aperture is the lab that builds the chambers.
+Status: draft, 2026-12-16. The names are `sheriff`, `sheriff_flutter` and `deputy` (D14). The
+idea behind them: you write the law, and the sheriff upholds it. `sheriff` is the engine that
+checks code against laws. `deputy` is the CLI that does the legwork: it hands work to an AI agent
+and brings the results back for the sheriff to check. Describe the tool as checking code against
+your laws, not "enforcing" them. It checks before code ships and blocks nothing at runtime.
 
 What has been settled so far is in §10 (Decisions so far), and what hasn't is in §11 (Open
 questions).
@@ -11,23 +13,23 @@ questions).
 
 There are two deliverables:
 
-1. **chell**: a pure-Dart property-based testing (PBT) framework for Dart and Flutter.
-2. **aperture**: a CLI that hands work to the user's preferred coding agent. The agent reads the
+1. **sheriff**: a pure-Dart property-based testing (PBT) framework for Dart and Flutter.
+2. **deputy**: a CLI that hands work to the user's preferred coding agent. The agent reads the
    files the user picks and writes the property tests for them: harness, behaviour, actions and
-   properties. aperture then checks that the result compiles and runs.
+   properties. deputy then checks that the result compiles and runs.
 
 Both lead to one goal: a property can earn a stronger **verdict** than "passed 100 random cases".
 
 | Verdict | Claim | Produced by |
 |---|---|---|
-| **tested** | Held on N random cases (seed S) | chell, any property (§3.3) |
-| **exhaustive** | Held for every input within stated bounds | chell, when the bounded space fits the budget (§3.5) |
-| **proven** | Machine-checked proof for all inputs, of a model that was checked against the Dart code | aperture with a proof backend (§8) |
+| **tested** | Held on N random cases (seed S) | sheriff, any property (§3.3) |
+| **exhaustive** | Held for every input within stated bounds | sheriff, when the bounded space fits the budget (§3.5) |
+| **proven** | Machine-checked proof for all inputs, of a model that was checked against the Dart code | deputy with a proof backend (§8) |
 
 The idea for **proven** comes from Bend (bend-lang.com), whose type checker is a proof checker:
 AI writes the code and the proof, and the checker, not the AI, decides whether it holds. Dart has no
-proof checker, so chell can't do this inside Dart. aperture can do it beside Dart instead: the agent
-translates the code and the law into Lean, the Lean checker verifies the proof, and chell checks
+proof checker, so sheriff can't do this inside Dart. deputy can do it beside Dart instead: the agent
+translates the code and the law into Lean, the Lean checker verifies the proof, and sheriff checks
 that the translation behaves like the real Dart code.
 
 **Principle: the agent proposes, a checker decides.** Every agent output must pass a mechanical
@@ -38,10 +40,10 @@ accepted on an agent's say-so.
 **Honest wording.** A verdict covers only the stated properties, never "the code has no bugs". The
 report wording is fixed (§8.9) so that tools and people can't overstate it.
 
-**Who runs what.** Dart runs every test. chell does both random and exhaustive runs, with no Lean
+**Who runs what.** Dart runs every test. sheriff does both random and exhaustive runs, with no Lean
 involved. Lean runs no tests at all. A proof is a logical argument that covers infinitely many
 inputs at once, much as a maths proof covers every number without trying each one. Lean code is
-executed in exactly one place: the refinement check (§8.7), where chell generates the inputs and
+executed in exactly one place: the refinement check (§8.7), where sheriff generates the inputs and
 compares the real Dart function against the compiled Lean model.
 
 **Nobody on the team reads Lean.** Laws are written in Dart (§8.1). Their Lean statements come from
@@ -68,7 +70,7 @@ From the survey of existing packages (full list with links in §12):
 - **temporal_prop** does model checking of temporal-logic formulas. It doesn't prove ordinary
   properties of Dart functions.
 
-chell's aim is a feature set on par with hegel in pure Dart, running wherever `package:test` runs
+sheriff's aim is a feature set on par with hegel in pure Dart, running wherever `package:test` runs
 (VM, JS, wasm, Flutter). No other package generates tests through an agent. The closest is
 temporal_prop's `temporal_hunt`, which uses coverage to steer generators and doesn't write tests.
 None of them offers exhaustive verdicts, or links a property test to a machine-checked proof.
@@ -77,20 +79,20 @@ None of them offers exhaustive verdicts, or links a property test to a machine-c
 
 | Package | Contents | Depends on |
 |---|---|---|
-| `chell` | Engine, generators, `package:test` integration, stateful testing | `test`, `meta` |
-| `chell_flutter` | Widget properties, stateful widget behaviours, Flutter generators | `chell`, `flutter_test` |
-| `aperture` | CLI: scan, generate through an agent, verify, prove | `chell`, `analyzer`, `args`, `path` |
+| `sheriff` | Engine, generators, `package:test` integration, stateful testing | `test`, `meta` |
+| `sheriff_flutter` | Widget properties, stateful widget behaviours, Flutter generators | `sheriff`, `flutter_test` |
+| `deputy` | CLI: scan, generate through an agent, verify, prove | `sheriff`, `analyzer`, `args`, `path` |
 
-- Exhaustive mode lives in `chell` (pure Dart, every platform). Proofs live only in `aperture`,
+- Exhaustive mode lives in `sheriff` (pure Dart, every platform). Proofs live only in `deputy`,
   because they need an external toolchain (Lean via `elan`). A project that never runs
-  `aperture prove` never needs Lean.
+  `deputy prove` never needs Lean.
 
-- `chell/lib` must not import `dart:io`. The failure database needs files, so it sits behind a
+- `sheriff/lib` must not import `dart:io`. The failure database needs files, so it sits behind a
   conditional import: real storage on the VM, a no-op on web.
-- `chell_flutter` has to be a separate package. `testWidgets` runs in a `FakeAsync` zone, and
+- `sheriff_flutter` has to be a separate package. `testWidgets` runs in a `FakeAsync` zone, and
   `flutter_test` pins `test_api`. A core that depended on it would inherit that pin.
-- Workspace changes: rename `property_testing` to `chell` and `property_testing_cli` to `aperture`.
-  `chell_flutter` comes later, and CI will need the Flutter SDK for it.
+- Workspace changes: rename `property_testing` to `sheriff` and `property_testing_cli` to `deputy`.
+  `sheriff_flutter` comes later, and CI will need the Flutter SDK for it.
 
 ## 3. Core engine
 
@@ -123,7 +125,7 @@ Consequences:
 
 ### 3.2 Random numbers
 
-chell ships its own PRNG that uses only 32-bit operations, e.g. xoshiro128** or PCG32 with
+sheriff ships its own PRNG that uses only 32-bit operations, e.g. xoshiro128** or PCG32 with
 split multiplication. A seed then produces the same sequence on VM, JS and wasm, where ints are
 53-bit doubles and bitwise operations truncate to 32 bits. Reproduce strings must not depend on how
 `dart:math`'s `Random` is implemented.
@@ -203,7 +205,7 @@ Outcomes:
 include one value from each kind of input the type allows: negative, zero, small, large, the
 minimum and the maximum. Bounded generators therefore default to their extremes and the values
 around them (e.g. `min`, `min + 1`, -1, 0, 1, `max - 1`, `max`) unless the user lists values
-explicitly. chell warns when explicit values leave out a kind of value the type allows, such as
+explicitly. sheriff warns when explicit values leave out a kind of value the type allows, such as
 negative numbers for an `int`. The report always names the exact bounds, so the verdict can't be
 mistaken for "every possible input".
 
@@ -222,7 +224,7 @@ every sequence instead.
 ## 4. API sketch
 
 ```dart
-import 'package:chell/chell.dart';
+import 'package:sheriff/sheriff.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -243,7 +245,7 @@ Failure output: the original `expect` error and stack trace, followed by:
 ```
 Falsified after 37 cases, shrunk 112 times.
   xs = [0, -1]
-Reproduce: property('reverse twice is identity', ..., reproduce: 'chell1:AXic...')
+Reproduce: property('reverse twice is identity', ..., reproduce: 'sheriff1:AXic...')
 ```
 
 ### `TestCase` (`t`)
@@ -278,10 +280,10 @@ Reproduce: property('reverse twice is identity', ..., reproduce: 'chell1:AXic...
 | `database` | `true`, `false`, or a path. |
 | `exhaustive` | `Exhaustive(budget:, maxSteps:, mergeStates:)` turns on the exhaust phase (§3.5). |
 
-Environment variables override the source: `CHELL_SEED`, `CHELL_RUNS`, `CHELL_DB`, and
-`CHELL_REPORT=json`. The last one emits a machine-readable report, which aperture uses. Each
+Environment variables override the source: `SHERIFF_SEED`, `SHERIFF_RUNS`, `SHERIFF_DB`, and
+`SHERIFF_REPORT=json`. The last one emits a machine-readable report, which deputy uses. Each
 property in the report has a `verdict` (`tested` or `exhaustive`) plus its evidence: case count,
-seed, bounds, and whether states were merged. aperture adds `proven` entries itself (§8.8).
+seed, bounds, and whether states were merged. deputy adds `proven` entries itself (§8.8).
 
 ### Generators (v1)
 
@@ -304,7 +306,7 @@ for doubles.
 
 ## 5. Stateful testing: harness, behaviour, actions, properties
 
-These four terms are also the structure aperture generates.
+These four terms are also the structure deputy generates.
 
 - **Harness**: creates and disposes the real system under test (SUT). May be async.
 - **Behaviour**: the model, a small and obviously correct version of the SUT's state, plus the
@@ -363,7 +365,7 @@ makes it the easiest thing to prove. The stateful test checks that the SUT match
 proof (§8.2) can then show the model keeps every property in every reachable state, with no step
 limit. The overall method is **prove the model, test the refinement**.
 
-## 6. chell_flutter
+## 6. sheriff_flutter
 
 - `widgetProperty('...', (t, tester) async { ... })` wraps `testWidgets`. The engine loop runs
   inside the `testWidgets` body, so there are no real timers.
@@ -381,17 +383,17 @@ limit. The overall method is **prove the model, test the refinement**.
   - random-action ("monkey") testing driven by the semantics tree
   - accessibility guideline checks
 
-## 7. aperture: agent-driven test generation
+## 7. deputy: agent-driven test generation
 
-The user points aperture at files. aperture collects context, gives the user's agent a precise
+The user points deputy at files. deputy collects context, gives the user's agent a precise
 brief, then checks the agent's output until it compiles and runs.
 
 ```
-aperture init                                  # choose an agent, write aperture.yaml
-aperture scan lib/cart.dart                    # static analysis, no AI
-aperture generate lib/cart.dart [--agent ...]  # brief the agent, then verify
-aperture verify test/chell/cart_test.dart      # format, analyze, run, triage
-aperture prove test/chell/cart_test.dart       # prove the laws in the file (§8)
+deputy init                                   # choose an agent, write deputy.yaml
+deputy scan lib/cart.dart                     # static analysis, no AI
+deputy generate lib/cart.dart [--agent ...]   # brief the agent, then verify
+deputy verify test/sheriff/cart_test.dart     # format, analyze, run, triage
+deputy prove test/sheriff/cart_test.dart      # prove the laws in the file (§8)
 ```
 
 ### 7.1 scan (static, `package:analyzer`)
@@ -419,21 +421,21 @@ Each candidate also gets the strongest verdict it could reach:
 
 ### 7.2 generate
 
-aperture builds a brief containing:
+deputy builds a brief containing:
 
 - the target source
 - the scan result
-- the chell API reference for the installed version, shipped inside aperture
+- the sheriff API reference for the installed version, shipped inside deputy
 - a catalogue of property patterns
 - the output conventions: file locations, naming, and the harness / behaviour / actions /
   properties layout
 
 It then runs the agent through an adapter (§7.4). The agent may write only under `test/`, and
-aperture checks the diff afterwards.
+deputy checks the diff afterwards.
 
 ### 7.3 verify loop
 
-1. `dart format`, `dart analyze`, then `dart test` with `CHELL_REPORT=json`.
+1. `dart format`, `dart analyze`, then `dart test` with `SHERIFF_REPORT=json`.
 2. Compile or analysis errors go back to the agent, for at most N rounds.
 3. Failing properties are triaged, not "fixed". Using the shrunk counterexample, the agent
    classifies each failure as:
@@ -444,7 +446,7 @@ aperture checks the diff afterwards.
 4. The agent never edits `lib/` and never quietly weakens a property to make it pass. The
    properties act as the spec.
 5. The final report lists what was generated, which targets are covered, and the bugs found.
-6. If the project has proofs, `aperture verify --proofs` also reruns the checker gate (§8.6) and
+6. If the project has proofs, `deputy verify --proofs` also reruns the checker gate (§8.6) and
    the refinement check (§8.7). Neither step needs an agent, so it can run in CI.
 
 ### 7.4 Agent adapters
@@ -454,15 +456,15 @@ how to tell when it has finished.
 
 - **Built-in (planned):** Claude Code, Codex CLI, Gemini CLI. The exact headless flags will be
   confirmed when each adapter is implemented.
-- **`custom`:** a command template in `aperture.yaml`, e.g. `my-agent --prompt-file {brief}`.
+- **`custom`:** a command template in `deputy.yaml`, e.g. `my-agent --prompt-file {brief}`.
 - **`print`:** writes the brief to a file or stdout, for any agent or chat UI.
 
-The same knowledge also ships for use from inside an agent session, not only through aperture:
+The same knowledge also ships for use from inside an agent session, not only through deputy:
 
 - as an agent skill (`SKILL.md`, following Dart's `package:skills` convention)
-- possibly as an MCP server (`aperture mcp`) exposing `scan`, `verify` and `run` tools
+- possibly as an MCP server (`deputy mcp`) exposing `scan`, `verify` and `run` tools
 
-### 7.5 What aperture needs from chell
+### 7.5 What deputy needs from sheriff
 
 Agents generate correct code more reliably when the API cooperates:
 
@@ -471,13 +473,13 @@ Agents generate correct code more reliably when the API cooperates:
 - Error messages that say what to do, e.g. "95% of inputs were filtered out; use
   `integers(min: 1)` instead of `.where((n) => n > 0)`".
 - A stable JSON report format.
-- An API reference generated from dartdoc and pinned to the chell version.
+- An API reference generated from dartdoc and pinned to the sheriff version.
 
 ## 8. Laws and proofs
 
 This section covers the **proven** verdict. A **law** is a property written in a restricted,
 readable Dart style. It runs in `dart test` like any other property, so it always gets at least the
-tested verdict, or exhaustive if it's bounded. `aperture prove` tries to upgrade it to proven.
+tested verdict, or exhaustive if it's bounded. `deputy prove` tries to upgrade it to proven.
 
 ### 8.1 Laws in Dart
 
@@ -492,7 +494,7 @@ law2('promo never exceeds subtotal',
 ```
 
 - `law1` to `law4` follow the shape of `forAll`.
-- **The generators decide only what chell runs.** They don't limit the proof. The theorem covers
+- **The generators decide only what sheriff runs.** They don't limit the proof. The theorem covers
   **every** value of the parameter types that passes the `assume` lines, not just the generator's
   values.
 - The body is restricted, so that it can be translated mechanically:
@@ -504,10 +506,10 @@ law2('promo never exceeds subtotal',
   - arithmetic, comparisons, `==`, `&&`, `||`, `!` and conditional expressions
   - fields of records and of classes with `final` fields
   - collection literals
-- A law outside the subset still runs as a test. `aperture scan` and `aperture prove` point to the
+- A law outside the subset still runs as a test. `deputy scan` and `deputy prove` point to the
   unsupported part, and the verdict stays tested or exhaustive.
 
-**The translator.** aperture parses each law with `package:analyzer` and generates the Lean theorem
+**The translator.** deputy parses each law with `package:analyzer` and generates the Lean theorem
 statement by fixed rules:
 
 - each parameter becomes "for all"
@@ -529,7 +531,7 @@ in §8.7.
 In both cases the proof is about a **model**: a translation of the Dart code into Lean. §8.7 is
 what links the model back to the real code.
 
-### 8.3 Pipeline (`aperture prove`)
+### 8.3 Pipeline (`deputy prove`)
 
 1. **Select** the laws, and the behaviour invariants written in law style, in the given files.
 2. **Translate the statements** with the fixed translator (§8.1). This step uses no AI.
@@ -538,17 +540,17 @@ what links the model back to the real code.
    rounds. It may add definitions and lemmas and change the models. It can't change statements,
    because those are generated.
 5. **Approve assumptions.** If a proof needs an extra hypothesis, the agent proposes it as a
-   **Dart** `assume(...)` line, with a reason. The developer approves it in Dart. aperture edits
+   **Dart** `assume(...)` line, with a reason. The developer approves it in Dart. deputy edits
    the law, translates it again, and continues. This is the only human step during `prove`. The
-   law itself was already reviewed like any other code, whether a person or `aperture generate`
-   wrote it. aperture stores a hash of each law's source in `proofs/aperture.lock`.
+   law itself was already reviewed like any other code, whether a person or `deputy generate`
+   wrote it. deputy stores a hash of each law's source in `proofs/deputy.lock`.
 6. **Check** with the gate (§8.6).
 7. **Refine:** compare the models with the Dart code, and check the translation (§8.7).
 8. **Record** the verdict (§8.8).
 
 If step 4 fails, the law keeps its tested or exhaustive verdict. A failed proof attempt proves
 nothing either way. When the agent thinks a law is false, it should produce a counterexample, and
-chell must reproduce it against the Dart code before anyone believes it.
+sheriff must reproduce it against the Dart code before anyone believes it.
 
 ### 8.4 Assumptions and the whole type
 
@@ -570,9 +572,9 @@ largest `int`. Each verdict handles this differently:
 
 | Verdict | What happens |
 |---|---|
-| tested | Edge bias (§4) makes chell very likely to draw the smallest `int` and find this, then shrink it to exactly that pair. Likely, but not guaranteed. |
+| tested | Edge bias (§4) makes sheriff very likely to draw the smallest `int` and find this, then shrink it to exactly that pair. Likely, but not guaranteed. |
 | exhaustive | Finds it only if the bounds include the smallest `int`. Bounds that skip it never run it (§3.5). |
-| proven | The Lean model uses `Int64`, which wraps around exactly like Dart, and the theorem covers all 2¹²⁸ inputs. The proof **can't be completed**, because the overflow case is a real counterexample. chell reproduces it against the Dart code. |
+| proven | The Lean model uses `Int64`, which wraps around exactly like Dart, and the theorem covers all 2¹²⁸ inputs. The proof **can't be completed**, because the overflow case is a real counterexample. sheriff reproduces it against the Dart code. |
 
 After a failed proof, the developer either fixes the code (e.g. rejects or clamps out-of-range
 values), or approves an assumption such as `assume(subtotal >= 0)`. The law is then proven for
@@ -616,16 +618,16 @@ A proof counts only if all of these hold. The gate is plain code, with no agent 
 - The model code has no `unsafe`, `@[implemented_by]` or `@[extern]`. These would let the code that
   runs in §8.7 differ from the code that was proven.
 - Each theorem statement is exactly what the translator generates from the current law, and each
-  law's source matches its hash in `aperture.lock`.
+  law's source matches its hash in `deputy.lock`.
 
 ### 8.7 Refinement: linking the model to the Dart code
 
 The proof says the model obeys the law. The refinement check is evidence that the Dart code behaves
 like the model.
 
-- aperture compiles the Lean models to an executable that reads inputs as JSON and writes outputs.
+- deputy compiles the Lean models to an executable that reads inputs as JSON and writes outputs.
   It runs as one long-lived process, so inputs can be sent in batches.
-- aperture generates a chell property: draw inputs with the law's own generators, run the Dart
+- deputy generates a sheriff property: draw inputs with the law's own generators, run the Dart
   function and the model on each, and compare the results, including which inputs throw.
 - **Translation check:** on the same inputs, evaluate the Dart law and the executable version of
   its Lean statement (§8.1). They must agree on every input. This checks the translator on every
@@ -633,7 +635,7 @@ like the model.
 - These comparisons run in exhaustive mode where bounds allow, then on random cases.
 - For behaviours, the same action sequences run on the Dart model and the Lean model, comparing
   them after every step. The existing stateful test already links the Dart model to the SUT.
-- On a mismatch, chell shrinks it as usual. The agent fixes the **Lean model**, never the Dart
+- On a mismatch, sheriff shrinks it as usual. The agent fixes the **Lean model**, never the Dart
   code, and the proof and the gate run again. Changing the model needs no approval, because a wrong
   model fails refinement, and the statements are generated, not written.
 
@@ -657,7 +659,7 @@ A `proven` entry in the report records:
 
 When that Dart source changes, the verdict drops to `tested` until refinement runs again. If the
 new code still matches the model, the proof is still valid and the verdict is restored with no
-agent involved. Only when refinement fails does `aperture prove` need the agent again. When the
+agent involved. Only when refinement fails does `deputy prove` need the agent again. When the
 law itself changes, it is translated and proven again.
 
 ### 8.9 Wording
@@ -716,13 +718,13 @@ axioms, and run the models. This keeps the pipeline independent of the prover.
 | M3 | Insight | `collect`/`classify`/`cover`/`target`, health checks |
 | M4 | Stateful | Harness, behaviour, actions, properties, pools, swarm testing |
 | M5 | Exhaustive | Exhaust phase, default bounds and warnings, stateful search over action sequences, verdicts and fixed wording in the JSON report |
-| M6 | aperture MVP | `scan` (with verdict tags), `generate` (one agent plus `print`), verify loop |
-| M7 | chell_flutter | `widgetProperty`, `WidgetBehaviour`, Flutter generators |
-| M8 | Proofs: functions | `law()`, the translator, `aperture prove` for pure functions with Lean: models, assumption approval, gate, refinement and translation checks, staleness |
+| M6 | deputy MVP | `scan` (with verdict tags), `generate` (one agent plus `print`), verify loop |
+| M7 | sheriff_flutter | `widgetProperty`, `WidgetBehaviour`, Flutter generators |
+| M8 | Proofs: functions | `law()`, the translator, `deputy prove` for pure functions with Lean: models, assumption approval, gate, refinement and translation checks, staleness |
 | M9 | Proofs: behaviours | Inductive-invariant theorems for `Behaviour` models |
 | M10 | More | More agents, skill and MCP, regex strings, concurrent steps, a glados-compatible API, a Bend backend |
 
-M5 comes before the aperture work on purpose. It needs no new dependencies, and it already gives
+M5 comes before the deputy work on purpose. It needs no new dependencies, and it already gives
 small domains a real guarantee. `law()` (§8.1) can ship earlier than M8 as an ordinary property
 API, so that laws written early are ready to prove later.
 
@@ -738,7 +740,7 @@ awaiting sign-off.
 | D3 | The agent proposes and a checker decides. No agent output counts until a mechanical check accepts it. | agreed | §1, §7.3, §8.6 |
 | D4 | The agent never edits `lib/` and never weakens a property to make it pass | agreed | §7.3 |
 | D5 | Dart runs all tests, random and exhaustive. Lean runs no tests. It executes only the compiled models during refinement. | agreed | §1, §8.7 |
-| D6 | Exhaustive covers only what is inside its bounds. Bounds default to each type's extremes and the values next to them, and chell warns about skipped kinds of values. | proposed | §3.5 |
+| D6 | Exhaustive covers only what is inside its bounds. Bounds default to each type's extremes and the values next to them, and sheriff warns about skipped kinds of values. | proposed | §3.5 |
 | D7 | Random generators are biased toward edge values | agreed | §4 |
 | D8 | Only proofs cover a whole type (every 64-bit `int`, including negatives and overflow) | agreed | §8.4 |
 | D9 | Laws are written in restricted Dart (`law1`–`law4`). Statements come from a fixed translator, never from the agent. Nobody on the team reads Lean. | proposed | §8.1 |
@@ -746,7 +748,7 @@ awaiting sign-off.
 | D11 | Prove the model, test the refinement. A translation check runs on every law. | agreed | §8.7 |
 | D12 | Lean 4 first, Bend later behind a `ProofBackend` interface. Dafny was rejected. | agreed | §8.10 |
 | D13 | Fixed report wording. The tested verdict carries a rule-of-three bound about generated inputs. There are no "percentage correct" claims. | proposed | §8.9 |
-| D14 | Working names `chell`, `chell_flutter`, `aperture`. The current `property_testing` name is taken on pub.dev. | proposed | header |
+| D14 | Names: `sheriff` (engine), `sheriff_flutter` (widget testing), `deputy` (the CLI: package and command). All were free on pub.dev on 2026-12-16. `property_testing` was dropped because it's taken there. | agreed | header |
 
 ## 11. Open questions
 
@@ -755,7 +757,7 @@ awaiting sign-off.
 - **Explicit examples:** the draw-based API has no parameter list. Should examples be given as a
   map from label to value (`examples: [{'xs': [1]}]`), or only through `forAll` and `law`?
 - **Type-driven generators:** is a glados-style `any<T>()` registry worth having? It would let laws
-  omit generators (`law((Cart c, Promo p) => ...)`). Or do aperture and codegen cover that need?
+  omit generators (`law((Cart c, Promo p) => ...)`). Or do deputy and codegen cover that need?
 - **Expected exceptions in laws:** how does a law say "these inputs throw `ArgumentError`"? Options
   include a `throws(...)` condition, or a separate `lawThrows`.
 - **Law subset for v1:** exactly which expressions §8.1 allows at first, e.g. whether local
@@ -764,7 +766,7 @@ awaiting sign-off.
 **Engine**
 
 - **Automatic exhaust:** when every draw is bounded and the space is smaller than, say, 10 × `runs`,
-  should chell exhaust it without being asked? It costs little and upgrades the verdict.
+  should sheriff exhaust it without being asked? It costs little and upgrades the verdict.
 - **Default bounds:** which representative values each type uses by default (§3.5), and whether
   users can configure them per project.
 
@@ -776,15 +778,16 @@ awaiting sign-off.
 - **Web ints:** prove VM semantics only in v1, or also model JS number semantics for web?
 - **Where proofs live:** `proofs/` at the repository root, or one per package?
 
-**aperture**
+**deputy**
 
-- **File writing:** should the agent write files itself, or return their contents for aperture to
+- **File writing:** should the agent write files itself, or return their contents for deputy to
   write?
 - **Which agent to support first.**
 
 **Project**
 
-- **Final names** (D14).
+- **Name checks before publishing:** only pub.dev has been checked (D14). Search GitHub, other
+  package ecosystems and trademarks for `sheriff` and `deputy` before the first release.
 
 ## 12. References and prior art
 
@@ -793,7 +796,7 @@ figures are from a pub.dev survey on 2026-12-15.
 
 ### Dart property-based testing packages
 
-| Package | Version | What we take from it, or how chell differs |
+| Package | Version | What we take from it, or how sheriff differs |
 |---|---|---|
 | [glados](https://pub.dev/packages/glados) ([repo](https://github.com/MarcelGarus/glados)) | 1.1.7 | The most used (about 36k downloads). Its type-driven `any` arbitraries are behind the open question on `any<T>()` (§11). Latest release 2023. |
 | [kiri_check](https://pub.dev/packages/kiri_check) ([repo](https://github.com/szktty/kiri-check)) | 1.4.0 | The most complete pure-Dart option, including stateful testing. It shrinks per value, which is weak across `flatMap`, and is the main motivation for the choice sequence (§3.1). |
@@ -806,10 +809,10 @@ figures are from a pub.dev survey on 2026-12-15.
 
 ### Flutter add-ons and related Dart tools
 
-| Package | What we take from it, or how chell differs |
+| Package | What we take from it, or how sheriff differs |
 |---|---|
 | [flutter_glados](https://pub.dev/packages/flutter_glados), [tuple_glados](https://pub.dev/packages/tuple_glados) | glados for Flutter, and glados generators for `package:tuple` types |
-| [hegeltest_flutter](https://pub.dev/packages/hegeltest_flutter) ([repo](https://github.com/LetsTestTools/hegeltest_flutter)) | hegeltest with `flutter_test`. It confirms `chell_flutter` should be a separate package (§2). |
+| [hegeltest_flutter](https://pub.dev/packages/hegeltest_flutter) ([repo](https://github.com/LetsTestTools/hegeltest_flutter)) | hegeltest with `flutter_test`. It confirms `sheriff_flutter` should be a separate package (§2). |
 | [temporal_prop](https://pub.dev/packages/temporal_prop), [temporal_prop_flutter](https://pub.dev/packages/temporal_prop_flutter) ([repo](https://github.com/dfdgsdfg/fp_di)) | Model checking of temporal-logic formulas, plus `temporal_hunt`, which uses coverage to steer generators. It's the closest thing to agent-driven testing in Dart. |
 | [covfuzz](https://pub.dev/packages/covfuzz) ([repo](https://github.com/CrispStrobe/dart-hardening-kit)), [tom_fuzz](https://pub.dev/packages/tom_fuzz) ([repo](https://github.com/al-the-bear/tom_devops)) | Fuzzers for parsers that minimise crashing inputs. Related to shrinking, but they target crashes, not properties. |
 | [widget_monkey](https://pub.dev/packages/widget_monkey) ([repo](https://github.com/AymBch/widget_monkey)) | Random taps and typing in widget tests, then the shortest steps to repeat a crash. Prior art for the "monkey" testing planned in §6. |

@@ -4,6 +4,10 @@ An AI-assisted property-based testing framework for Dart and Flutter. Properties
 verdicts: **tested** (random cases), **exhaustive** (every input within bounds) and **proven**
 (Lean-checked laws, linked back to the Dart code).
 
+Names: **`sheriff`** is the engine (you write the law, the sheriff upholds it), **`sheriff_flutter`**
+adds widget testing, and **`deputy`** is the CLI that hands work to an AI agent. Say the tool
+*checks* code against laws, never that it "enforces" them.
+
 **`docs/DESIGN.md` is the source of truth.** Read §1 (goal and principles), §10 (decisions so far)
 and §11 (open questions) before designing or building anything. Change the design there, not only
 in code or chat.
@@ -14,9 +18,9 @@ A pub workspace (root `pubspec.yaml`, Dart SDK `^3.13.7`):
 
 | Directory | Today | Planned name (design §2) |
 |---|---|---|
-| `property_testing/` | Library starter (template code only) | `chell`: the engine |
-| `property_testing_cli/` | Console starter (template code only) | `aperture`: the agent-driven CLI |
-| (not created yet) | | `chell_flutter`: widget properties |
+| `property_testing/` | Library starter (template code only) | `sheriff`: the engine |
+| `property_testing_cli/` | Console starter (template code only) | `deputy`: the agent-driven CLI |
+| (not created yet) | | `sheriff_flutter`: widget properties |
 
 Renaming the packages is milestone M0. The `property_testing` name is already taken on pub.dev, so
 don't publish under it.
@@ -38,14 +42,14 @@ dart format .                        # format
 
 These are design decisions, not style preferences. Breaking one is a bug.
 
-- **The engine stays pure Dart.** `chell/lib` must not import `dart:io`. Code that needs files (the
+- **The engine stays pure Dart.** `sheriff/lib` must not import `dart:io`. Code that needs files (the
   failure database) goes behind a conditional import. Everything must run on the VM, JS and wasm.
 - **Determinism.** Generators never call `Random` directly. Every random decision goes through the
   test case as a recorded choice (§3.1). The PRNG uses only 32-bit operations, so a seed gives the
   same sequence on every platform (§3.2).
 - **The agent proposes, a checker decides.** No agent output counts until a mechanical check
   (compiler, `dart test`, Lean checker, gate, refinement) accepts it.
-- **aperture never lets an agent edit `lib/`, or weaken a property to make it pass.** Properties are
+- **deputy never lets an agent edit `lib/`, or weaken a property to make it pass.** Properties are
   the spec.
 - **The agent never writes theorem statements.** They come from the fixed law translator (§8.1).
 - **Verdict wording is fixed (§8.9).** Never write "bug-free", "verified" without saying what was
