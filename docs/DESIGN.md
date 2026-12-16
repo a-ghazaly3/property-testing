@@ -54,7 +54,7 @@ every value the type allows, including negative numbers and overflow (§8.4).
 
 ### Where it fits
 
-From the survey of existing packages:
+From the survey of existing packages (full list with links in §12):
 
 - **hegeltest and hegel** have the strongest features: shrinking over recorded choices, a failure
   database, `cover` and `target`, and stateful testing with pools. They all depend on a native Rust
@@ -785,3 +785,44 @@ awaiting sign-off.
 **Project**
 
 - **Final names** (D14).
+
+## 12. References and prior art
+
+Everything this design draws on, and what it takes from each. Package versions and download
+figures are from a pub.dev survey on 2026-12-15.
+
+### Dart property-based testing packages
+
+| Package | Version | What we take from it, or how chell differs |
+|---|---|---|
+| [glados](https://pub.dev/packages/glados) ([repo](https://github.com/MarcelGarus/glados)) | 1.1.7 | The most used (about 36k downloads). Its type-driven `any` arbitraries are behind the open question on `any<T>()` (§11). Latest release 2023. |
+| [kiri_check](https://pub.dev/packages/kiri_check) ([repo](https://github.com/szktty/kiri-check)) | 1.4.0 | The most complete pure-Dart option, including stateful testing. It shrinks per value, which is weak across `flatMap`, and is the main motivation for the choice sequence (§3.1). |
+| [hegel](https://pub.dev/packages/hegel) ([repo](https://github.com/dotnwat/hegel-dart)) and [hegeltest](https://pub.dev/packages/hegeltest) ([repo](https://github.com/LetsTestTools/hegel-dart)) | 0.3.0, 0.12.0 | The feature target: shrinking over recorded choices, a failure database, `cover`/`target`, stateful testing with pools. Both use a native engine, which rules out web and wasm. See [hegel.dev](https://hegel.dev). |
+| [dartproptest](https://pub.dev/packages/dartproptest) ([repo](https://github.com/kindone/dartproptest)) | 0.2.1 | A QuickCheck/Hypothesis-style framework ported from jsproptest |
+| [wheatley](https://pub.dev/packages/wheatley) ([repo](https://github.com/tjarvstrand/wheatley)) | 0.1.1 | A minimal input-generation library |
+| [ribs_check](https://pub.dev/packages/ribs_check) ([repo](https://github.com/cranst0n/ribs)) | 1.0.0 | QuickCheck-style, from the functional-programming ecosystem "ribs" |
+| [ptest](https://pub.dev/packages/ptest) ([repo](https://github.com/Sevastyan/ptest)) | 0.3.0 | A small property-based unit testing library |
+| [property_testing](https://pub.dev/packages/property_testing) ([repo](https://github.com/kingwill101/property_testing)) | 0.3.2+1 | Generators plus shrinking. Its name is why this repo's packages must be renamed (D14). |
+
+### Flutter add-ons and related Dart tools
+
+| Package | What we take from it, or how chell differs |
+|---|---|
+| [flutter_glados](https://pub.dev/packages/flutter_glados), [tuple_glados](https://pub.dev/packages/tuple_glados) | glados for Flutter, and glados generators for `package:tuple` types |
+| [hegeltest_flutter](https://pub.dev/packages/hegeltest_flutter) ([repo](https://github.com/LetsTestTools/hegeltest_flutter)) | hegeltest with `flutter_test`. It confirms `chell_flutter` should be a separate package (§2). |
+| [temporal_prop](https://pub.dev/packages/temporal_prop), [temporal_prop_flutter](https://pub.dev/packages/temporal_prop_flutter) ([repo](https://github.com/dfdgsdfg/fp_di)) | Model checking of temporal-logic formulas, plus `temporal_hunt`, which uses coverage to steer generators. It's the closest thing to agent-driven testing in Dart. |
+| [covfuzz](https://pub.dev/packages/covfuzz) ([repo](https://github.com/CrispStrobe/dart-hardening-kit)), [tom_fuzz](https://pub.dev/packages/tom_fuzz) ([repo](https://github.com/al-the-bear/tom_devops)) | Fuzzers for parsers that minimise crashing inputs. Related to shrinking, but they target crashes, not properties. |
+| [widget_monkey](https://pub.dev/packages/widget_monkey) ([repo](https://github.com/AymBch/widget_monkey)) | Random taps and typing in widget tests, then the shortest steps to repeat a crash. Prior art for the "monkey" testing planned in §6. |
+
+### Outside Dart
+
+| Source | What we take from it |
+|---|---|
+| [Hypothesis](https://hypothesis.works) (Python) | The choice sequence and shrinking over it (§3.1, §3.4), the failure database, health checks, targeted search, and tracking explored choices to know when a space is exhausted (§3.5) |
+| [QuickCheck](https://hackage.haskell.org/package/QuickCheck) (Haskell) | Where property-based testing started: generators, `forAll`, shrinking |
+| [SmallCheck](https://hackage.haskell.org/package/smallcheck) (Haskell) | Prior art for exhaustive mode: checking every input up to a size bound (§3.5) |
+| The small scope hypothesis, from Daniel Jackson's work on [Alloy](https://alloytools.org) | That most bugs show up on small inputs, which is why small bounds give useful exhaustive verdicts (§3.5) |
+| [Bend](https://bend-lang.com) ([repo](https://github.com/bendlang/bend)) | The proven verdict: AI writes the code and the proof, and the checker decides (§1, §8). A planned second proof backend (§8.10). Related: [HigherOrderCO/Bend](https://github.com/HigherOrderCO/Bend), a parallel language on the HVM2 runtime, and its proof-assistant successor Bend2. Whether bend-lang.com is the same project is unconfirmed. |
+| [Lean 4](https://lean-lang.org) | The first proof backend: kernel-checked proofs, `elan` for pinned toolchains, `#print axioms` for the gate, and `bv_decide` for arithmetic (§8) |
+| [Dafny](https://dafny.org) | Considered as a proof backend and rejected (§8.10) |
+| The "rule of three" (statistics) | The 95% bound on the failure rate after N passing cases, used in tested wording (§8.9) |
