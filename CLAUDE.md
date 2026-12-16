@@ -12,6 +12,10 @@ adds widget testing, and **`deputy`** is the CLI that hands work to an AI agent.
 and §11 (open questions) before designing or building anything. Change the design there, not only
 in code or chat.
 
+**`docs/PLAN.md` is the v0.1 plan** (due 2026-12-24): scope, streams and who owns which directory,
+the day-by-day schedule, and what to drop first if a stream falls behind. Check it before picking up
+work, and keep it current when the schedule moves.
+
 ## Layout
 
 A pub workspace (root `pubspec.yaml`, Dart SDK `^3.13.7`):
