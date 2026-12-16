@@ -79,7 +79,7 @@ None of them offers exhaustive verdicts, or links a property test to a machine-c
 
 | Package | Contents | Depends on |
 |---|---|---|
-| `sheriff` | Engine, generators, `package:test` integration, stateful testing | `test`, `meta` |
+| `sheriff` | Engine, generators, `package:test` integration, stateful testing | `test_api`, `matcher`, `meta` |
 | `sheriff_flutter` | Widget properties, stateful widget behaviours, Flutter generators | `sheriff`, `flutter_test` |
 | `deputy` | CLI: scan, generate through an agent, verify, prove | `sheriff`, `analyzer`, `args`, `path` |
 
@@ -89,6 +89,10 @@ None of them offers exhaustive verdicts, or links a property test to a machine-c
 
 - `sheriff/lib` must not import `dart:io`. The failure database needs files, so it sits behind a
   conditional import: real storage on the VM, a no-op on web.
+- `sheriff` depends on `test_api`, not on `package:test` (D20). `flutter_test` pins `test_api` to
+  one exact version, and each `package:test` release pins its own, so a dependency on
+  `package:test` may not resolve inside a Flutter app. `test_api`'s `scaffolding.dart` exports
+  `test` and `group`, which is all `property` needs.
 - `sheriff_flutter` has to be a separate package. `testWidgets` runs in a `FakeAsync` zone, and
   `flutter_test` pins `test_api`. A core that depended on it would inherit that pin.
 - Workspace changes: rename `property_testing` to `sheriff` and `property_testing_cli` to `deputy`.
@@ -454,8 +458,8 @@ deputy checks the diff afterwards.
 An adapter defines how to run one agent non-interactively on a brief, in the project directory, and
 how to tell when it has finished.
 
-- **Built-in (planned):** Claude Code, Codex CLI, Gemini CLI. The exact headless flags will be
-  confirmed when each adapter is implemented.
+- **Built-in (planned):** Claude Code first (D18), then Codex CLI and Gemini CLI. The exact
+  headless flags will be confirmed when each adapter is implemented.
 - **`custom`:** a command template in `deputy.yaml`, e.g. `my-agent --prompt-file {brief}`.
 - **`print`:** writes the brief to a file or stdout, for any agent or chat UI.
 
@@ -728,6 +732,11 @@ M5 comes before the deputy work on purpose. It needs no new dependencies, and it
 small domains a real guarantee. `law()` (§8.1) can ship earlier than M8 as an ordinary property
 API, so that laws written early are ready to prove later.
 
+**v0.1** is due on 2026-12-24 (D15). It covers M0, M1, M4, M5 and M6, plus M2 without the failure
+database and M3 without `target`. From M8 it takes `law1`–`law4` as a property API. It ends with
+sheriff integrated into one app's tests. Proofs for laws over `int`, `bool` and enums are a
+stretch. The scope, streams, schedule and drop order are in [`PLAN.md`](PLAN.md).
+
 ## 10. Decisions so far
 
 Status: **agreed** means settled in discussion; **proposed** means written into this design and
@@ -749,6 +758,12 @@ awaiting sign-off.
 | D12 | Lean 4 first, Bend later behind a `ProofBackend` interface. Dafny was rejected. | agreed | §8.10 |
 | D13 | Fixed report wording. The tested verdict carries a rule-of-three bound about generated inputs. There are no "percentage correct" claims. | proposed | §8.9 |
 | D14 | Names: `sheriff` (engine), `sheriff_flutter` (widget testing), `deputy` (the CLI: package and command). All were free on pub.dev on 2026-12-16. `property_testing` was dropped because it's taken there. | agreed | header |
+| D15 | v0.1 is due on 2026-12-24. The first goal is a property-based testing solution running in one app's tests by the end of 2026. Lean proofs enhance it, and are a stretch for v0.1. | agreed | §9, `PLAN.md` |
+| D16 | Widget testing (`sheriff_flutter`) isn't part of v0.1. It comes later as an add-on. | agreed | §6, `PLAN.md` |
+| D17 | v0.1 is a GitHub release. Nothing goes to pub.dev until the names are checked beyond pub.dev (§11). | agreed | `PLAN.md` |
+| D18 | Claude Code is the first built-in agent adapter, alongside `print` | proposed | §7.4 |
+| D19 | The agent writes files itself, only under `test/` (and `proofs/` for `deputy prove`). deputy checks the diff and rejects anything else. | proposed | §7.2, §8.3 |
+| D20 | `sheriff` depends on `test_api`, `matcher` and `meta`, not on `package:test`, so it resolves next to `flutter_test` | proposed | §2 |
 
 ## 11. Open questions
 
@@ -769,6 +784,10 @@ awaiting sign-off.
   should sheriff exhaust it without being asked? It costs little and upgrades the verdict.
 - **Default bounds:** which representative values each type uses by default (§3.5), and whether
   users can configure them per project.
+- **Unbounded ints on the web:** dart2js ints are doubles, exact only to ±2^53, while the VM and
+  wasm have 64-bit ints. What should `integers()` with no bounds draw on JS? Proposal for v0.1:
+  stay within ±2^53 on JS, and record the platform in the report. Needed on the first day of v0.1
+  (`PLAN.md` R2).
 
 **Proofs**
 
@@ -777,12 +796,6 @@ awaiting sign-off.
   If yes, the report should say so.
 - **Web ints:** prove VM semantics only in v1, or also model JS number semantics for web?
 - **Where proofs live:** `proofs/` at the repository root, or one per package?
-
-**deputy**
-
-- **File writing:** should the agent write files itself, or return their contents for deputy to
-  write?
-- **Which agent to support first.**
 
 **Project**
 
