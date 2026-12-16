@@ -179,14 +179,15 @@ The choice sequence (§3.1) makes this cheap to build. Every input is a path thr
 choices, so exhausting the space means walking the whole tree:
 
 - The engine keeps a tree of explored choice prefixes, as Hypothesis does to detect when it has
-  exhausted a search space. It explores choices in shortlex order, simplest first.
+  exhausted a search space. It walks the tree depth-first, simplest value first (D22).
 - Each choice's range comes from its constraints. `integers(min: 0, max: 9)` has 10 values.
   Collection sizes come from the bound (`lists(..., maxLength: 4)`).
 - An unbounded choice (`integers()` with no limits, `doubles()`, `strings()` without
   `maxLength`) makes the space infinite. The property then fails its health check, naming the draw
   to bound, e.g. "label `xs`: give `maxLength` to enable exhaustive mode".
 - A branch pruned by `assume`/`where` still counts as explored.
-- The first failure found is already shortlex-minimal, so no shrinking is needed.
+- A depth-first walk isn't shortlex order, so the first failure found is shrunk like any other
+  (D22).
 
 ```dart
 property('discount never exceeds subtotal', (t) {
@@ -285,9 +286,10 @@ Reproduce: property('reverse twice is identity', ..., reproduce: 'sheriff1:AXic.
 | `exhaustive` | `Exhaustive(budget:, maxSteps:, mergeStates:)` turns on the exhaust phase (§3.5). |
 
 Environment variables override the source: `SHERIFF_SEED`, `SHERIFF_RUNS`, `SHERIFF_DB`, and
-`SHERIFF_REPORT=json`. The last one emits a machine-readable report, which deputy uses. Each
-property in the report has a `verdict` (`tested` or `exhaustive`) plus its evidence: case count,
-seed, bounds, and whether states were merged. deputy adds `proven` entries itself (§8.8).
+`SHERIFF_REPORT=json`. The last one makes each property print one machine-readable `SHERIFF/1`
+record, which deputy reads from `dart test --reporter json` (D21). Each property in the report
+has a `verdict` (`tested` or `exhaustive`) plus its evidence: case count, seed, bounds, and
+whether states were merged. deputy adds `proven` entries itself (§8.8).
 
 ### Generators (v1)
 
@@ -337,11 +339,11 @@ final class CounterBehaviour extends Behaviour<CounterModel, Counter> {
 
   @override
   List<Action<CounterModel, Counter>> get actions => [
-        Action('increment',
+        action('increment',
             args: (t) => t.draw(integers(min: 1, max: 10), label: 'by'),
             run: (sut, by) => sut.add(by),
             update: (model, by) => model.value += by),
-        Action('reset',
+        action('reset',
             run: (sut, _) => sut.reset(),
             update: (model, _) => model.value = 0),
       ];
@@ -357,6 +359,9 @@ void main() {
 }
 ```
 
+- Actions are made with `action(...)`, a generic function, not an `Action` constructor. Inside a
+  `List<Action<M, S>>`, Dart would otherwise infer each action's argument type from the list,
+  and `run: (sut, by) => sut.add(by)` wouldn't compile (D25).
 - **Shrinking:** steps are spans, so deleting spans removes steps and the normal passes simplify
   arguments.
 - **Swarm testing:** each run disables a random subset of actions.
@@ -724,18 +729,19 @@ axioms, and run the models. This keeps the pipeline independent of the prover.
 | M5 | Exhaustive | Exhaust phase, default bounds and warnings, stateful search over action sequences, verdicts and fixed wording in the JSON report |
 | M6 | deputy MVP | `scan` (with verdict tags), `generate` (one agent plus `print`), verify loop |
 | M7 | sheriff_flutter | `widgetProperty`, `WidgetBehaviour`, Flutter generators |
-| M8 | Proofs: functions | `law()`, the translator, `deputy prove` for pure functions with Lean: models, assumption approval, gate, refinement and translation checks, staleness |
+| M8 | Proofs: functions | `law1`–`law4`, the translator, `deputy prove` for pure functions with Lean: models, assumption approval, gate, refinement and translation checks, staleness |
 | M9 | Proofs: behaviours | Inductive-invariant theorems for `Behaviour` models |
 | M10 | More | More agents, skill and MCP, regex strings, concurrent steps, a glados-compatible API, a Bend backend |
 
 M5 comes before the deputy work on purpose. It needs no new dependencies, and it already gives
-small domains a real guarantee. `law()` (§8.1) can ship earlier than M8 as an ordinary property
-API, so that laws written early are ready to prove later.
+small domains a real guarantee. `law1`–`law4` (§8.1) can ship earlier than M8 as an ordinary
+property API, so that laws written early are ready to prove later.
 
 **v0.1** is due on 2026-12-24 (D15). It covers M0, M1, M4, M5 and M6, plus M2 without the failure
 database and M3 without `target`. From M8 it takes `law1`–`law4` as a property API. It ends with
 sheriff integrated into one app's tests. Proofs for laws over `int`, `bool` and enums are a
-stretch. The scope, streams, schedule and drop order are in [`PLAN.md`](PLAN.md).
+stretch. The scope, tickets, schedule and drop order are in [`PLAN.md`](PLAN.md). The exact names,
+formats and algorithms for v0.1 are in [`SPEC.md`](SPEC.md).
 
 ## 10. Decisions so far
 
@@ -764,6 +770,11 @@ awaiting sign-off.
 | D18 | Claude Code is the first built-in agent adapter, alongside `print` | proposed | §7.4 |
 | D19 | The agent writes files itself, only under `test/` (and `proofs/` for `deputy prove`). deputy checks the diff and rejects anything else. | proposed | §7.2, §8.3 |
 | D20 | `sheriff` depends on `test_api`, `matcher` and `meta`, not on `package:test`, so it resolves next to `flutter_test` | proposed | §2 |
+| D21 | With `SHERIFF_REPORT=json`, each property prints one `SHERIFF/1` JSON record. deputy reads them from `dart test --reporter json`. sheriff writes no files, so the report works without `dart:io`. | proposed | §4, `SPEC.md` §4.2 |
+| D22 | The exhaust phase walks the choice tree depth-first, simplest value first, and shrinks the first failure it finds | proposed | §3.5, `SPEC.md` §3.6 |
+| D23 | In the exhaust phase, a bounded integer draw with more than 64 values is enumerated as its representative set (`min`, `min + 1`, -1, 0, 1, `max - 1`, `max`, those inside the range). The report names the set. It isn't configurable in v0.1. | proposed | §3.5, `SPEC.md` §3.6 |
+| D24 | Until sheriff is on pub.dev, apps add it as a git dev-dependency pinned to a release tag | proposed | `SPEC.md` §6.1 |
+| D25 | Stateful actions are made with a generic `action(...)` function, so Dart infers each action's argument type | proposed | §5, `SPEC.md` §2.5 |
 
 ## 11. Open questions
 
@@ -782,8 +793,8 @@ awaiting sign-off.
 
 - **Automatic exhaust:** when every draw is bounded and the space is smaller than, say, 10 × `runs`,
   should sheriff exhaust it without being asked? It costs little and upgrades the verdict.
-- **Default bounds:** which representative values each type uses by default (§3.5), and whether
-  users can configure them per project.
+- **Default bounds:** D23 settles integers for v0.1. Still open: representative values for other
+  types, and whether users can configure them per project.
 - **Unbounded ints on the web:** dart2js ints are doubles, exact only to ±2^53, while the VM and
   wasm have 64-bit ints. What should `integers()` with no bounds draw on JS? Proposal for v0.1:
   stay within ±2^53 on JS, and record the platform in the report. Needed on the first day of v0.1
