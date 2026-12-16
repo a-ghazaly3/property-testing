@@ -55,10 +55,8 @@ These are design decisions, not style preferences. Breaking one is a bug.
 
 ## Working in this repo
 
-- Another agent also works on this repo. Integration happens on GitHub `main`. Work on a branch
-  off `origin/main`, push it, and merge through a PR. Never rewrite `main`.
-- GitHub's default branch is still `master`, an older copy without `docs/`. Treat `main` as the
-  base.
+- Another agent also works on this repo. `main` is the default and only long-lived branch. Work on a
+  branch off `origin/main`, push it, and merge through a PR. Never rewrite `main`.
 - Keep `docs/DESIGN.md` in step with decisions. When something is settled, add it to §10 and
   remove it from §11. Keep section references (§x.y) valid when renumbering.
 - Use the team's vocabulary in code and docs: law, property, verdict, harness, behaviour, action,
