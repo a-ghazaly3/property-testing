@@ -4,6 +4,9 @@ Status: draft, 2026-12-16. `chell`, `chell_flutter` and `aperture` are working n
 pub.dev as of 2026-12-15. They come from Portal: Chell is the test subject who breaks every test
 chamber, and Aperture is the lab that builds the chambers.
 
+What has been settled so far is in §10 (Decisions so far), and what hasn't is in §11 (Open
+questions).
+
 ## 1. Goal
 
 There are two deliverables:
@@ -29,11 +32,25 @@ that the translation behaves like the real Dart code.
 
 **Principle: the agent proposes, a checker decides.** Every agent output must pass a mechanical
 check before it counts: generated tests must compile and run (§7.3), proofs must pass the proof
-checker with no escape hatches (§8.4), and a model must match the Dart code (§8.5). Nothing is ever
+checker with no escape hatches (§8.6), and a model must match the Dart code (§8.7). Nothing is ever
 accepted on an agent's say-so.
 
 **Honest wording.** A verdict covers only the stated properties, never "the code has no bugs". The
-report wording is fixed (§8.7) so that tools and people can't overstate it.
+report wording is fixed (§8.9) so that tools and people can't overstate it.
+
+**Who runs what.** Dart runs every test. chell does both random and exhaustive runs, with no Lean
+involved. Lean runs no tests at all. A proof is a logical argument that covers infinitely many
+inputs at once, much as a maths proof covers every number without trying each one. Lean code is
+executed in exactly one place: the refinement check (§8.7), where chell generates the inputs and
+compares the real Dart function against the compiled Lean model.
+
+**Nobody on the team reads Lean.** Laws are written in Dart (§8.1). Their Lean statements come from
+a fixed translator, not from the agent. Proofs are judged by Lean's checker, and models by the
+refinement check. Every human review happens in Dart.
+
+**Only a proof covers the whole type.** A Dart `int` has 2⁶⁴ values, which would take centuries to
+enumerate. tested and exhaustive cover only the inputs they actually run. Only **proven** covers
+every value the type allows, including negative numbers and overflow (§8.4).
 
 ### Where it fits
 
@@ -181,6 +198,15 @@ Outcomes:
 | Budget ran out first | **tested**, with "explored X of about Y cases" in the report |
 | Failure found | Fails as usual, with a minimal counterexample |
 
+**Choosing bounds.** Exhaustive mode only sees values inside the bounds. If a price set of
+`{0, 1, 5, 99}` leaves out negative numbers, a negative-price bug is never run. Bounds should
+include one value from each kind of input the type allows: negative, zero, small, large, the
+minimum and the maximum. Bounded generators therefore default to their extremes and the values
+around them (e.g. `min`, `min + 1`, -1, 0, 1, `max - 1`, `max`) unless the user lists values
+explicitly. chell warns when explicit values leave out a kind of value the type allows, such as
+negative numbers for an `int`. The report always names the exact bounds, so the verdict can't be
+mistaken for "every possible input".
+
 **Stateful exhaustive (bounded model checking).** For a `Behaviour` (§5), the engine runs a
 breadth-first search over action sequences up to `maxSteps`. When the model implements `==` and
 `hashCode`, states it has already visited are skipped, which cuts the space from all sequences to
@@ -251,12 +277,11 @@ Reproduce: property('reverse twice is identity', ..., reproduce: 'chell1:AXic...
 | `verbosity` | Output detail. |
 | `database` | `true`, `false`, or a path. |
 | `exhaustive` | `Exhaustive(budget:, maxSteps:, mergeStates:)` turns on the exhaust phase (§3.5). |
-| `law` | `true` marks the property as a candidate for `aperture prove` (§8). It doesn't change how chell runs it. |
 
 Environment variables override the source: `CHELL_SEED`, `CHELL_RUNS`, `CHELL_DB`, and
 `CHELL_REPORT=json`. The last one emits a machine-readable report, which aperture uses. Each
 property in the report has a `verdict` (`tested` or `exhaustive`) plus its evidence: case count,
-seed, bounds, and whether states were merged. aperture adds `proven` entries itself (§8.6).
+seed, bounds, and whether states were merged. aperture adds `proven` entries itself (§8.8).
 
 ### Generators (v1)
 
@@ -268,6 +293,14 @@ seed, bounds, and whether states were merged. aperture adds `proven` entries its
 - **Recursion:** `recursive(base, extend, maxDepth:)`, `deferred(() => gen)`
 - **Combinators:** `.map`, `.flatMap`, `.where`, `composite((t) => ...)`
 - **v1.x:** `dateTimes`, `durations`, `uris`, `emails`, `uuids`, `fromRegex`
+
+**Edge bias.** Random generators don't pick uniformly, because bugs gather at the extremes. With
+no bounds, `integers()` draws from the whole 64-bit range but deliberately mixes in 0, ±1, the
+smallest and largest `int`, the values next to them, and powers of two. A bug at a single value,
+such as an overflow at the smallest `int`, is one value in 2⁶⁴: a uniform generator would
+effectively never draw it, but an edge-biased one finds it in a few runs. The same applies to
+other types: empty and single-element lists, empty strings and surrogate pairs, `NaN` and `-0.0`
+for doubles.
 
 ## 5. Stateful testing: harness, behaviour, actions, properties
 
@@ -327,7 +360,7 @@ void main() {
 
 The model connects testing to proofs. It is meant to be small and obviously correct, which also
 makes it the easiest thing to prove. The stateful test checks that the SUT matches the model. A
-proof (§8.1) can then show the model keeps every property in every reachable state, with no step
+proof (§8.2) can then show the model keeps every property in every reachable state, with no step
 limit. The overall method is **prove the model, test the refinement**.
 
 ## 6. chell_flutter
@@ -358,7 +391,7 @@ aperture init                                  # choose an agent, write aperture
 aperture scan lib/cart.dart                    # static analysis, no AI
 aperture generate lib/cart.dart [--agent ...]  # brief the agent, then verify
 aperture verify test/chell/cart_test.dart      # format, analyze, run, triage
-aperture prove test/chell/cart_test.dart       # prove `law: true` properties (§8)
+aperture prove test/chell/cart_test.dart       # prove the laws in the file (§8)
 ```
 
 ### 7.1 scan (static, `package:analyzer`)
@@ -381,7 +414,7 @@ Each candidate also gets the strongest verdict it could reach:
 - **exhaustive-ready**: every input type is finite or can be bounded naturally (enums, bools,
   small ints, short lists).
 - **provable**: the function is pure and synchronous, and its types are in the supported subset
-  (§8.3).
+  (§8.5).
 - **tested only**: anything else, e.g. IO, `double` arithmetic, `dynamic`.
 
 ### 7.2 generate
@@ -411,8 +444,8 @@ aperture checks the diff afterwards.
 4. The agent never edits `lib/` and never quietly weakens a property to make it pass. The
    properties act as the spec.
 5. The final report lists what was generated, which targets are covered, and the bugs found.
-6. If the project has proofs, `aperture verify --proofs` also reruns the checker gate (§8.4) and
-   the refinement check (§8.5). Neither step needs an agent, so it can run in CI.
+6. If the project has proofs, `aperture verify --proofs` also reruns the checker gate (§8.6) and
+   the refinement check (§8.7). Neither step needs an agent, so it can run in CI.
 
 ### 7.4 Agent adapters
 
@@ -442,163 +475,313 @@ Agents generate correct code more reliably when the API cooperates:
 
 ## 8. Laws and proofs
 
-This section covers the **proven** verdict. A law is a chell property marked `law: true`. The
-property stays an ordinary test and keeps running in `dart test`. `aperture prove` tries to
-upgrade it.
+This section covers the **proven** verdict. A **law** is a property written in a restricted,
+readable Dart style. It runs in `dart test` like any other property, so it always gets at least the
+tested verdict, or exhaustive if it's bounded. `aperture prove` tries to upgrade it to proven.
 
-### 8.1 What gets proven
+### 8.1 Laws in Dart
+
+```dart
+law2('promo never exceeds subtotal',
+    carts(maxItems: 3, maxQty: 5, prices: [0, 1, 5, 99]),
+    enums(Promo.values),
+    (cart, code) {
+  assume(cart.isValid);
+  return applyPromo(cart, code).total <= cart.subtotal;
+}, exhaustive: Exhaustive(budget: 200000));
+```
+
+- `law1` to `law4` follow the shape of `forAll`.
+- **The generators decide only what chell runs.** They don't limit the proof. The theorem covers
+  **every** value of the parameter types that passes the `assume` lines, not just the generator's
+  values.
+- The body is restricted, so that it can be translated mechanically:
+  - zero or more `assume(<condition>);` lines,
+  - then `final` local variables,
+  - then `return <condition>;`.
+- Conditions may use:
+  - calls to functions and getters in the supported subset (§8.5)
+  - arithmetic, comparisons, `==`, `&&`, `||`, `!` and conditional expressions
+  - fields of records and of classes with `final` fields
+  - collection literals
+- A law outside the subset still runs as a test. `aperture scan` and `aperture prove` point to the
+  unsupported part, and the verdict stays tested or exhaustive.
+
+**The translator.** aperture parses each law with `package:analyzer` and generates the Lean theorem
+statement by fixed rules:
+
+- each parameter becomes "for all"
+- each `assume` becomes a hypothesis
+- the returned condition becomes the conclusion
+- calls inside the law refer to the Lean models of those functions (§8.3)
+
+The translator is ordinary, tested code. **The agent never writes or edits a theorem statement.**
+The translator also emits an executable `Bool` version of each statement, for the translation check
+in §8.7.
+
+### 8.2 What gets proven
 
 | Target | Theorem | Why it's practical |
 |---|---|---|
-| A pure function | The property, for all inputs, of a Lean model of the function | Round-trip, idempotence, ordering and arithmetic laws are classic proof material |
-| A `Behaviour` model (§5) | Every property is an **inductive invariant**: it holds in the initial state, and every action whose precondition holds preserves it | Models are small by design. The theorem covers every reachable state with no step limit, which exhaustive mode can't do |
+| A pure function | The law, for every input that passes its `assume` lines, of a Lean model of the function | Round-trip, idempotence, ordering and arithmetic laws are classic proof material |
+| A `Behaviour` model (§5) | Each invariant written in law style is an **inductive invariant**: it holds in the initial state, and every action whose precondition holds preserves it | Models are small by design. The theorem covers every reachable state with no step limit, which exhaustive mode can't do |
 
-In both cases the proof is about a **model**: a translation of the Dart code into Lean. §8.5 is
+In both cases the proof is about a **model**: a translation of the Dart code into Lean. §8.7 is
 what links the model back to the real code.
 
-### 8.2 Pipeline (`aperture prove`)
+### 8.3 Pipeline (`aperture prove`)
 
-1. **Select** the `law: true` properties and behaviours in the given files.
-2. **Translate.** The agent writes a Lean project under `proofs/`: model definitions plus one
-   theorem per law.
-3. **Review the statement.** aperture shows each theorem next to its Dart property, with a
-   plain-language reading written by the agent. The user approves it. aperture stores a hash of
-   each approved statement in `proofs/aperture.lock`. This is the only human step, and it is the
-   important one: a proof is only as good as its statement.
+1. **Select** the laws, and the behaviour invariants written in law style, in the given files.
+2. **Translate the statements** with the fixed translator (§8.1). This step uses no AI.
+3. **Model.** The agent writes Lean models of every function the laws call, under `proofs/`.
 4. **Prove.** The agent writes the proofs, and `lake build` errors go back to it for at most N
-   rounds. The agent may add definitions and lemmas, and may change the model. It may not change
-   an approved statement without approval again.
-5. **Check** with the gate (§8.4).
-6. **Refine:** compare the model with the Dart code (§8.5).
-7. **Record** the verdict (§8.6).
+   rounds. It may add definitions and lemmas and change the models. It can't change statements,
+   because those are generated.
+5. **Approve assumptions.** If a proof needs an extra hypothesis, the agent proposes it as a
+   **Dart** `assume(...)` line, with a reason. The developer approves it in Dart. aperture edits
+   the law, translates it again, and continues. This is the only human step during `prove`. The
+   law itself was already reviewed like any other code, whether a person or `aperture generate`
+   wrote it. aperture stores a hash of each law's source in `proofs/aperture.lock`.
+6. **Check** with the gate (§8.6).
+7. **Refine:** compare the models with the Dart code, and check the translation (§8.7).
+8. **Record** the verdict (§8.8).
 
-If step 4 fails, the property keeps its tested or exhaustive verdict. A failed proof attempt
-proves nothing either way. When the agent thinks a law is false, it should produce a
-counterexample, and chell must reproduce it against the Dart code before anyone believes it.
+If step 4 fails, the law keeps its tested or exhaustive verdict. A failed proof attempt proves
+nothing either way. When the agent thinks a law is false, it should produce a counterexample, and
+chell must reproduce it against the Dart code before anyone believes it.
 
-### 8.3 Supported subset (v1)
+### 8.4 Assumptions and the whole type
+
+Only a proof covers every value a type allows. A Dart `int` on the VM is a **signed** 64-bit
+integer (Dart has no unsigned `int`). One `int` parameter has 2⁶⁴ values, about 584 years of work
+at a billion checks per second. Two parameters have 2¹²⁸. Enumerating them is not an option.
+
+This law is true in ordinary maths and false in Dart:
+
+```dart
+law2('discount never raises the total', integers(), integers(), (subtotal, discount) {
+  assume(discount >= 0);
+  return subtotal - discount <= subtotal;
+});
+```
+
+With `subtotal` at the smallest `int` and `discount = 1`, the subtraction wraps around to the
+largest `int`. Each verdict handles this differently:
+
+| Verdict | What happens |
+|---|---|
+| tested | Edge bias (§4) makes chell very likely to draw the smallest `int` and find this, then shrink it to exactly that pair. Likely, but not guaranteed. |
+| exhaustive | Finds it only if the bounds include the smallest `int`. Bounds that skip it never run it (§3.5). |
+| proven | The Lean model uses `Int64`, which wraps around exactly like Dart, and the theorem covers all 2¹²⁸ inputs. The proof **can't be completed**, because the overflow case is a real counterexample. chell reproduces it against the Dart code. |
+
+After a failed proof, the developer either fixes the code (e.g. rejects or clamps out-of-range
+values), or approves an assumption such as `assume(subtotal >= 0)`. The law is then proven for
+**every** 64-bit input that passes it, with no values skipped and overflow included.
+
+Rules that follow from this:
+
+- **Every input the type allows is either covered by the law or excluded by an `assume`.** A proof
+  never silently ignores part of a type.
+- **Excluded inputs need their own law if the code must handle them.** If a law assumes
+  `price >= 0`, another law should check what happens to negative prices, e.g. that they are
+  rejected.
+- **Laws made only of arithmetic could be proven automatically.** Lean's `bv_decide` tactic settles
+  64-bit arithmetic goals with a SAT solver, with no proof writing. As far as we know, it relies on
+  the axiom `Lean.ofReduceBool`, which trusts compiled code, and the gate (§8.6) rejects that axiom
+  today. See the open questions.
+
+### 8.5 Supported subset (v1)
 
 | Dart | Lean model | Notes |
 |---|---|---|
 | `bool`, enums, sealed classes | `Bool`, inductive types | Direct |
-| `int` | `Int64` | Matches the VM. Web ints are JS doubles, so a proof applies to the VM only unless the agent also proves values stay within ±2^53. The verdict records the platform. |
+| `int` | `Int64` | Matches the VM, including wraparound (§8.4). Dart has no unsigned `int`. Web ints are JS doubles, exact only up to ±2^53, so a proof applies to the VM only unless the agent also proves values stay within that range. The verdict records the platform. |
 | `BigInt` | `Int` | Direct |
 | `String` | `List UInt16` when the code depends on length or indexing, otherwise `String` | Dart strings are UTF-16 code units. Lean's `String` is Unicode scalar values, so `length` differs. |
 | `List`, records, classes with `final` fields | `List`, structures | Direct |
 | `Map`, `Set` | Association list or sorted structure | Pick for provability, not speed |
 | `T?` | `Option T` | Direct |
-| Thrown exceptions | `Except E T` | The law states which inputs throw |
+| Thrown exceptions | `Except E T` | How a law states expected throws is an open question |
 | `double` | Not supported | Lean's `Float` is opaque to proofs. Float laws stay tested or exhaustive. |
 | IO, `async`, mutation outside a `Behaviour`, globals, `dynamic` | Not supported | Use stateful testing |
 
-### 8.4 Checker gate
+### 8.6 Checker gate
 
 A proof counts only if all of these hold. The gate is plain code, with no agent involved.
 
 - `lake build` succeeds with the toolchain pinned in `proofs/lean-toolchain`.
 - No `sorry`, `admit` or new `axiom` anywhere in the project.
 - `#print axioms` for each theorem lists only `propext`, `Classical.choice` and `Quot.sound`. This
-  also rejects `native_decide`, which adds an axiom trusting compiled code.
+  also rejects `native_decide` (and `bv_decide`, §8.4), which add an axiom trusting compiled code.
 - The model code has no `unsafe`, `@[implemented_by]` or `@[extern]`. These would let the code that
-  runs in §8.5 differ from the code that was proven.
-- Every theorem statement matches its approved hash in `aperture.lock`.
+  runs in §8.7 differ from the code that was proven.
+- Each theorem statement is exactly what the translator generates from the current law, and each
+  law's source matches its hash in `aperture.lock`.
 
-### 8.5 Refinement: linking the model to the Dart code
+### 8.7 Refinement: linking the model to the Dart code
 
 The proof says the model obeys the law. The refinement check is evidence that the Dart code behaves
 like the model.
 
-- aperture compiles the Lean model to an executable that reads inputs as JSON and writes outputs.
+- aperture compiles the Lean models to an executable that reads inputs as JSON and writes outputs.
   It runs as one long-lived process, so inputs can be sent in batches.
 - aperture generates a chell property: draw inputs with the law's own generators, run the Dart
   function and the model on each, and compare the results, including which inputs throw.
-- The comparison runs in exhaustive mode where bounds allow, then on random cases.
+- **Translation check:** on the same inputs, evaluate the Dart law and the executable version of
+  its Lean statement (§8.1). They must agree on every input. This checks the translator on every
+  law, not only in its own tests.
+- These comparisons run in exhaustive mode where bounds allow, then on random cases.
 - For behaviours, the same action sequences run on the Dart model and the Lean model, comparing
   them after every step. The existing stateful test already links the Dart model to the SUT.
 - On a mismatch, chell shrinks it as usual. The agent fixes the **Lean model**, never the Dart
-  code, and the proof and the gate run again. Changing the model doesn't need re-approval, because
-  a wrong model fails refinement, and the approved statements haven't changed.
+  code, and the proof and the gate run again. Changing the model needs no approval, because a wrong
+  model fails refinement, and the statements are generated, not written.
 
-### 8.6 Verdict and staleness
+**This is the one weak link.** The proof is certain for the model. That the Dart code matches the
+model is checked by testing: exhaustive within bounds, random beyond. In practice this is much
+stronger than testing the law directly. A model and the code it was written from tend to differ in
+obvious, structural ways, such as a wrong branch or a missing case, and those show up on small
+inputs straight away. The rare, subtle cases (like one overflowing value) are where the law fails,
+and the proof covers those. Closing the gap completely would need a formal definition of Dart's
+semantics, which nobody has published, so it is outside this project.
+
+### 8.8 Verdict and staleness
 
 A `proven` entry in the report records:
 
-- the theorem name and statement hash
+- the theorem name and the hashes of the law source and statement
 - the Lean toolchain version
-- the platform (§8.3)
+- the platform (§8.5)
 - the refinement evidence: case counts, bounds, seed
 - a hash of the Dart source the model was checked against
 
 When that Dart source changes, the verdict drops to `tested` until refinement runs again. If the
 new code still matches the model, the proof is still valid and the verdict is restored with no
-agent involved. Only when refinement fails does `aperture prove` need the agent again.
+agent involved. Only when refinement fails does `aperture prove` need the agent again. When the
+law itself changes, it is translated and proven again.
 
-### 8.7 Wording
+### 8.9 Wording
 
 Reports use fixed wording for each verdict:
 
-- **tested:** "held on 100 random cases (seed 4F2A…)"
-- **exhaustive:** "held for all 33,684 cases: up to 3 items, quantity 1–5, price in {0, 1, 5, 99}, every promo"
-- **proven:** "proven for all inputs, for a Lean model of `applyPromo`. The model matched the Dart
-  code on all 33,684 bounded cases and 10,000 random cases (VM)."
+- **tested:** "held on 10,000 random cases (seed 4F2A…). With 95% confidence, fewer than 0.03%
+  of generated inputs break it."
+- **exhaustive:** "held for all 33,684 cases: up to 3 items, quantity 1–5, price in {0, 1, 5, 99},
+  every promo."
+- **proven:** "proven for every input where `cart.isValid`, for a Lean model of `applyPromo`. The
+  model matched the Dart code on all 33,684 bounded cases and 10,000 random cases (VM)."
 
-Reports never say "bug-free" or "verified" without saying what was verified. A proven verdict
-still depends on:
+What each verdict means, stated precisely:
 
-- the approved statement saying what the user meant
+| Verdict | Claim |
+|---|---|
+| **tested** | A statistical bound about the **generator's** inputs. It comes from the "rule of three": after N passing cases, the failure rate is below about 3/N with 95% confidence. It says nothing about the inputs the app will see. A one-in-2⁶⁴ bug barely changes the bound, and edge bias, not the statistic, is what finds those bugs. |
+| **exhaustive** | 100% of the inputs within the stated bounds, and nothing at all about inputs outside them |
+| **proven** | 100% of the inputs that pass the law's `assume` lines, **for the model**. The match between the Dart code and the model is exhaustive within bounds and tested beyond (§8.7). |
+
+Reports never give a "percentage of correctness", and never say "bug-free" or "verified" without
+saying what was verified. A proven verdict still depends on:
+
+- the law (and its assumptions) saying what the developer meant. No verdict can measure this,
+  which is why reviewing laws matters as much as checking them.
 - refinement having covered the inputs that matter
+- the translator, which is checked on every law (§8.7)
 - the Lean kernel and compiler
 - the Dart compiler and runtime
 
-### 8.8 Proof backends
+### 8.10 Proof backends
 
-A `ProofBackend` interface covers: set up the project, build and check, list axioms, and run the
-model. This keeps the pipeline independent of the prover.
+A `ProofBackend` interface covers: set up the project, translate a law, build and check, list
+axioms, and run the models. This keeps the pipeline independent of the prover.
 
 - **Lean 4 first.** It is mature, `elan` installs a pinned toolchain, and agents write Lean proofs
   far more reliably than proofs in younger systems, because there is far more Lean for them to have
   learned from. v1 avoids Mathlib, a multi-gigabyte download, unless a law needs it.
 - **Bend later.** Bend (bend-lang.com, v2) has the same shape: its type checker is a proof checker,
   and its own site claims checks take about a second where Lean can take minutes. Its runtime could
-  also run the model directly for §8.5. Its site also says "Bend is still evolving. Expect bugs", so
+  also run the model directly for §8.7. Its site also says "Bend is still evolving. Expect bugs", so
   it will be added as a second backend once the Lean pipeline works. The interface makes it a
   drop-in.
+- **Dafny was considered.** It has Java-like syntax and mostly automatic proofs, but it doesn't
+  compile to Dart. Since laws are written in Dart (§8.1), nobody reads the prover's language
+  anyway, so Lean's maturity wins.
 
 ## 9. Milestones
 
 | # | Milestone | Scope |
 |---|---|---|
 | M0 | Setup | Rename packages, CI (`dart test` on VM and Chrome), PRNG |
-| M1 | Engine | Choice sequence, generate and shrink, core generators, `property`/`forAll`, failure report |
+| M1 | Engine | Choice sequence, generate and shrink, core generators with edge bias, `property`/`forAll`, failure report |
 | M2 | Reproducibility | Seeds, reproduce strings, failure database, environment variables, JSON report |
 | M3 | Insight | `collect`/`classify`/`cover`/`target`, health checks |
 | M4 | Stateful | Harness, behaviour, actions, properties, pools, swarm testing |
-| M5 | Exhaustive | Exhaust phase, stateful search over action sequences, verdicts in the JSON report |
+| M5 | Exhaustive | Exhaust phase, default bounds and warnings, stateful search over action sequences, verdicts and fixed wording in the JSON report |
 | M6 | aperture MVP | `scan` (with verdict tags), `generate` (one agent plus `print`), verify loop |
 | M7 | chell_flutter | `widgetProperty`, `WidgetBehaviour`, Flutter generators |
-| M8 | Proofs: functions | `aperture prove` for pure functions with Lean: statement review, gate, refinement, staleness |
+| M8 | Proofs: functions | `law()`, the translator, `aperture prove` for pure functions with Lean: models, assumption approval, gate, refinement and translation checks, staleness |
 | M9 | Proofs: behaviours | Inductive-invariant theorems for `Behaviour` models |
 | M10 | More | More agents, skill and MCP, regex strings, concurrent steps, a glados-compatible API, a Bend backend |
 
 M5 comes before the aperture work on purpose. It needs no new dependencies, and it already gives
-small domains a real guarantee.
+small domains a real guarantee. `law()` (§8.1) can ship earlier than M8 as an ordinary property
+API, so that laws written early are ready to prove later.
 
-## 10. Open questions
+## 10. Decisions so far
 
-- **Explicit examples:** the draw-based API has no parameter list. Should examples be given as a map
-  from label to value (`examples: [{'xs': [1]}]`), or only through the `forAll` shorthand?
-- **Type-driven generators:** is a glados-style `any<T>()` registry worth having, or do aperture
-  and codegen cover that need?
-- **File writing:** should the agent write files itself, or return their contents for aperture to
-  write?
-- Which agent to support first.
-- Final names.
+Status: **agreed** means settled in discussion; **proposed** means written into this design and
+awaiting sign-off.
+
+| # | Decision | Status | Where |
+|---|---|---|---|
+| D1 | A pure-Dart engine built on a recorded choice sequence, with one shrinker for every generator, running wherever `package:test` runs | agreed | §3 |
+| D2 | Three verdicts: tested, exhaustive, proven | agreed | §1 |
+| D3 | The agent proposes and a checker decides. No agent output counts until a mechanical check accepts it. | agreed | §1, §7.3, §8.6 |
+| D4 | The agent never edits `lib/` and never weakens a property to make it pass | agreed | §7.3 |
+| D5 | Dart runs all tests, random and exhaustive. Lean runs no tests. It executes only the compiled models during refinement. | agreed | §1, §8.7 |
+| D6 | Exhaustive covers only what is inside its bounds. Bounds default to each type's extremes and the values next to them, and chell warns about skipped kinds of values. | proposed | §3.5 |
+| D7 | Random generators are biased toward edge values | agreed | §4 |
+| D8 | Only proofs cover a whole type (every 64-bit `int`, including negatives and overflow) | agreed | §8.4 |
+| D9 | Laws are written in restricted Dart (`law1`–`law4`). Statements come from a fixed translator, never from the agent. Nobody on the team reads Lean. | proposed | §8.1 |
+| D10 | Assumptions are Dart `assume` lines, approved by the developer. Excluded inputs need their own law. | proposed | §8.3, §8.4 |
+| D11 | Prove the model, test the refinement. A translation check runs on every law. | agreed | §8.7 |
+| D12 | Lean 4 first, Bend later behind a `ProofBackend` interface. Dafny was rejected. | agreed | §8.10 |
+| D13 | Fixed report wording. The tested verdict carries a rule-of-three bound about generated inputs. There are no "percentage correct" claims. | proposed | §8.9 |
+| D14 | Working names `chell`, `chell_flutter`, `aperture`. The current `property_testing` name is taken on pub.dev. | proposed | header |
+
+## 11. Open questions
+
+**API**
+
+- **Explicit examples:** the draw-based API has no parameter list. Should examples be given as a
+  map from label to value (`examples: [{'xs': [1]}]`), or only through `forAll` and `law`?
+- **Type-driven generators:** is a glados-style `any<T>()` registry worth having? It would let laws
+  omit generators (`law((Cart c, Promo p) => ...)`). Or do aperture and codegen cover that need?
+- **Expected exceptions in laws:** how does a law say "these inputs throw `ArgumentError`"? Options
+  include a `throws(...)` condition, or a separate `lawThrows`.
+- **Law subset for v1:** exactly which expressions §8.1 allows at first, e.g. whether local
+  functions or loops over collections are in.
+
+**Engine**
+
 - **Automatic exhaust:** when every draw is bounded and the space is smaller than, say, 10 × `runs`,
   should chell exhaust it without being asked? It costs little and upgrades the verdict.
-- **Marking laws:** a `law: true` flag on `property`, or a separate `laws.yaml` listing which
-  properties to prove?
-- **Where proofs live:** `proofs/` at the repository root, or one per package?
+- **Default bounds:** which representative values each type uses by default (§3.5), and whether
+  users can configure them per project.
+
+**Proofs**
+
+- **`bv_decide`:** should the gate accept `Lean.ofReduceBool` for laws that are only arithmetic? It
+  would make them fully automatic, at the cost of trusting Lean's compiler as well as its kernel.
+  If yes, the report should say so.
 - **Web ints:** prove VM semantics only in v1, or also model JS number semantics for web?
-- **Statement review UX:** is the plain-language reading enough for non-Lean users, or should
-  aperture also show the cases where the theorem's two sides were evaluated (a "statement smoke
-  test")?
+- **Where proofs live:** `proofs/` at the repository root, or one per package?
+
+**aperture**
+
+- **File writing:** should the agent write files itself, or return their contents for aperture to
+  write?
+- **Which agent to support first.**
+
+**Project**
+
+- **Final names** (D14).
