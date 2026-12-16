@@ -93,6 +93,8 @@ None of them offers exhaustive verdicts, or links a property test to a machine-c
   one exact version, and each `package:test` release pins its own, so a dependency on
   `package:test` may not resolve inside a Flutter app. `test_api`'s `scaffolding.dart` exports
   `test` and `group`, which is all `property` needs.
+- deputy is installed globally, not added to the app (D29). It depends on `analyzer`, whose
+  version an app's own dependencies often pin.
 - `sheriff_flutter` has to be a separate package. `testWidgets` runs in a `FakeAsync` zone, and
   `flutter_test` pins `test_api`. A core that depended on it would inherit that pin.
 - Workspace changes: rename `property_testing` to `sheriff` and `property_testing_cli` to `deputy`.
@@ -453,7 +455,8 @@ deputy checks the diff afterwards.
    - **a wrong property**: the agent may change it, but must explain why, and the user approves
      the change.
 4. The agent never edits `lib/` and never quietly weakens a property to make it pass. The
-   properties act as the spec.
+   properties act as the spec. Once a property has failed, deputy records its fingerprint in
+   `deputy.lock`, and changing it needs `deputy approve` from a person at a terminal (D28).
 5. The final report lists what was generated, which targets are covered, and the bugs found.
 6. If the project has proofs, `deputy verify --proofs` also reruns the checker gate (§8.6) and
    the refinement check (§8.7). Neither step needs an agent, so it can run in CI.
@@ -470,19 +473,45 @@ how to tell when it has finished.
 
 The same knowledge also ships for use from inside an agent session, not only through deputy:
 
-- as an agent skill (`SKILL.md`, following Dart's `package:skills` convention)
-- possibly as an MCP server (`deputy mcp`) exposing `scan`, `verify` and `run` tools
+- as agent skills in sheriff's `skills/` directory, following Dart's `package:skills` convention.
+  An app installs them with `dart run skills@ get`, which puts them where each agent looks
+  (`.claude/skills/`, `.agents/skills/` and so on). They ship in v0.1 (D27).
+- later, possibly as an MCP server (`deputy mcp`) exposing `scan`, `verify` and `run` tools. Until
+  then, `--json` on every command (§7.5) gives agents the same access through the shell.
 
-### 7.5 What deputy needs from sheriff
+### 7.5 Built for agents
 
-Agents generate correct code more reliably when the API cooperates:
+AI agents are expected to write most sheriff tests and to drive deputy, so both are designed for
+them as well as for people (D26). Agents generate correct code more reliably when the API
+cooperates.
+
+**sheriff:**
 
 - One obvious way to do each thing, with few overloads.
-- Names that match the vocabulary used in the brief.
-- Error messages that say what to do, e.g. "95% of inputs were filtered out; use
+- Names that match the vocabulary used in the brief and the skills.
+- Error messages that say what to do, as code, e.g. "95% of inputs were filtered out; use
   `integers(min: 1)` instead of `.where((n) => n > 0)`".
-- A stable JSON report format.
-- An API reference generated from dartdoc and pinned to the sheriff version.
+- Output an agent can afford to read. Passing properties print nothing. A failure has fixed line
+  prefixes and truncated values, and ends with the exact code change that replays it.
+- A stable, versioned JSON record, with a published schema.
+- Every public symbol documented, with examples that are real files, compiled and run in CI, so
+  an example an agent copies always works.
+- An API reference pinned to the sheriff version, shipped inside the package's skills.
+
+**deputy:**
+
+- Two ways to work. deputy can drive an agent (`generate --agent claude`). Or an agent in its own
+  session can drive deputy as a tool (`scan`, `brief`, `verify`), with no nested agent.
+- `--json` on every command: one JSON document on stdout, logs on stderr, with a schema version.
+- Errors with a stable code, a message and a hint naming the next command. Documented exit codes.
+- Never prompts or prints colour without a terminal.
+- `deputy doctor` reports everything that blocks a run, in one place.
+- The rules hold even when deputy isn't driving the agent. The property lock (D28) catches a
+  failed property that was changed without approval.
+
+**Skills** (D27) teach an agent the workflow: which pattern fits, how to bound and label draws,
+how to read a failure, and what it must never do. A trial run checks the whole package: a fresh
+agent session with only the skills and deputy has to find the planted bugs in `examples/cart`.
 
 ## 8. Laws and proofs
 
@@ -775,6 +804,10 @@ awaiting sign-off.
 | D23 | In the exhaust phase, a bounded integer draw with more than 64 values is enumerated as its representative set (`min`, `min + 1`, -1, 0, 1, `max - 1`, `max`, those inside the range). The report names the set. It isn't configurable in v0.1. | proposed | §3.5, `SPEC.md` §3.6 |
 | D24 | Until sheriff is on pub.dev, apps add it as a git dev-dependency pinned to a release tag | proposed | `SPEC.md` §6.1 |
 | D25 | Stateful actions are made with a generic `action(...)` function, so Dart infers each action's argument type | proposed | §5, `SPEC.md` §2.5 |
+| D26 | sheriff and deputy are built for AI agents as well as people: quiet and bounded output, errors that say what to do, `--json` on every deputy command, and a mode where an agent drives deputy as a tool | proposed | §7.5, `SPEC.md` §10 |
+| D27 | Agent skills ship inside the sheriff package (`sheriff/skills/`, named `sheriff-…`), are installed with `dart run skills@ get`, and are checked with `skills_lint`. Both skills live in sheriff, so one dependency carries them. | proposed | §7.4, `SPEC.md` §10.3 |
+| D28 | Once a property has failed, its fingerprint goes into `deputy.lock`. Changing it fails `deputy verify` until a person runs `deputy approve`, which only runs in an interactive terminal. | proposed | §7.3, `SPEC.md` §10.2 |
+| D29 | deputy is installed globally (`dart pub global activate`), not added to the app, so its `analyzer` dependency can't clash with the app's dependencies | proposed | §2, `SPEC.md` §6.1 |
 
 ## 11. Open questions
 
