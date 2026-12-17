@@ -24,7 +24,7 @@ Add `--git-ref <tag>` to pin a version. Make sure `~/.pub-cache/bin` is on
 |---|---|---|
 | `deputy init [--agent claude\|print\|custom] [--ref <ref>] [--skills]` | works, except `--skills` | Writes `deputy.yaml`, and adds sheriff as a git dev-dependency |
 | `deputy doctor` | not implemented yet | Checks the SDKs, sheriff, git, the agent CLI and the skills |
-| `deputy scan <file\|dir>...` | not implemented yet | Suggests a property pattern and verdict for each declaration |
+| `deputy scan <file\|dir>...` | works | Suggests property patterns, and the strongest verdict each could reach, for each declaration |
 | `deputy brief <file>` | not implemented yet | Prints the brief, for an agent already in a session |
 | `deputy generate <file>... [--agent <name>] [--rounds <n>]` | not implemented yet | Briefs an agent, then verifies its tests |
 | `deputy verify [<test file>...] [--agent <name>] [--rounds <n>] [--no-triage]` | not implemented yet | Formats, analyzes and runs the property tests, and reports |
@@ -54,6 +54,61 @@ deputy init --agent print --ref main --json
 - It checks everything before changing anything, and it adds sheriff before
   writing `deputy.yaml`, so a failure leaves the package as it was.
 
+### `deputy scan`
+
+Static analysis with `package:analyzer`, no AI. Run it from the package root:
+
+```sh
+deputy scan lib/cart.dart
+deputy scan lib/ --json
+```
+
+- It lists the public top-level functions, classes and enums, and their public
+  methods, getters and operators. Directories are scanned recursively, skipping
+  hidden directories, `build/`, nested packages and generated files (`.g.dart`,
+  `.freezed.dart`, `.mocks.dart`).
+- Each function, method, getter and operator gets a **purity**: `likely`, or
+  `unlikely` with the evidence and its line, e.g. "calls `print` (line 12)".
+  The signs of an effect are assigning or changing a field or top-level
+  variable in place, changing a parameter in place, reading a non-final
+  top-level or static variable, `dart:io` (and `dart:html`, `dart:ffi`,
+  `dart:isolate`), `print`, `DateTime.now`, `Random`, `Stopwatch`, anything
+  from `dart:async` (`Future`, `Stream`, `Timer`), `await`, and `async` bodies.
+  Calling an impure function in a scanned file makes the caller impure too.
+- It proposes **candidates**, each a property pattern for one or two
+  declarations:
+
+  | Pattern | When |
+  |---|---|
+  | `round-trip` | name pairs `encode`/`decode`, `toJson`/`fromJson`, `serialize`/`deserialize`, `format`/`parse`, `compress`/`decompress`, `encrypt`/`decrypt`, also inside longer names (`cartToJson`/`cartFromJson`). The partner may be a named constructor. |
+  | `idempotence` | a name containing `normalize`, `sanitize`, `canonical`, `trim`, `dedupe` or `sort`, that returns the type it takes (or, for a method, its own class, or `void`) |
+  | `ordering` | implements `Comparable`, declares `compareTo`, or is a comparator `(T, T) → int` named `compare…` |
+  | `equality` | overrides `==` (also flagged when `hashCode` isn't overridden with it) |
+  | `commutativity` | `(T, T) → T` with a name containing the word `add`, `merge`, `union`, `combine`, `max` or `min` |
+  | `model-based` | a class with mutable fields (including a `final` collection its methods change) and at least two public methods that change them: test it with a behaviour |
+  | `invariant` | every other likely-pure function, method or getter |
+
+- Each candidate gets a **reach**, the strongest verdict it could reach,
+  checked in this order:
+  - `exhaustive-ready`: every input is `bool`, an enum, `int`, `String`, a
+    `List` or `Set` of those, `T?` of those, or a record, `final`-field class
+    or sealed class built from them. An unbounded type parameter counts, since
+    a test picks the type.
+  - `provable`: pure, synchronous, and every type is in design §8.5's subset
+    (no `double`, `num`, `dynamic`, `Object`, function types or SDK classes
+    beyond `BigInt`, `List`, `Set` and `Map`).
+  - `tested-only`: everything else.
+
+  `provable` is also reported on its own, since an exhaustive-ready candidate
+  can be provable too. A `why` names the evidence for the pattern and the
+  reach, e.g. "Neither enumerable nor provable: `double` in `price`."
+- It writes the result to `.dart_tool/deputy/scan.json` and prints a summary.
+  With `--json`, stdout gets the same `deputy.scan/1` document.
+- A file with analysis errors, such as an import that doesn't resolve before
+  `dart pub get`, still gets scanned, with a warning on stderr and its
+  `analysisErrors` count in the JSON. A file that doesn't parse fails the scan
+  with `target.syntax_error`.
+
 ## Output
 
 Without `--json`, results go to stdout, and logs and errors go to stderr. An
@@ -69,7 +124,7 @@ logs go to stderr. Each document starts with its schema id:
 
 | Schema id | When | JSON Schema |
 |---|---|---|
-| `deputy.<command>/1` | the command ran to the end | `doc/schema/<command>-1.schema.json` (only `init` so far) |
+| `deputy.<command>/1` | the command ran to the end | `doc/schema/<command>-1.schema.json` (`init` and `scan` so far) |
 | `deputy.error/1` | the command failed | [`doc/schema/error-1.schema.json`](doc/schema/error-1.schema.json) |
 | `deputy.help/1` | `--help` was given | [`doc/schema/help-1.schema.json`](doc/schema/help-1.schema.json) |
 
@@ -110,6 +165,11 @@ Codes are stable: agents match on them, and they are never renamed.
 | `config.invalid_value` | 64 | A `deputy.yaml` value isn't allowed, e.g. `agent: gpt` or `tests` outside `test/`. |
 | `init.agent_differs` | 64 | `init --agent` asks for a different agent than `deputy.yaml` sets. |
 | `init.sheriff_differs` | 64 | `init --ref` asks for a different sheriff than the package depends on. |
+| `target.not_found` | 64 | A path given to `scan` doesn't exist. |
+| `target.not_dart` | 64 | A file given to `scan` isn't a `.dart` file. |
+| `target.no_dart_files` | 64 | A directory given to `scan` holds no Dart files to scan. |
+| `target.outside_package` | 64 | A path given to `scan` is outside the package deputy runs in, or in a package nested in it. The hint gives the `cd` that fixes it. |
+| `target.syntax_error` | 4 | A Dart file given to `scan` doesn't parse. The message gives the first error's line and column. |
 | `package.not_found` | 4 | There's no `pubspec.yaml` in the working directory. |
 | `package.invalid_pubspec` | 4 | `pubspec.yaml` can't be read as a package's pubspec. |
 | `tool.not_found` | 4 | A tool deputy runs, `dart` or `flutter`, isn't on `PATH`. |

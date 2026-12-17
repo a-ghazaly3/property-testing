@@ -22,7 +22,6 @@ const _commands = [
 /// be valid for each.
 const _planned = {
   'doctor': <String>[],
-  'scan': ['lib/cart.dart'],
   'brief': ['lib/cart.dart'],
   'generate': ['lib/cart.dart', '--agent', 'print', '--rounds', '2'],
   'verify': ['--no-triage', '--agent', 'claude'],
@@ -99,13 +98,13 @@ void main() {
     });
 
     test('and print error[...] and hint lines without --json', () async {
-      final run = await deputy(['scan', 'lib/']);
+      final run = await deputy(['brief', 'lib/cart.dart']);
       expect(run.exitCode, 64);
       expect(run.stdout, isEmpty);
       expect(
         run.stderr,
         startsWith(
-          'error[command.not_implemented]: `deputy scan` is not implemented '
+          'error[command.not_implemented]: `deputy brief` is not implemented '
           'yet.\nhint: ',
         ),
       );
@@ -125,7 +124,7 @@ void main() {
     });
 
     test('after -- it is an argument, not the flag', () async {
-      final run = await deputy(['scan', '--', '--json']);
+      final run = await deputy(['brief', '--', '--json']);
       expect(run.stdout, isEmpty);
       expect(run.stderr, startsWith('error[command.not_implemented]'));
     });
@@ -239,7 +238,10 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 2)));
 
     test('human error: on stderr, no colour, exit 64', () async {
-      final result = await runBin(['scan', 'lib/'], Directory.current.path);
+      final result = await runBin([
+        'brief',
+        'lib/cart.dart',
+      ], Directory.current.path);
       expect(result.exitCode, 64);
       expect(result.stdout, isEmpty);
       expect(result.stderr, startsWith('error[command.not_implemented]: '));
