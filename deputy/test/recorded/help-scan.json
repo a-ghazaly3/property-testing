@@ -1,0 +1,5 @@
+{
+  "schema": "deputy.help/1",
+  "command": "scan",
+  "usage": "Find the public functions and classes in the given Dart files and directories,\nand suggest property patterns for them, each with the strongest verdict it could\nreach. No AI is involved.\n\nRun it from the package root. Directories are scanned recursively, skipping\nhidden directories, build/, nested packages and generated files (.g.dart,\n.freezed.dart, .mocks.dart). Writes .dart_tool/deputy/scan.json.\n\nUsage: deputy scan <file|dir>... [options]\n-h, --help    Print this usage information.\n    --json    Print one JSON document on stdout. Logs go to stderr.\n\nRun \"deputy help\" to see global options.\n\nExamples:\n  deputy scan lib/cart.dart\n  deputy scan lib/ --json"
+}

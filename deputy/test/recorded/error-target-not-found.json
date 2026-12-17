@@ -1,0 +1,9 @@
+{
+  "schema": "deputy.error/1",
+  "command": "scan",
+  "error": {
+    "code": "target.not_found",
+    "message": "`lib/crat.dart` does not exist in /home/me/my_app.",
+    "hint": "Pass Dart files or directories, relative to the package root, e.g. `deputy scan lib/`."
+  }
+}

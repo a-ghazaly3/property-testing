@@ -1,0 +1,146 @@
+{
+  "schema": "deputy.scan/1",
+  "package": {
+    "name": "fixtures",
+    "root": "/home/me/my_app"
+  },
+  "output": ".dart_tool/deputy/scan.json",
+  "files": [
+    {
+      "path": "lib/cart.dart",
+      "analysisErrors": 0,
+      "declarations": [
+        {
+          "name": "Promo",
+          "kind": "enum",
+          "line": 4,
+          "signature": "enum Promo"
+        },
+        {
+          "name": "Item",
+          "kind": "class",
+          "line": 7,
+          "signature": "class Item"
+        },
+        {
+          "name": "Cart",
+          "kind": "class",
+          "line": 15,
+          "signature": "class Cart"
+        },
+        {
+          "name": "Cart.subtotal",
+          "kind": "getter",
+          "line": 21,
+          "signature": "int get subtotal",
+          "purity": "likely",
+          "impurities": []
+        },
+        {
+          "name": "Priced",
+          "kind": "class",
+          "line": 26,
+          "signature": "class Priced"
+        },
+        {
+          "name": "applyPromo",
+          "kind": "function",
+          "line": 34,
+          "signature": "Priced applyPromo(Cart cart, Promo promo)",
+          "purity": "likely",
+          "impurities": []
+        },
+        {
+          "name": "CartBuilder",
+          "kind": "class",
+          "line": 44,
+          "signature": "class CartBuilder"
+        },
+        {
+          "name": "CartBuilder.add",
+          "kind": "method",
+          "line": 48,
+          "signature": "void add(Item item)",
+          "purity": "unlikely",
+          "impurities": [
+            "changes field `_items` (line 49)",
+            "assigns field `changes` (line 50)"
+          ]
+        },
+        {
+          "name": "CartBuilder.removeAt",
+          "kind": "method",
+          "line": 53,
+          "signature": "void removeAt(int index)",
+          "purity": "unlikely",
+          "impurities": [
+            "changes field `_items` (line 54)",
+            "assigns field `changes` (line 55)"
+          ]
+        },
+        {
+          "name": "CartBuilder.clear",
+          "kind": "method",
+          "line": 58,
+          "signature": "void clear()",
+          "purity": "unlikely",
+          "impurities": [
+            "changes field `_items` (line 59)",
+            "assigns field `changes` (line 60)"
+          ]
+        },
+        {
+          "name": "CartBuilder.build",
+          "kind": "method",
+          "line": 63,
+          "signature": "Cart build()",
+          "purity": "likely",
+          "impurities": []
+        }
+      ],
+      "candidates": [
+        {
+          "pattern": "invariant",
+          "declarations": [
+            "Cart.subtotal"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": true,
+          "why": "Pure, and no other pattern fits: check what always holds of its result. `Cart` can be enumerated within bounds. Also provable."
+        },
+        {
+          "pattern": "invariant",
+          "declarations": [
+            "applyPromo"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": true,
+          "why": "Pure, and no other pattern fits: check what always holds of its result. `Cart` and `Promo` can be enumerated within bounds. Also provable."
+        },
+        {
+          "pattern": "model-based",
+          "declarations": [
+            "CartBuilder"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": false,
+          "why": "Mutable fields `_items` and `changes`, changed by `add`, `removeAt` and `clear`: test it with a Behaviour against a model. Action arguments `Item` and `int` can be enumerated within bounds."
+        },
+        {
+          "pattern": "invariant",
+          "declarations": [
+            "CartBuilder.build"
+          ],
+          "reach": "tested-only",
+          "provable": false,
+          "why": "Pure, and no other pattern fits: check what always holds of its result. Neither enumerable nor provable: `CartBuilder` in `this` (mutable field `changes`)."
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "files": 1,
+    "declarations": 11,
+    "candidates": 4
+  }
+}

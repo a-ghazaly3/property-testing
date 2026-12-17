@@ -135,6 +135,28 @@ Directory package(String pubspec, {String? deputyYaml}) {
   return dir;
 }
 
+/// Where the scan fixtures live, one small Dart file per pattern, reach tag
+/// and purity case.
+final scanFixtures = Directory(p.join('test', 'fixtures', 'scan'));
+
+/// A fresh package whose `lib/` holds copies of the scan fixtures [names]
+/// (all of them when null), deleted after the test.
+///
+/// Scanning a copy keeps each test's `.dart_tool/deputy/scan.json` apart.
+/// The fixtures import only `dart:` libraries, so the copy needs no
+/// `pub get`.
+Directory fixturePackage([List<String>? names]) {
+  final dir = package('name: fixtures\nenvironment:\n  sdk: ^3.5.0\n');
+  final lib = Directory(p.join(dir.path, 'lib'))..createSync();
+  for (final file in scanFixtures.listSync().whereType<File>()) {
+    final name = p.basename(file.path);
+    if (names == null || names.contains(name)) {
+      file.copySync(p.join(lib.path, name));
+    }
+  }
+  return dir;
+}
+
 const dartPubspec = '''
 name: my_app
 environment:
