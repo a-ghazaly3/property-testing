@@ -241,7 +241,15 @@ sealed class Choice { }  // IntegerChoice(min, max, value, unbounded)
   k in {8, 16, 31, 32, 53, 63}. Otherwise it picks a bit width from {8, 16, 32, 64} and draws
   uniformly within it, clamped to the range. Doubles mix in 0.0, -0.0, ±1, the bounds,
   `double.minPositive`, `double.maxFinite`, NaN and ±∞ when allowed. Collections use a mean length
-  of 2 during the first 10% of cases, then grow linearly to a mean of 20.
+  of 2 during the first 10% of cases, then grow linearly to a mean of 20. The runner stores that
+  mean on `ConcreteTestCase.collectionMean` (default 2). Generators read it for the continue
+  choice. A generator that can't be exhausted calls `noteUnboundedDraw(hint)` while its span is
+  open. The hint names the bound to add, such as `give maxLength`, and the exhaust phase reads
+  the case's `unboundedDraws`.
+- `sampled` and `oneOf` record an integer index. In the generate phase the index is uniform, or
+  follows the weights. Integer edge bias stays off this choice, so each entry keeps the probability
+  the weights describe. Replay, shrinking and the exhaust phase still see an integer choice: the
+  first entry is simplest, and every index can be walked.
 - **Ints on JS (design §11, proposed):** unbounded integer draws stay within ±2^53 on JS. The report
   records the platform.
 

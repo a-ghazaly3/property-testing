@@ -15,5 +15,16 @@ import 'generator.dart';
 ///       qty: t.draw(integers(min: 1, max: maxQty), label: 'qty'),
 ///     ));
 /// ```
-Generator<T> composite<T>(T Function(TestCase t) body) =>
-    throw UnimplementedError('composite');
+Generator<T> composite<T>(T Function(TestCase t) body) => _Composite(body);
+
+final class _Composite<T> extends Generator<T> {
+  _Composite(this._body);
+
+  final T Function(TestCase t) _body;
+
+  @override
+  T generate(TestCase t) => _body(t);
+
+  @override
+  String get bounds => 'composite';
+}

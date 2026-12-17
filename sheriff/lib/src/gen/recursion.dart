@@ -1,4 +1,7 @@
+import '../core/case.dart';
+import '../core/test_case.dart';
 import 'generator.dart';
+import 'misuse.dart';
 
 /// A generator of recursive values, such as trees or nested lists.
 ///
@@ -20,9 +23,18 @@ import 'generator.dart';
 ///
 /// Throws an [ArgumentError] when [maxDepth] is negative.
 Generator<T> recursive<T>(
-        Generator<T> base, Generator<T> Function(Generator<T> inner) extend,
-        {int maxDepth = 5}) =>
-    throw UnimplementedError('recursive');
+  Generator<T> base,
+  Generator<T> Function(Generator<T> inner) extend, {
+  int maxDepth = 5,
+}) {
+  if (maxDepth < 0) {
+    misuse(
+      'recursive(..., maxDepth: $maxDepth): maxDepth is negative.',
+      'recursive(base, extend, maxDepth: 0)',
+    );
+  }
+  return _Recursive(base, extend, maxDepth);
+}
 
 /// A generator that stands for the one [generator] returns, created the
 /// first time it's drawn from.
@@ -42,4 +54,49 @@ Generator<T> recursive<T>(
 /// ]);
 /// ```
 Generator<T> deferred<T>(Generator<T> Function() generator) =>
-    throw UnimplementedError('deferred');
+    _Deferred(generator);
+
+final class _Recursive<T> extends Generator<T> {
+  _Recursive(this._base, this._extend, this._maxDepth, [this._depth = 0]);
+
+  final Generator<T> _base;
+  final Generator<T> Function(Generator<T> inner) _extend;
+  final int _maxDepth;
+  final int _depth;
+
+  late final Generator<T> _deeper = _Recursive(
+    _base,
+    _extend,
+    _maxDepth,
+    _depth + 1,
+  );
+
+  @override
+  T generate(TestCase t) {
+    final c = ConcreteTestCase.of(t);
+    c.noteUnboundedDraw('recursive generators are not exhaustible');
+    if (_depth >= _maxDepth || !c.drawBoolean()) return t.draw(_base);
+    return t.draw(_extend(_deeper));
+  }
+
+  @override
+  String get bounds => 'recursive up to depth $_maxDepth';
+}
+
+final class _Deferred<T> extends Generator<T> {
+  _Deferred(this._build);
+
+  final Generator<T> Function() _build;
+  Generator<T>? _resolved;
+
+  @override
+  T generate(TestCase t) {
+    ConcreteTestCase.of(
+      t,
+    ).noteUnboundedDraw('deferred generators are not exhaustible');
+    return t.draw(_resolved ??= _build());
+  }
+
+  @override
+  String get bounds => 'deferred';
+}
