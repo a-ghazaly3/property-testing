@@ -1,0 +1,9 @@
+{
+  "schema": "deputy.error/1",
+  "command": "init",
+  "error": {
+    "code": "config.unknown_key",
+    "message": "deputy.yaml line 2: unknown key `round`.",
+    "hint": "Did you mean `rounds`? Write `rounds: 3`."
+  }
+}

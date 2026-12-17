@@ -1,0 +1,31 @@
+{
+  "schema": "deputy.init/1",
+  "package": {
+    "name": "my_app",
+    "root": "/home/me/my_app",
+    "flutter": false
+  },
+  "config": {
+    "path": "deputy.yaml",
+    "status": "created",
+    "agent": "claude"
+  },
+  "sheriff": {
+    "status": "added",
+    "dependency": {
+      "section": "dev_dependencies",
+      "source": "git",
+      "url": "https://github.com/a-ghazaly3/property-testing.git",
+      "path": "sheriff",
+      "ref": "main",
+      "version": null
+    },
+    "command": [
+      "dart",
+      "pub",
+      "add",
+      "dev:sheriff@{\"git\":{\"url\":\"https://github.com/a-ghazaly3/property-testing.git\",\"path\":\"sheriff\",\"ref\":\"main\"}}"
+    ]
+  },
+  "changed": true
+}

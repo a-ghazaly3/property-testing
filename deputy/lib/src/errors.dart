@@ -1,0 +1,103 @@
+/// deputy's exit codes (spec §6.1).
+abstract final class ExitCodes {
+  /// Everything ran, and every property passed.
+  static const ok = 0;
+
+  /// A property failed: a bug was reported.
+  static const propertyFailed = 1;
+
+  /// The agent didn't produce compiling tests within `rounds`.
+  static const agentGaveUp = 2;
+
+  /// A guard or property-lock violation.
+  static const violation = 3;
+
+  /// Something outside deputy's input blocks the run: no package here, an SDK
+  /// missing, or a tool deputy ran failed. `doctor` reports the same problems.
+  static const blocked = 4;
+
+  /// The command line or `deputy.yaml` is wrong, or the command can't run the
+  /// way it was asked to (not implemented yet, or it needs a terminal).
+  static const usage = 64;
+
+  /// A bug in deputy itself.
+  static const internal = 70;
+}
+
+/// Every error deputy reports, with its stable code and exit code.
+///
+/// The codes are part of deputy's contract (spec §10.2): agents match on them.
+/// Never rename one. The README lists each code with its exit code, and a test
+/// keeps that list complete.
+enum ErrorCode {
+  /// `package:args` rejected the command line.
+  usageInvalid('usage.invalid', ExitCodes.usage),
+
+  /// The command exists but isn't built yet.
+  commandNotImplemented('command.not_implemented', ExitCodes.usage),
+
+  /// A step needs to ask a person, and there's no interactive terminal.
+  needsTerminal('needs.terminal', ExitCodes.usage),
+
+  /// `deputy.yaml` isn't valid YAML.
+  configInvalidYaml('config.invalid_yaml', ExitCodes.usage),
+
+  /// `deputy.yaml` has a key deputy doesn't know.
+  configUnknownKey('config.unknown_key', ExitCodes.usage),
+
+  /// A `deputy.yaml` value has the wrong type.
+  configWrongType('config.wrong_type', ExitCodes.usage),
+
+  /// A `deputy.yaml` value has the right type but isn't allowed.
+  configInvalidValue('config.invalid_value', ExitCodes.usage),
+
+  /// `init --agent` asks for a different agent than `deputy.yaml` sets.
+  initAgentDiffers('init.agent_differs', ExitCodes.usage),
+
+  /// `init --ref` asks for a different sheriff than the package depends on.
+  initSheriffDiffers('init.sheriff_differs', ExitCodes.usage),
+
+  /// There's no `pubspec.yaml` in the working directory.
+  packageNotFound('package.not_found', ExitCodes.blocked),
+
+  /// `pubspec.yaml` can't be read as a package's pubspec.
+  packageInvalidPubspec('package.invalid_pubspec', ExitCodes.blocked),
+
+  /// A tool deputy runs (`dart`, `flutter`) isn't on `PATH`.
+  toolNotFound('tool.not_found', ExitCodes.blocked),
+
+  /// A tool deputy ran exited with an error.
+  toolFailed('tool.failed', ExitCodes.blocked),
+
+  /// A bug in deputy.
+  internalError('internal.error', ExitCodes.internal);
+
+  const ErrorCode(this.code, this.exitCode);
+
+  /// The stable code agents match on, e.g. `config.unknown_key`.
+  final String code;
+
+  /// The process exit code this error ends deputy with.
+  final int exitCode;
+}
+
+/// An error deputy reports to the caller: a stable [code], a [message] saying
+/// what's wrong, and a [hint] giving the fix or the next command.
+class DeputyException implements Exception {
+  DeputyException(this.code, this.message, {required this.hint});
+
+  /// What went wrong, as a stable code.
+  final ErrorCode code;
+
+  /// What's wrong, in one or two sentences.
+  final String message;
+
+  /// The fix, as code or as the next command to run.
+  final String hint;
+
+  /// The exit code deputy ends with.
+  int get exitCode => code.exitCode;
+
+  @override
+  String toString() => 'error[${code.code}]: $message\nhint: $hint';
+}

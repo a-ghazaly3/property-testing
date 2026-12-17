@@ -1,0 +1,9 @@
+{
+  "schema": "deputy.error/1",
+  "command": "scan",
+  "error": {
+    "code": "command.not_implemented",
+    "message": "`deputy scan` is not implemented yet.",
+    "hint": "This version of deputy runs only `deputy init`. A newer one may have `deputy scan`: `dart pub global activate --source git https://github.com/a-ghazaly3/property-testing.git --git-path deputy`."
+  }
+}

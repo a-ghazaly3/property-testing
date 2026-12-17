@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/help-1.schema.json",
+  "title": "deputy.help/1",
+  "description": "What `deputy --help --json`, `deputy <command> --help --json` and `deputy help <command> --json` print on stdout.",
+  "type": "object",
+  "required": ["schema", "command", "usage"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "deputy.help/1" },
+    "command": {
+      "description": "The command the help is for, or null for deputy itself.",
+      "type": ["string", "null"]
+    },
+    "usage": {
+      "description": "The same text --help prints without --json.",
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}
