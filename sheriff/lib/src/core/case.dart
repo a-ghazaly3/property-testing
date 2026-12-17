@@ -52,8 +52,7 @@ final class StopCase {
   final CaseStatus status;
 
   @override
-  String toString() =>
-      'StopCase(${status.name}): sheriff stops a case this '
+  String toString() => 'StopCase(${status.name}): sheriff stops a case this '
       'way. Let it propagate out of the property body.';
 }
 
@@ -65,7 +64,7 @@ final class StopCase {
 /// simplifies or reorders whole spans (spec §3.5).
 final class Span {
   Span._(this.index, this.label, this.start, this.parent)
-    : depth = parent == null ? 0 : parent.depth + 1;
+      : depth = parent == null ? 0 : parent.depth + 1;
 
   /// This span's position in [ConcreteTestCase.spans]: the order spans were
   /// started in.
@@ -174,8 +173,8 @@ final class ConcreteTestCase implements TestCase {
     Prng? prng,
     this.edgeBias = 0,
     this.collectionMean = 2,
-  }) : _prefix = prefix,
-       _prng = prng {
+  })  : _prefix = prefix,
+        _prng = prng {
     if (!(edgeBias >= 0 && edgeBias <= 1)) {
       throw ArgumentError.value(
         edgeBias,

@@ -117,7 +117,7 @@ final class Exhaustive {
 - Not in v0.1: `deadline`, `database`, and the `explicit`, `reuse` and `target` phases.
 - Environment overrides are read on the VM only: `SHERIFF_SEED` (hex), `SHERIFF_RUNS` and
   `SHERIFF_REPORT=json`. Under `flutter test`, the same names also work as `--dart-define` values.
-  On the web, settings come only from code.
+  When both are set, the environment variable wins. On the web, settings come only from code.
 
 ### 2.4 Generators
 

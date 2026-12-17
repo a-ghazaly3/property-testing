@@ -18,8 +18,8 @@ import 'property.dart';
 ///
 /// On the VM, the environment variables `SHERIFF_SEED` (hex) and
 /// `SHERIFF_RUNS` override [seed] and [runs]. Under `flutter test`, the same
-/// names also work as `--dart-define` values. On the web, settings come only
-/// from code.
+/// names also work as `--dart-define` values. When both are set, the
+/// environment variable wins. On the web, settings come only from code.
 final class Settings {
   /// Settings for a property. Every argument has a default, so
   /// `const Settings()` is the same as passing no settings.
