@@ -136,7 +136,7 @@ reviewer checks.
 | B9 | **App integration** | B8, the app named | The app's suite runs sheriff properties, and deputy's report for the app exists | Tue–Wed |
 | B10 | deputy README, including every error code and exit code | B8 | It covers `init` to report on a sample package | Wed |
 | B11 | `doctor` and `brief` (spec §10.2) | B4, B5 | `doctor` reports each failing check with a hint, and exits 4 on a blocking one | Mon |
-| B12 | `init --skills`: install through `dart run skills@ get`, or fall back to copying (spec §10.3) | B1, A18 draft | In a Flutter app with sheriff as a git dev-dependency, the skills land in `.claude/skills/` and `.agents/skills/`. The README records which install path works. | Tue |
+| B12 | `init --skills` through `dart run skills@ get` (spec §10.3) | B1, A18 draft | In a Flutter app with sheriff as a git dev-dependency, the skills land in `.claude/skills/` and `.agents/skills/`. When nothing gets installed, `init` fails with `skills.not_installed`, even though `skills get` exits 0. | Tue |
 
 ### Stream C: proofs (`deputy/lib/src/prove/`), stretch
 
@@ -192,8 +192,8 @@ the guard, the property lock, the fixed wording, the skills, or the Claude Code 
 | R5 | The target app isn't named yet. | Name it by Thursday, so B9 can start on time. |
 | R6 | About 40 PRs, and the user reviews and merges every one. | One ticket per PR. CI green and a review agent's pass before the user is asked. PRs that unblock other tickets are flagged first. |
 | R7 | The deadline falls on Christmas Eve. | Code freeze at noon on Thursday. The year-end goal leaves room for integration follow-ups up to Dec 31. |
-| R8 | `flutter test` may not pass environment variables through to the test process. | sheriff also reads `--dart-define` values (spec §2.3), and A4 checks both. |
-| R9 | `dart run skills@ get` may not find skills in a git dev-dependency. The `package:skills` docs don't say. | B12 tests it, and `init` falls back to copying the skill directories itself. |
+| R8 | ~~`flutter test` may not pass environment variables through to the test process.~~ **Closed 2026-12-17:** a spike showed both environment variables and `--dart-define` reach the test under `flutter test`. Under `dart test`, only environment variables do, as spec §2.3 says. | A4 keeps checking it in CI. |
+| R9 | ~~`dart run skills@ get` may not find skills in a git dev-dependency.~~ **Closed 2026-12-17:** a spike installed skills from both a git and a path dev-dependency. | No fallback needed (spec §10.3). |
 | R10 | The agent trial could fail too late to fix. | A first trial runs Monday with the draft skills, which leaves two days for fixes. |
 | R11 | Claude API rate limits. On 2026-12-16 three agents at once hit the limit and all stopped. A weekly limit could run out before the deadline. | At most two agents at a time. Tickets sized to finish in one run. A stopped ticket resumes from its worktree. If the limit keeps biting, the drop order applies early. |
 

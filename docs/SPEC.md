@@ -325,8 +325,12 @@ Falsified after 12 cases, shrunk 40 times.
 ### 4.2 JSON records (D21)
 
 When `SHERIFF_REPORT=json`, every property prints exactly one line: `SHERIFF/1 ` followed by a
-JSON object. deputy reads these lines from the `print` events of `dart test --reporter json`, which
-also links each one to its test's name, file and line. sheriff never writes files.
+JSON object. deputy reads these lines from the `print` events of `dart test --reporter json` (or
+`flutter test --reporter json`), which carry the test's `testID`. sheriff never writes files.
+
+To find a property in the user's code, deputy uses the `testStart` event's `root_url` and
+`root_line`. Its `url` and `line` point inside sheriff, because sheriff is what calls `test()`.
+(Checked on Flutter 3.47.9 and Dart 3.13.7, 2026-12-17.)
 
 ```json
 {
@@ -709,12 +713,19 @@ sheriff, not deputy, because an app depends on sheriff, so one dependency carrie
     the app resolved
 - **CI** runs `skills_lint` on `sheriff/skills/`, with `published-skill-name`,
   `check-relative-paths` and `check-absolute-paths` as errors.
-- **Install.** `deputy init --skills` runs `dart run skills@ get` for the sheriff package, which
-  installs into each agent's directory (`.claude/skills/`, `.agents/skills/` and so on). The
-  `package:skills` docs (checked 2026-12-16) don't say whether it scans git or dev dependencies,
-  and sheriff is both in v0.1. If it doesn't, `init` falls back to copying the skill directories
-  from the resolved sheriff package, found through `.dart_tool/package_config.json`, into
-  `.claude/skills/` and `.agents/skills/`. Ticket B12 finds out which.
+- **Install.** `deputy init --skills` runs
+  `dart run skills@ get -p sheriff --all --agent <agent>`, with stdin closed, once for each of
+  `claude` (`.claude/skills/`) and `codex` (`.agents/skills/`, shared with other generic agents).
+  A spike on 2026-12-17 confirmed this installs skills from a git dev-dependency, and from a path
+  one, without prompting. Things deputy has to handle:
+  - `skills get` exits 0 even when it installs nothing, for example when it can't detect an
+    agent, or when `--all` is missing. deputy checks the output for `Installed` lines and fails
+    with `skills.not_installed` otherwise.
+  - It overwrites local edits to an installed skill without warning. The README says so.
+  - It writes a tracking file to `.config/dart_skills/` in the project, and a global one to
+    `~/.config/dart_skills/`. If the skills directories are committed, `.config/dart_skills/` is
+    committed too.
+  - `dart run skills@` fetches the CLI from pub.dev, so it needs the network.
 
 ### 10.4 Agent trial
 
