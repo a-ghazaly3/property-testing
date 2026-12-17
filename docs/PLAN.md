@@ -142,10 +142,10 @@ reviewer checks.
 
 | # | Ticket | Needs | Done when | Day |
 |---|---|---|---|---|
-| C1 | Lean through `elan`, pinned toolchain, `proofs/` template (spec §7) | none | `lake build` succeeds on the template | Thu |
+| C1 | Pinned toolchain and the `proofs/` template (spec §7). elan and Lean v4.37.0 are already installed, and the spike's project in `/tmp/claude-1000/sheriff-spike-lean/` is a starting point. | A1 | `lake build` succeeds on the template from an empty `.lake` | Thu |
 | C2 | Parser for the law subset, with diagnostics for unsupported code | none | Supported fixtures parse. Each unsupported construct is reported with its line. | Thu–Fri |
 | C3 | Translator: prelude, `Statement`, `Check` and `Theorems` files | C2 | Golden Lean output for 5 laws, and it builds | Fri |
-| C4 | Gate (spec §7) | C1, C3 | Each banned token, extra axiom, or edited `Generated/` file fails the gate | Sat |
+| C4 | Gate (spec §7) | C1, C3 | Each banned token, extra axiom, or edited `Generated/` file fails the gate, and so does the spike's `debug.skipKernelTC` proof of `1 = 2` | Sat |
 | C5 | Model server, plus generated refinement and translation-check properties | C3, A7 | Refinement runs against a hand-written model, and catches a planted mismatch | Sun |
 | C6 | `deputy prove`: agent rounds, assumption proposals, `deputy.lock` | C4, C5, B5 | A law with a hand-written proof gets through prove end to end | Mon |
 | C7 | Discount demo, and `verify --proofs` | C6 | Definition-of-done item 9 | Tue |
@@ -188,7 +188,8 @@ the guard, the property lock, the fixed wording, the skills, or the Claude Code 
 | R1 | Stream A is the critical path and has no slack before Tuesday. The shrinker is the part most likely to overrun. | Follow Hypothesis's design, and its minimal reimplementation minithesis, instead of inventing one. Use the drop order. |
 | R2 | dart2js ints are exact only to ±2^53. | Unbounded draws stay within ±2^53 on JS, and the report records the platform (spec §3.2, §11). |
 | R3 | `flutter_test` pins `test_api` to one exact version: 0.7.10 in Flutter 3.41.9, the target app's version. Each `package:test` release pins its own, and `test_api`'s README says it isn't meant for direct use yet. | Both options resolve for Flutter 3.41.9: `test_api: '>=0.7.0 <0.8.0'` directly (D20), or `test: '>=1.25.0 <2.0.0'`, which picks `test` 1.30.0 (it pins 0.7.10). A4 runs the check on Flutter 3.41.9 and keeps it in CI. |
-| R4 | Agents may not write Lean proofs reliably, and Lean isn't installed on this machine yet. | Stream C is a stretch with a cut line (CP2). The demo law is small 64-bit arithmetic. |
+| R4 | Agents may not write Lean proofs reliably. | A spike on 2026-12-17 proved the demo law and a second + law with `grind`, with no banned tactic, in under a second. `*`, `~/` and `%` are untested. Stream C is still a stretch with a cut line (CP2). |
+| R12 | The gate as first written could be fooled: an agent file using `set_option debug.skipKernelTC` with `run_cmd` added a false theorem that passed every check (spike, 2026-12-17). | Fixed in spec §7: `leanchecker` from a clean build, and a longer banned list that includes metaprogramming. C4's tests include the exploit. |
 | R5 | The target app isn't named yet. | Name it by Thursday, so B9 can start on time. |
 | R6 | About 40 PRs, and the user reviews and merges every one. | One ticket per PR. CI green and a review agent's pass before the user is asked. PRs that unblock other tickets are flagged first. |
 | R7 | The deadline falls on Christmas Eve. | Code freeze at noon on Thursday. The year-end goal leaves room for integration follow-ups up to Dec 31. |

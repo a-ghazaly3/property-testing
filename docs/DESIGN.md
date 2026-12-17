@@ -626,9 +626,10 @@ Rules that follow from this:
   `price >= 0`, another law should check what happens to negative prices, e.g. that they are
   rejected.
 - **Laws made only of arithmetic could be proven automatically.** Lean's `bv_decide` tactic settles
-  64-bit arithmetic goals with a SAT solver, with no proof writing. As far as we know, it relies on
-  the axiom `Lean.ofReduceBool`, which trusts compiled code, and the gate (§8.6) rejects that axiom
-  today. See the open questions.
+  64-bit arithmetic goals with a SAT solver, with no proof writing. It adds an axiom that trusts
+  compiled code (in Lean v4.37.0 it shows up as `<theorem>._native.bv_decide.ax_…`), and the gate
+  (§8.6) rejects every axiom outside its allowlist. A spike on 2026-12-17 found that `grind`, which
+  needs no extra axiom, proves the + and − laws tried so far. See the open questions.
 
 ### 8.5 Supported subset (v1)
 
@@ -650,7 +651,12 @@ Rules that follow from this:
 A proof counts only if all of these hold. The gate is plain code, with no agent involved.
 
 - `lake build` succeeds with the toolchain pinned in `proofs/lean-toolchain`.
-- No `sorry`, `admit` or new `axiom` anywhere in the project.
+- No `sorry`, `admit` or new `axiom` anywhere in the project, and no metaprogramming in the
+  agent's files: no `set_option debug.…`, `run_cmd`, `elab`, `macro` or `import Lean`. A spike
+  showed that `set_option debug.skipKernelTC true` with `run_cmd` can add a false theorem that
+  `#print axioms` reports as depending on no axioms at all.
+- Lean's independent checker, `leanchecker`, re-checks every module of the project from a clean
+  build. This is what catches a declaration that skipped the kernel.
 - `#print axioms` for each theorem lists only `propext`, `Classical.choice` and `Quot.sound`. This
   also rejects `native_decide` (and `bv_decide`, §8.4), which add an axiom trusting compiled code.
 - The model code has no `unsafe`, `@[implemented_by]` or `@[extern]`. These would let the code that
@@ -836,8 +842,8 @@ awaiting sign-off.
 
 **Proofs**
 
-- **`bv_decide`:** should the gate accept `Lean.ofReduceBool` for laws that are only arithmetic? It
-  would make them fully automatic, at the cost of trusting Lean's compiler as well as its kernel.
+- **`bv_decide`:** should the gate accept the axiom `bv_decide` adds, for laws that are only
+  arithmetic? It would make them fully automatic, at the cost of trusting Lean's compiler as well as its kernel.
   If yes, the report should say so.
 - **Web ints:** prove VM semantics only in v1, or also model JS number semantics for web?
 - **Where proofs live:** `proofs/` at the repository root, or one per package?

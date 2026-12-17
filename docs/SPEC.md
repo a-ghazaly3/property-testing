@@ -562,11 +562,17 @@ write the report
   - `int` becomes `Int64`.
   - `~/` and `%` map to `Sheriff.dartDiv` and `Sheriff.dartMod` in a fixed prelude, because Dart's
     `%` is always non-negative while Lean's `Int64` operations aren't.
-  - Each law becomes `def Statement.<law> : Prop := ∀ …, hyps → conclusion`, plus
-    `def Check.<law> : … → Bool`.
+  - Each law becomes `def Statement.<law> : Prop := ∀ …, hyps → conclusion`, plus two executable
+    versions: `def Assume.<law> : … → Bool` (all the `assume` lines) and `def Check.<law> : … → Bool`
+    (the conclusion). They're separate because, for an input the `assume` lines exclude, a single
+    `hyps → conclusion` check would just return `true`, and the translation check (below) would learn
+    nothing about the hypotheses.
 - **Project** (`proofs/` in the target package):
-  - `lean-toolchain`, pinned
-  - `lakefile.toml`
+  - `lean-toolchain`, pinned to `leanprover/lean4:v4.37.0`, the latest stable release on
+    2026-12-17. Upgrading it means regenerating the prelude and the server, because Lean's API
+    changes between versions.
+  - `lakefile.toml`, with one `lean_lib` using `globs = ["Models.+", "Proofs.+", "Generated.+"]`
+    (`roots` alone doesn't find the `Models.*` imports) and a `lean_exe` for the server. No Mathlib.
   - `Sheriff/Prelude.lean`, fixed
   - `Generated/Statements.lean`, from the translator
   - `Generated/Theorems.lean`, from the translator: `theorem <law> : Statement.<law> := Proofs.<law>`
@@ -576,19 +582,32 @@ write the report
   The translator owns each theorem's name and type, so a proof that states something else fails
   to build.
 - **Gate:**
-  - `lake build` succeeds.
-  - The agent's files contain no `sorry`, `admit`, `axiom`, `unsafe`, `implemented_by`, `extern`,
-    `native_decide` or `bv_decide`.
-  - `#print axioms` on each generated theorem lists only `propext`, `Classical.choice` and
-    `Quot.sound`.
+  - `lake build` succeeds from an empty `.lake`. A stale build can keep deleted modules visible
+    to the checker.
+  - With comments stripped first, the agent's files contain none of: `sorry`, `admit`, `axiom`,
+    `unsafe`, `implemented_by`, `extern`, `native_decide`, `bv_decide`, `set_option debug.`,
+    `run_cmd`, `run_tac`, `run_meta`, `elab`, `macro`, `syntax`, `initialize`, or `import Lean`.
+  - `lake env leanchecker Models Proofs Generated` exits 0. It re-checks every declaration
+    independently, and it's what catches a theorem added with `debug.skipKernelTC` (spike,
+    2026-12-17).
+  - Each generated theorem's axioms, listed by a generated metaprogram
+    (`Gate/AxiomsJson.lean`, using `Lean.collectAxioms`, one JSON line per theorem), are a subset
+    of `propext`, `Classical.choice` and `Quot.sound`. The gate writes this file itself, so it may
+    use metaprogramming.
   - The `Generated/` files are byte-identical to fresh translator output.
   - `proofs/deputy.lock` holds a SHA-256 of each law's source and statement, and they match.
 - **Refinement:**
   - The server reads `{"fn": "...", "args": ["5", "3"]}` and answers `{"ok": "2"}` or
     `{"throws": "..."}`. Int64 values travel as decimal strings.
-  - deputy generates a `forAll` per model function (Dart result against the model's result) and
-    one per law (Dart body against `Check.<law>`). Each runs in exhaust mode first, then on random
-    cases.
+  - deputy generates a `forAll` per model function (Dart result against the model's result), and
+    one per law for the translation check: Dart's `assume` outcome against `Assume.<law>`, and, when
+    the input passes, the Dart body's result against `Check.<law>`. Each runs in exhaust mode first,
+    then on random cases.
+- **Writing proofs.** The brief for `deputy prove` tells the agent to try `grind` first. For `+`
+  and `-` on `Int64`, `grind` proves the laws directly, and core's `Int64` lemmas work too
+  (`toInt_add`, `toInt_sub`, `le_iff_toInt_le`, `le_toInt`, `toInt_lt`, `Int.bmod_eq_of_le`, then
+  `omega`). `*`, `~/`, `%` and the prelude's `dartDiv`/`dartMod` are untested. A failed proof gives
+  no counterexample, so sheriff finds one against the Dart code, as design §8.3 expects.
 - **Demo:** `examples/cart`'s `applyDiscount` (design §8.4). The proof fails on overflow. sheriff
   replays the counterexample against Dart. The developer approves `assume(subtotal >= 0)`. The
   law is then proven.
