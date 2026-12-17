@@ -1,4 +1,4 @@
-import 'package:property_testing/property_testing.dart';
+import 'package:sheriff/sheriff.dart';
 
 void main() {
   var awesome = Awesome();

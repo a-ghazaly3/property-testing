@@ -1,4 +1,4 @@
-import 'package:property_testing_cli/property_testing_cli.dart';
+import 'package:deputy/deputy.dart';
 import 'package:test/test.dart';
 
 void main() {
