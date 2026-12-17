@@ -22,29 +22,35 @@ before changing a contract between streams.
 
 A pub workspace (root `pubspec.yaml`, Dart SDK `^3.13.7`):
 
-| Directory | Today | Planned name (design §2) |
+| Directory | Package | Today |
 |---|---|---|
-| `property_testing/` | Library starter (template code only) | `sheriff`: the engine |
-| `property_testing_cli/` | Console starter (template code only) | `deputy`: the agent-driven CLI |
-| (not created yet) | | `sheriff_flutter`: widget properties |
+| `sheriff/` | `sheriff`: the engine | Template code only. The API comes in ticket A2. SDK floor `^3.5.0` (D30). |
+| `deputy/` | `deputy`: the agent-driven CLI | Template code only |
+| `examples/cart/` | `cart`: small package with planted bugs (spec §9) | Placeholder until ticket B3 |
+| (not created yet) | `sheriff_flutter`: widget properties | |
 
-Renaming the packages is milestone M0. The `property_testing` name is already taken on pub.dev, so
-don't publish under it.
+The `property_testing` name is taken on pub.dev (D14), so the packages were renamed. Nothing is
+published in v0.1 (D17).
 
 ## Commands
 
 Run from the repo root unless noted:
 
 ```sh
-dart pub get                         # resolves the whole workspace
-dart analyze                         # all packages
-dart format .                        # format
-(cd property_testing && dart test)   # tests run per package, not from the root
-(cd property_testing_cli && dart test)
-(cd property_testing && dart test -p chrome)                       # web (JS)
-(cd property_testing && dart test -p chrome --compiler dart2wasm)  # web (wasm)
-(cd property_testing_cli && dart run)
+dart pub get                                       # resolves the whole workspace
+dart format .                                      # format
+dart analyze --fatal-infos                         # all packages, as CI runs it
+(cd sheriff && dart test)                          # tests run per package, not from the root
+(cd deputy && dart test)
+(cd examples/cart && dart test)
+(cd sheriff && dart test -p chrome)                       # web (JS)
+(cd sheriff && dart test -p chrome --compiler dart2wasm)  # web (wasm)
+(cd sheriff && dart run tool/check_rules.dart)     # no dart:io, no dart:math Random in lib/
+(cd deputy && dart run)
 ```
+
+CI (`.github/workflows/ci.yaml`, spec §5) runs these as the jobs `check`, `rules`, `vm` and `web`,
+plus `min-sdk`, which tests a standalone copy of sheriff on Dart 3.5.0.
 
 The web runs need Chrome. If only Chromium is installed, set `CHROME_EXECUTABLE` to its path
 first (for example `/usr/bin/chromium`).

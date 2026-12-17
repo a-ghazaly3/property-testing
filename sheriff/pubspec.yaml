@@ -1,0 +1,18 @@
+name: sheriff
+description: >-
+  Property-based testing for Dart. You write the law, and sheriff checks the
+  code against it.
+version: 0.1.0-dev
+# Not on pub.dev in v0.1 (D17). Apps add sheriff as a git dev-dependency (D24).
+publish_to: none
+
+resolution: workspace
+
+# 3.5 is the lowest SDK a pub workspace member can declare (D30). CI's min-sdk
+# job tests sheriff on Dart 3.5.0.
+environment:
+  sdk: ^3.5.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6
