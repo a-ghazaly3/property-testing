@@ -1,0 +1,14 @@
+name: cart
+description: >-
+  A small package with planted bugs, used to try sheriff and deputy end to end.
+version: 0.1.0-dev
+publish_to: none
+
+resolution: workspace
+
+environment:
+  sdk: ^3.13.7
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6
