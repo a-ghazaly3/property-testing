@@ -36,6 +36,10 @@ the deadline and nothing else does (D15).
 examples, behaviour proofs (M9), everything in M10, `bigInts`, the v1.x generators, `any<T>()`,
 an MCP server for deputy (`--json` covers agents until then), and publishing to pub.dev (D17).
 
+App integration stays in v0.1, and it starts after the package is done. Agreed on
+2026-12-17: finish sheriff and deputy first, including the agent trial on `examples/cart`.
+Name the target app then, and do B9 after that. Package tickets proceed on their own.
+
 ## Definition of done
 
 1. CI (spec §5) is green on `main`: format, analyze, the rules job, and tests on VM, Chrome and
@@ -133,7 +137,7 @@ reviewer checks.
 | B6 | `verify` without an agent and with rounds: tool runs, test-event parsing, `SHERIFF/1` extraction (spec §6.7) | B5; A9 for real records, mocked before that | Recorded event streams parse. The round limit exits with 2. `--json` output validates against its schema. | Sun |
 | B7 | Triage, the property lock, `approve`, and the report (spec §6.7, §10.2) | B6 | Changing a failed property makes `verify` exit 3. `approve` refuses to run without a terminal. A fixed bug clears its lock entry. The report lists bugs with reproduce strings. | Sun–Mon |
 | B8 | End-to-end test on `examples/cart`, plus one manual Claude Code run (spec §9) | B3, B7, A12 | Every planted bug is reported with the right counterexample | Mon |
-| B9 | **App integration** | B8, the app named | The app's suite runs sheriff properties, and deputy's report for the app exists | Tue–Wed |
+| B9 | **App integration.** Starts once the package is done | B8, the app named | The app's suite runs sheriff properties, and deputy's report for the app exists | after the package |
 | B10 | deputy README, including every error code and exit code | B8 | It covers `init` to report on a sample package | Wed |
 | B11 | `doctor` and `brief` (spec §10.2) | B4, B5 | `doctor` reports each failing check with a hint, and exits 4 on a blocking one | Mon |
 | B12 | `init --skills` through `dart run skills@ get` (spec §10.3) | B1, A18 draft | In a Flutter app with sheriff as a git dev-dependency, the skills land in `.claude/skills/` and `.agents/skills/`. When nothing gets installed, `init` fails with `skills.not_installed`, even though `skills get` exits 0. | Tue |
@@ -166,8 +170,8 @@ reviewer checks.
 - **CP2, Mon 21 evening.** A12, A13 and B8 are merged, and engine features freeze, except A14,
   A15 and fixes. The first agent trial (S4) has run, and its findings are filed as fixes. **Cut line for proofs:** if C3 and C4 aren't merged, stream C stops, and proofs
   move to after the deadline.
-- **CP3, Wed 23 evening.** The final agent trial passes, S2 is tagged, and the integration (B9) is
-  merged in the app's repo.
+- **CP3, Wed 23 evening.** The final agent trial passes and S2 is tagged. B9 starts after the
+  package is done, in the app's repo.
 
 If a stream falls behind, drop work in this order:
 
@@ -190,7 +194,7 @@ the guard, the property lock, the fixed wording, the skills, or the Claude Code 
 | R3 | `flutter_test` pins `test_api` to one exact version: 0.7.10 in Flutter 3.41.9, the target app's version. Each `package:test` release pins its own, and `test_api`'s README says it isn't meant for direct use yet. | Both options resolve for Flutter 3.41.9: `test_api: '>=0.7.0 <0.8.0'` directly (D20), or `test: '>=1.25.0 <2.0.0'`, which picks `test` 1.30.0 (it pins 0.7.10). A4 runs the check on Flutter 3.41.9 and keeps it in CI. |
 | R4 | Agents may not write Lean proofs reliably. | A spike on 2026-12-17 proved the demo law and a second + law with `grind`, with no banned tactic, in under a second. `*`, `~/` and `%` are untested. Stream C is still a stretch with a cut line (CP2). |
 | R12 | The gate as first written could be fooled: an agent file using `set_option debug.skipKernelTC` with `run_cmd` added a false theorem that passed every check (spike, 2026-12-17). | Fixed in spec §7: `leanchecker` from a clean build, and a longer banned list that includes metaprogramming. C4's tests include the exploit. |
-| R5 | The target app isn't named yet. | Name it by Thursday, so B9 can start on time. |
+| R5 | The target app isn't named yet. | **Deferred 2026-12-17:** finish the package first. Name the app when B9 starts, after sheriff, deputy and the agent trial. |
 | R6 | About 40 PRs, and the user reviews and merges every one. | One ticket per PR. CI green and a review agent's pass before the user is asked. PRs that unblock other tickets are flagged first. |
 | R7 | The deadline falls on Christmas Eve. | Code freeze at noon on Thursday. The year-end goal leaves room for integration follow-ups up to Dec 31. |
 | R8 | ~~`flutter test` may not pass environment variables through to the test process.~~ **Closed 2026-12-17:** a spike showed both environment variables and `--dart-define` reach the test under `flutter test`. Under `dart test`, only environment variables do, as spec §2.3 says. | A4 keeps checking it in CI. |
@@ -200,6 +204,7 @@ the guard, the property lock, the fixed wording, the skills, or the Claude Code 
 
 ## Still needed from the user
 
-- **The target app:** where its repository is, and which logic to cover first. B9 starts Tuesday,
-  so this is needed by Monday.
-- **Reviews and merges**, ideally twice a day, so dependent tickets don't wait.
+- **Reviews and merges**, ideally twice a day, so dependent tickets don't wait. #9 (A5) and
+  #10 (B2) are green and reviewed, and the next engine tickets are waiting on them.
+- **The target app**, once the package is done: where its repository is, and which logic to
+  cover first.
