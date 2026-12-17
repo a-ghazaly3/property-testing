@@ -314,7 +314,7 @@ choices first, then lexicographically smaller by the simplicity order.
 ```
 Falsified after 37 cases, shrunk 112 times.
   xs = [0, -1]
-Reproduce: property('reverse twice is identity', ..., reproduce: 'sheriff1:AAEC…')
+Reproduce: add reproduce: 'sheriff1:AAEC…' to property('reverse twice is identity')
 ```
 
 Stateful failures list the steps instead of labelled values:

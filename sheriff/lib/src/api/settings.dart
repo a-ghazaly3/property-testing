@@ -1,0 +1,133 @@
+import '../core/test_case.dart';
+import '../gen/generator.dart';
+import '../stateful/stateful.dart';
+import 'property.dart';
+
+/// How sheriff runs one property: how many cases, which seed, how hard to
+/// shrink, and how much to print.
+///
+/// Pass it to [property], [forAll1]–[forAll4], [law1]–[law4] or [stateful]:
+///
+/// ```dart
+/// property('sorting twice changes nothing', (t) {
+///   final xs = t.draw(lists(integers()), label: 'xs');
+///   final once = [...xs]..sort();
+///   expect([...once]..sort(), once);
+/// }, settings: const Settings(runs: 500));
+/// ```
+///
+/// On the VM, the environment variables `SHERIFF_SEED` (hex) and
+/// `SHERIFF_RUNS` override [seed] and [runs]. Under `flutter test`, the same
+/// names also work as `--dart-define` values. On the web, settings come only
+/// from code.
+final class Settings {
+  /// Settings for a property. Every argument has a default, so
+  /// `const Settings()` is the same as passing no settings.
+  const Settings({
+    this.runs = 100,
+    this.seed,
+    this.maxShrinks = 500,
+    this.maxSteps = 50,
+    this.phases = Phase.values,
+    this.verbosity = Verbosity.normal,
+  });
+
+  /// How many valid cases the generate phase runs, unless one fails first.
+  ///
+  /// Cases rejected by [TestCase.assume], the top-level [assume] or
+  /// [Generator.where] don't count.
+  final int runs;
+
+  /// The seed for the random source, or `null` for a fresh seed on each run.
+  ///
+  /// A seed gives the same random sequence on the VM, on JS and on wasm. The
+  /// report gives the seed each run used.
+  final int? seed;
+
+  /// The most shrink steps sheriff accepts on a failing case before it
+  /// reports the simplest case found so far.
+  final int maxShrinks;
+
+  /// In a [stateful] test, the most actions in one random case.
+  final int maxSteps;
+
+  /// Which phases run, in their fixed order. See [Phase].
+  final List<Phase> phases;
+
+  /// How much a property prints. See [Verbosity].
+  final Verbosity verbosity;
+}
+
+/// One phase of running a property. They always run in this order.
+enum Phase {
+  /// Replays the case in the property's `reproduce:` string. When one is
+  /// given, nothing else runs.
+  reproduce,
+
+  /// Checks every input within the generators' bounds. Runs only when the
+  /// property has `exhaustive:`. See [Exhaustive].
+  exhaust,
+
+  /// Draws random cases until [Settings.runs] valid ones pass, or one fails.
+  generate,
+
+  /// Shrinks a failing case to a simpler one that still fails the same way.
+  shrink,
+}
+
+/// How much a property prints.
+enum Verbosity {
+  /// Prints less than [normal].
+  quiet,
+
+  /// The default. A passing property prints nothing. A failing one reports
+  /// its counterexample and how to reproduce it.
+  normal,
+
+  /// Also reports on properties that pass.
+  verbose,
+}
+
+/// Turns on the exhaust phase: sheriff checks every input within the
+/// generators' bounds, up to a [budget] of cases.
+///
+/// If the whole space fits in the budget and every case passes, the property
+/// gets the exhaustive verdict: it held for every input within those bounds,
+/// and the report names the bounds for each label. If the budget runs out
+/// first, the verdict stays tested, and the report says how much of the
+/// space was covered.
+///
+/// ```dart
+/// law2('promo never exceeds subtotal',
+///     carts(maxItems: 3, maxQty: 5, prices: [0, 1, 5, 99]),
+///     enums(Promo.values),
+///     (cart, code) {
+///   assume(cart.isValid);
+///   return applyPromo(cart, code).total <= cart.subtotal;
+/// }, exhaustive: Exhaustive(budget: 200000));
+/// ```
+///
+/// Every draw must be bounded, for example `integers(min: 0, max: 9)` or
+/// `lists(..., maxLength: 3)`. An unbounded draw fails with a message that
+/// names its label and the bound to add.
+final class Exhaustive {
+  /// Exhaustive settings. Every argument has a default.
+  const Exhaustive({
+    this.budget = 100000,
+    this.maxSteps = 5,
+    this.mergeStates = true,
+  });
+
+  /// The most cases the exhaust phase runs. A case pruned by an `assume` or
+  /// a `where` counts as explored.
+  final int budget;
+
+  /// In a [stateful] test, the longest action sequence checked. Every
+  /// sequence up to this many steps is checked.
+  final int maxSteps;
+
+  /// In a [stateful] test, whether a model state already reached in the same
+  /// or fewer steps is explored again. When `true`, it isn't, and the report
+  /// says the states were merged by model.
+  final bool mergeStates;
+}
