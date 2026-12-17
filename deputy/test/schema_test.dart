@@ -37,7 +37,8 @@ final _scenarios = <String, Future<Run> Function()>{
       dir,
     );
   },
-  'error-command-not-implemented': () => deputy(['scan', 'lib/', '--json']),
+  'error-command-not-implemented': () =>
+      deputy(['brief', 'lib/cart.dart', '--json']),
   'error-usage-invalid': () => deputy(['init', '--bogus', '--json']),
   'error-needs-terminal': () => deputy(['approve', 'abc123', '--json']),
   'error-config-unknown-key': () async {
@@ -48,6 +49,43 @@ final _scenarios = <String, Future<Run> Function()>{
     );
   },
   'help-init': () => deputy(['init', '--help', '--json']),
+  'scan-cart': () async {
+    final dir = fixturePackage(['cart.dart']);
+    return _normalized(
+      await deputy(['scan', 'lib/cart.dart', '--json'], directory: dir.path),
+      dir,
+    );
+  },
+  'scan-patterns': () async {
+    final dir = fixturePackage([
+      'round_trip.dart',
+      'equality.dart',
+      'ordering.dart',
+      'model_based.dart',
+    ]);
+    return _normalized(
+      await deputy(['scan', 'lib', '--json'], directory: dir.path),
+      dir,
+    );
+  },
+  'error-target-not-found': () async {
+    final dir = fixturePackage(['cart.dart']);
+    return _normalized(
+      await deputy(['scan', 'lib/crat.dart', '--json'], directory: dir.path),
+      dir,
+    );
+  },
+  'error-target-syntax-error': () async {
+    final dir = package('name: broken\n');
+    Directory(p.join(dir.path, 'lib')).createSync();
+    File(p.join(dir.path, 'lib', 'broken.dart'))
+        .writeAsStringSync('int f( => 1;\n');
+    return _normalized(
+      await deputy(['scan', 'lib', '--json'], directory: dir.path),
+      dir,
+    );
+  },
+  'help-scan': () => deputy(['scan', '--help', '--json']),
 };
 
 /// [run] with the temporary package root replaced by [_root].
@@ -101,7 +139,12 @@ void main() {
 
   group('the schemas', () {
     test('exist for every document deputy prints today', () {
-      for (final id in ['deputy.error/1', 'deputy.help/1', 'deputy.init/1']) {
+      for (final id in [
+        'deputy.error/1',
+        'deputy.help/1',
+        'deputy.init/1',
+        'deputy.scan/1',
+      ]) {
         final schema = schemaFor(id);
         expect(schema.title, id);
       }
@@ -131,6 +174,56 @@ void main() {
       ) as Map<String, Object?>;
       (document['sheriff'] as Map<String, Object?>)['command'] = null;
       expect(schemaFor('deputy.init/1').validate(document).isValid, isFalse);
+    });
+
+    group('reject a scan result', () {
+      Map<String, Object?> recorded() => jsonDecode(
+        File(p.join(_recorded.path, 'scan-cart.json')).readAsStringSync(),
+      ) as Map<String, Object?>;
+      Map<String, Object?> firstFile(Map<String, Object?> document) =>
+          (document['files']! as List).first as Map<String, Object?>;
+      bool valid(Map<String, Object?> document) =>
+          schemaFor('deputy.scan/1').validate(document).isValid;
+
+      test('that is recorded as valid', () {
+        expect(valid(recorded()), isTrue);
+      });
+
+      test('with a likely-pure declaration that lists impurities', () {
+        final document = recorded();
+        final declaration = (firstFile(document)['declarations']! as List)
+            .cast<Map<String, Object?>>()
+            .firstWhere((d) => d['purity'] == 'likely');
+        declaration['impurities'] = ['calls `print` (line 1)'];
+        expect(valid(document), isFalse);
+      });
+
+      test('with purity on a class', () {
+        final document = recorded();
+        final declaration = (firstFile(document)['declarations']! as List)
+            .cast<Map<String, Object?>>()
+            .firstWhere((d) => d['kind'] == 'class');
+        declaration['purity'] = 'likely';
+        expect(valid(document), isFalse);
+      });
+
+      test('that is tested-only but provable', () {
+        final document = recorded();
+        final candidate = (firstFile(document)['candidates']! as List)
+            .cast<Map<String, Object?>>()
+            .firstWhere((c) => c['reach'] == 'tested-only');
+        candidate['provable'] = true;
+        expect(valid(document), isFalse);
+      });
+
+      test('with an unknown pattern', () {
+        final document = recorded();
+        final candidate =
+            (firstFile(document)['candidates']! as List).first
+                as Map<String, Object?>;
+        candidate['pattern'] = 'oracle';
+        expect(valid(document), isFalse);
+      });
     });
 
     test('reject unknown fields', () {

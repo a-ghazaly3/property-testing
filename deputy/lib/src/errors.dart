@@ -57,6 +57,22 @@ enum ErrorCode {
   /// `init --ref` asks for a different sheriff than the package depends on.
   initSheriffDiffers('init.sheriff_differs', ExitCodes.usage),
 
+  /// A path given to `scan` doesn't exist.
+  targetNotFound('target.not_found', ExitCodes.usage),
+
+  /// A file given to `scan` isn't a `.dart` file.
+  targetNotDart('target.not_dart', ExitCodes.usage),
+
+  /// A directory given to `scan` holds no Dart files to scan.
+  targetNoDartFiles('target.no_dart_files', ExitCodes.usage),
+
+  /// A path given to `scan` is outside the package deputy runs in, or in a
+  /// package nested in it.
+  targetOutsidePackage('target.outside_package', ExitCodes.usage),
+
+  /// A Dart file given to `scan` doesn't parse.
+  targetSyntaxError('target.syntax_error', ExitCodes.blocked),
+
   /// There's no `pubspec.yaml` in the working directory.
   packageNotFound('package.not_found', ExitCodes.blocked),
 
