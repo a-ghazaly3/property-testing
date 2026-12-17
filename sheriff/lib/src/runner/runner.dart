@@ -11,6 +11,7 @@ import '../platform/env.dart' if (dart.library.io) '../platform/env_io.dart';
 import '../platform/overrides.dart';
 import '../random/prng.dart';
 import '../report/format.dart';
+import '../report/record.dart';
 import '../report/reproduce.dart';
 import 'health.dart';
 import 'shrink.dart';
@@ -54,7 +55,7 @@ final class ResolvedSettings {
   /// The seed the run uses. A fresh one when none was configured.
   final int seed;
 
-  /// The most shrink steps. The shrinker (A8) reads this.
+  /// The most shrink steps the shrinker accepts.
   final int maxShrinks;
 
   /// The most actions in one stateful case.
@@ -66,7 +67,8 @@ final class ResolvedSettings {
   /// How much a passing property prints.
   final Verbosity verbosity;
 
-  /// Whether `SHERIFF_REPORT` is `json`. The JSON line itself is A9.
+  /// Whether `SHERIFF_REPORT` is `json`. The run then prints one
+  /// `SHERIFF/1` line (spec §4.2).
   final bool reportJson;
 }
 
@@ -121,16 +123,17 @@ double collectionMeanFor(int index, int runs) {
   return 2 + 18 * t;
 }
 
-/// Runs one property: the reproduce phase, then generate (spec §3.3).
+/// Runs one property: the reproduce phase, then generate, then shrink on a
+/// failure (spec §3.3, §3.5).
 ///
-/// The exhaust phase is A12, and the shrinker is A8. A failing case is
-/// reported with 0 shrinks. [overrides] defaults to the process environment
+/// The exhaust phase is A12. [overrides] defaults to the process environment
 /// on the VM and to nothing on the web. Tests pass [SheriffOverrides] so a
 /// variable in the surrounding process doesn't change them.
 ///
 /// A passing run prints nothing, unless [Settings.verbosity] is
-/// [Verbosity.verbose] and `SHERIFF_REPORT` is not `json`. Then it prints
-/// the tested wording (spec §4.3).
+/// [Verbosity.verbose]. Then it prints the tested wording (spec §4.3).
+/// With `SHERIFF_REPORT=json` it prints one `SHERIFF/1` line instead, on
+/// success, on failure, and on a health check.
 Future<void> runProperty({
   required String description,
   required String declarer,
@@ -175,6 +178,7 @@ Future<void> _run({
       body: body,
       declarer: declarer,
       description: description,
+      resolved: resolved,
     );
     return;
   }
@@ -216,24 +220,43 @@ Future<void> _run({
             ? fresh
             : null;
         final reportedCase = reported?.case_ ?? shrunk.drawnCase;
+        final draws = [
+          for (final draw in reportedCase.drawn)
+            (label: draw.label, value: '${draw.value}', depth: draw.depth),
+        ];
+        final recorded = reportedCase.choices.toList();
+        final reportedError = reported?.error ?? shrunk.error;
         _throwFailure(
-          error: reported?.error ?? shrunk.error,
+          error: reportedError,
           stack: stack,
           cases: valid + 1,
           shrinks: shrunk.shrinks,
-          draws: [
-            for (final draw in reportedCase.drawn)
-              (label: draw.label, value: '${draw.value}', depth: draw.depth),
-          ],
-          choices: reportedCase.choices.toList(),
+          draws: draws,
+          choices: recorded,
           declarer: declarer,
           description: description,
+          jsonLine: _failureLine(
+            resolved: resolved,
+            declarer: declarer,
+            description: description,
+            error: reportedError,
+            cases: valid + 1,
+            invalid: invalid,
+            shrinks: shrunk.shrinks,
+            draws: draws,
+            choices: recorded,
+          ),
         );
       case CaseStatus.invalid:
         invalid++;
         if (tooManyRejections(valid: valid, invalid: invalid)) {
-          throw HealthCheckFailure(
-            filterFailure(valid: valid, invalid: invalid),
+          _health(
+            resolved: resolved,
+            declarer: declarer,
+            description: description,
+            cases: valid,
+            invalid: invalid,
+            message: filterFailure(valid: valid, invalid: invalid),
           );
         }
       case CaseStatus.overrun:
@@ -241,8 +264,13 @@ Future<void> _run({
         _rememberLargest(outcome.case_, largest);
         final total = valid + invalid + overruns;
         if (tooManyOverruns(total: total, overruns: overruns)) {
-          throw HealthCheckFailure(
-            overrunFailure(
+          _health(
+            resolved: resolved,
+            declarer: declarer,
+            description: description,
+            cases: valid,
+            invalid: invalid,
+            message: overrunFailure(
               overruns: overruns,
               total: total,
               label: largest.label,
@@ -254,8 +282,23 @@ Future<void> _run({
     }
   }
 
-  if (!resolved.reportJson && resolved.verbosity == Verbosity.verbose) {
-    print(testedWording(valid, resolved.seed));
+  final wording = testedWording(valid, resolved.seed);
+  if (resolved.reportJson) {
+    print(
+      sheriffRecord(
+        property: description,
+        kind: recordKind(declarer),
+        status: 'passed',
+        verdict: 'tested',
+        wording: wording,
+        cases: valid,
+        invalid: invalid,
+        seed: resolved.seed,
+        platform: currentPlatform,
+      ),
+    );
+  } else if (resolved.verbosity == Verbosity.verbose) {
+    print(wording);
   }
 }
 
@@ -264,22 +307,54 @@ Future<void> _reproduce({
   required FutureOr<void> Function(TestCase t) body,
   required String declarer,
   required String description,
+  required ResolvedSettings resolved,
 }) async {
   final choices = decodeReproduce(reproduce);
   final outcome = await _runBody(ConcreteTestCase.replay(choices), body);
-  if (outcome.status != CaseStatus.interesting) return;
+  if (outcome.status != CaseStatus.interesting) {
+    if (resolved.reportJson) {
+      final passed = outcome.status == CaseStatus.valid;
+      print(
+        sheriffRecord(
+          property: description,
+          kind: recordKind(declarer),
+          status: 'passed',
+          verdict: 'tested',
+          wording: passed ? testedWording(1, resolved.seed) : null,
+          cases: passed ? 1 : 0,
+          invalid: passed ? 0 : 1,
+          seed: resolved.seed,
+          platform: currentPlatform,
+        ),
+      );
+    }
+    return;
+  }
+  final draws = [
+    for (final draw in outcome.case_.drawn)
+      (label: draw.label, value: '${draw.value}', depth: draw.depth),
+  ];
+  final recorded = outcome.case_.choices.toList();
   _throwFailure(
     error: outcome.error ?? StateError('the property failed'),
     stack: outcome.stack ?? StackTrace.empty,
     cases: 1,
     shrinks: 0,
-    draws: [
-      for (final draw in outcome.case_.drawn)
-        (label: draw.label, value: '${draw.value}', depth: draw.depth),
-    ],
-    choices: outcome.case_.choices.toList(),
+    draws: draws,
+    choices: recorded,
     declarer: declarer,
     description: description,
+    jsonLine: _failureLine(
+      resolved: resolved,
+      declarer: declarer,
+      description: description,
+      error: outcome.error ?? StateError('the property failed'),
+      cases: 1,
+      invalid: 0,
+      shrinks: 0,
+      draws: draws,
+      choices: recorded,
+    ),
   );
 }
 
@@ -351,6 +426,61 @@ Future<ShrunkCase> _shrink(
   );
 }
 
+String? _failureLine({
+  required ResolvedSettings resolved,
+  required String declarer,
+  required String description,
+  required Object error,
+  required int cases,
+  required int invalid,
+  required int shrinks,
+  required List<({String label, String value, int depth})> draws,
+  required List<Choice<Object>> choices,
+}) {
+  if (!resolved.reportJson) return null;
+  return sheriffRecord(
+    property: description,
+    kind: recordKind(declarer),
+    status: 'failed',
+    cases: cases - 1,
+    invalid: invalid,
+    seed: resolved.seed,
+    platform: currentPlatform,
+    failure: failureRecord(
+      error: error,
+      draws: draws,
+      cases: cases,
+      shrinks: shrinks,
+      reproduce: encodeReproduce(choices),
+    ),
+  );
+}
+
+Never _health({
+  required ResolvedSettings resolved,
+  required String declarer,
+  required String description,
+  required int cases,
+  required int invalid,
+  required String message,
+}) {
+  if (resolved.reportJson) {
+    print(
+      sheriffRecord(
+        property: description,
+        kind: recordKind(declarer),
+        status: 'healthCheck',
+        cases: cases,
+        invalid: invalid,
+        seed: resolved.seed,
+        platform: currentPlatform,
+        healthCheck: healthRecord(message),
+      ),
+    );
+  }
+  throw HealthCheckFailure(message);
+}
+
 Never _throwFailure({
   required Object error,
   required StackTrace stack,
@@ -360,7 +490,9 @@ Never _throwFailure({
   required List<Choice<Object>> choices,
   required String declarer,
   required String description,
+  String? jsonLine,
 }) {
+  if (jsonLine != null) print(jsonLine);
   final message = formatFailure(
     error: error,
     cases: cases,
