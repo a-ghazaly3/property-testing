@@ -106,8 +106,8 @@ reviewer checks.
 | A2 | Public API stubs with dartdoc (spec §2) | A1 | `dart analyze --fatal-infos` is clean with `public_member_api_docs` on, and every name in spec §2 exists | Thu |
 | A3 | PRNG (spec §3.1) | A1 | The golden vectors match on VM, Chrome and wasm | Thu |
 | A4 | Dependency smoke test in a throwaway Flutter app on Flutter 3.41.9, the target app's version, kept as the flutter-compat CI job (spec §5; risks R3, R8) | A2 | One property runs under `flutter test`, and the env var and `--dart-define` both reach sheriff. D20 records the outcome. | Thu |
-| A5 | Choices, `TestCase`, spans, replay, overrun (spec §3.2, §3.3) | A3 | Unit tests cover clamping on replay, the simplest-value fill and overrun | Fri |
-| A6 | Generators with edge bias (spec §2.4) | A5 | Per generator: bounds respected, simplest value correct, `bounds` text correct | Fri |
+| A5 | Choices, `TestCase`, spans, replay, overrun, and edge bias for integer and float draws (spec §3.2, §3.3) | A3 | Unit tests cover clamping on replay, the simplest-value fill and overrun. Over many seeded draws, every edge value in range appears. A seed gives the same choices on VM, Chrome and wasm. | Fri |
+| A6 | Generators and collection sizing (spec §2.4, §3.2). Integer and float edge bias comes from A5's choices. | A5 | Per generator: bounds respected, simplest value correct, `bounds` text correct | Fri |
 | A7 | `property`, `forAll1`–`forAll4`, `Settings`, env overrides, reproduce phase, human report (spec §2.1, §2.3, §3.3, §4.1) | A6 | A planted failing property fails with the spec §4.1 output. Passing properties print nothing. Long values and step lists are cut (spec §10.1). | Fri–Sat |
 | A8 | Shrinker (spec §3.5) | A7 | The shrink targets in spec §8 pass | Sat |
 | A9 | Reproduce strings, JSON records, tested wording (spec §4.2–§4.4) | A7 | Encode/decode is the identity. A string replays on Chrome. Golden JSON matches. | Sat |
