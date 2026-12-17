@@ -1,0 +1,9 @@
+{
+  "schema": "deputy.error/1",
+  "command": "scan",
+  "error": {
+    "code": "target.syntax_error",
+    "message": "lib/broken.dart doesn't parse. Line 1, column 8: Expected an identifier. 4 more syntax errors in it.",
+    "hint": "Fix the syntax, then run deputy scan again. `dart analyze lib/broken.dart` lists every error."
+  }
+}

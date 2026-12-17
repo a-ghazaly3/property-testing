@@ -455,27 +455,59 @@ claude:
 ### 6.3 `scan`
 
 `scan` reads each file with `package:analyzer` and writes `.dart_tool/deputy/scan.json` (schema
-version 1), plus a text summary.
+version 1, the same `deputy.scan/1` document `--json` prints), plus a text summary. It runs in the
+package root, like every command. Each target must be inside that package and not in a package
+nested in it. A directory is scanned recursively, skipping hidden directories, `build/`, nested
+packages and generated files (`.g.dart`, `.freezed.dart`, `.mocks.dart`). Errors:
+`target.not_found`, `target.not_dart`, `target.no_dart_files` and `target.outside_package` exit 64.
+`target.syntax_error` exits 4. A file with other analysis errors, such as an unresolved import, is
+still scanned, with a warning and an `analysisErrors` count.
 
-- **Declarations:** public top-level functions, classes, and their public methods and getters.
+- **Declarations:** public top-level functions and getters, classes and enums, and their public
+  methods, getters and operators. Setters, abstract and external members aren't listed, and
+  neither are `==`, `hashCode`, `toString`, `noSuchMethod` or `compareTo`, which the class-level
+  patterns cover. A named constructor is listed only when a round-trip pair uses it
+  (`Cart.fromJson`).
 - **Purity is "likely"** when the body has none of these: an assignment to a field or to a
-  top-level variable, a reference to a non-final top-level or static variable, a `dart:io` API,
-  `print`, `DateTime.now`, `Random`, `Future`, `Stream` or `await`.
+  top-level variable, a change in place to a field, a top-level variable or a parameter (a
+  `dart:core` or `dart:collection` mutator such as `add` or `sort`, or `[]=`), a reference to a
+  non-final top-level or static variable, a `dart:io`, `dart:html`, `dart:ffi` or `dart:isolate`
+  API, `print`, `debugPrint`, `DateTime.now`, `Random`, `Stopwatch`, anything from `dart:async`
+  (`Future`, `Stream`, `Timer`), `await`, an `async` body, or a `Future` or `Stream` result. A call
+  to an impure function in a scanned file makes the caller impure too. A constructor's writes to
+  its own fields don't count. Each piece of evidence is reported with its line.
 - **Patterns:**
   - *round-trip*: name pairs `encode`/`decode`, `toJson`/`fromJson`, `serialize`/`deserialize`,
-    `parse`/`format`, `compress`/`decompress`, `encrypt`/`decrypt`
+    `parse`/`format`, `compress`/`decompress`, `encrypt`/`decrypt`, as whole words of a longer name
+    too (`cartToJson`/`cartFromJson`), in the same class or both top-level. The forward function
+    is listed first.
   - *idempotence*: names containing `normalize`, `sanitize`, `canonical`, `trim`, `dedupe`, `sort`
-  - *ordering*: implements `Comparable`, or has `compareTo`
-  - *equality laws*: overrides `==` and `hashCode`
-  - *commutativity*: a function `(T, T) → T` named `add`, `merge`, `union`, `combine`, `max` or
-    `min`
-  - *model-based*: a class with mutable fields and at least two public methods that change them
-  - *invariant*: every other pure function
-- **Reach (design §7.1):**
+    (also `-ise` spellings and `dedup`), whose result can be applied again: it returns the type of
+    its first parameter, or a method returns its own class or `void`
+  - *ordering*: implements `Comparable`, or has `compareTo`; or a comparator `(T, T) → int` with
+    the word `compare` in its name
+  - *equality laws*: overrides `==` and `hashCode`, or `==` alone (equal values may then hash
+    differently)
+  - *commutativity*: a function `(T, T) → T`, or a method `(T) → T` on `T`, with the word `add`,
+    `merge`, `union`, `combine`, `max` or `min` in its name
+  - *model-based*: a class with mutable fields (or a `final` collection its methods change in
+    place) and at least two public methods that change them, directly or through methods of the
+    same object
+  - *invariant*: every other pure function, method or getter
+- **Reach (design §7.1),** checked in this order, for the inputs a property generates (the
+  receiver of an instance member, then the parameters):
   - *exhaustive-ready*: every parameter type is `bool`, an enum, `int`, `String`, a `List` or
-    `Set` of those, or a record or `final`-field class built from them
-  - *provable*: pure, synchronous, and every type is in design §8.5's supported subset (no `double`)
+    `Set` of those, or a record, `final`-field class or sealed class built from them. `T?`
+    qualifies when `T` does, and so does an unbounded type parameter. A class whose own methods
+    change its fields in place doesn't, nor does a recursive one.
+  - *provable*: pure, synchronous, and every type, results included, is in design §8.5's
+    supported subset (no `double`)
   - *tested only*: everything else
+
+  Each candidate also says whether it's `provable`, since an exhaustive-ready candidate can be
+  provable too. A model-based candidate is never provable (behaviour proofs aren't in v0.1), and
+  its reach comes from its actions' arguments. A short `why` names the evidence for the pattern
+  and the reach, e.g. "Neither enumerable nor provable: `double` in `price`."
 
 ### 6.4 The brief
 
