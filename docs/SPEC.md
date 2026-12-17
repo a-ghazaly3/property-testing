@@ -25,7 +25,7 @@ sheriff/
     stateful/                 Behaviour, Harness, Action, action(), Invariant, Pool, runner
     report/                   records, wording, reproduce strings, printer
     platform/                 env.dart, env_io.dart, env_web.dart (conditional import)
-  test/                       unit tests; golden/ holds the PRNG vectors
+  test/                       unit tests; random/prng_test.dart holds the PRNG golden vectors
   example/                    one runnable file per pattern, pulled into dartdoc (§10.1)
   doc/schema/                 record-1.schema.json (§4.2)
   skills/                     sheriff-write-properties/, sheriff-use-deputy/ (§10.3)
@@ -207,7 +207,11 @@ void stateful<M, S>(String description, Behaviour<M, S> behaviour,
 
 ### 3.1 PRNG (design §3.2)
 
-- xoshiro128**, seeded through splitmix32. State is four 32-bit words.
+- xoshiro128**, seeded through splitmix32. State is four 32-bit words. Seeding (ticket A3):
+  only the seed's low 32 bits count. They start a splitmix32 generator whose first four outputs
+  become the state. Each output, all mod 2^32: `z += 0x9E3779B9; x = z; x ^= x >>> 16;
+  x *= 0x21F0AAAD; x ^= x >>> 15; x *= 0x735A2D97; x ^= x >>> 15`. The mixer is the
+  `[16 21f0aaad 15 735a2d97 15]` hash from hash-prospector.
 - Only 32-bit operations. After every `<<`, mask with `& 0xFFFFFFFF`. Multiply with a `mul32`
   helper that splits into 16-bit halves, like `Math.imul`, because `x * c` is inexact on JS once
   the product passes 2^53.
@@ -325,8 +329,12 @@ Falsified after 12 cases, shrunk 40 times.
 ### 4.2 JSON records (D21)
 
 When `SHERIFF_REPORT=json`, every property prints exactly one line: `SHERIFF/1 ` followed by a
-JSON object. deputy reads these lines from the `print` events of `dart test --reporter json`, which
-also links each one to its test's name, file and line. sheriff never writes files.
+JSON object. deputy reads these lines from the `print` events of `dart test --reporter json` (or
+`flutter test --reporter json`), which carry the test's `testID`. sheriff never writes files.
+
+To find a property in the user's code, deputy uses the `testStart` event's `root_url` and
+`root_line`. Its `url` and `line` point inside sheriff, because sheriff is what calls `test()`.
+(Checked on Flutter 3.47.9 and Dart 3.13.7, 2026-12-17.)
 
 ```json
 {
@@ -390,6 +398,7 @@ format bumps the version to `sheriff2:`.
 | vm | `dart test` in `sheriff`, `deputy` and `examples/cart` |
 | web | `dart test -p chrome` and `dart test -p chrome --compiler dart2wasm` in `sheriff` |
 | min-sdk | resolve, analyze and test `sheriff` with Dart 3.5.0, its lowest supported SDK (D30) |
+| flutter-compat | on Flutter 3.41.9 (the target app's version): create a throwaway app, add `sheriff` as a path dev-dependency, and run a property under `flutter test` (ticket A4) |
 
 ## 6. deputy
 
@@ -557,11 +566,17 @@ write the report
   - `int` becomes `Int64`.
   - `~/` and `%` map to `Sheriff.dartDiv` and `Sheriff.dartMod` in a fixed prelude, because Dart's
     `%` is always non-negative while Lean's `Int64` operations aren't.
-  - Each law becomes `def Statement.<law> : Prop := ∀ …, hyps → conclusion`, plus
-    `def Check.<law> : … → Bool`.
+  - Each law becomes `def Statement.<law> : Prop := ∀ …, hyps → conclusion`, plus two executable
+    versions: `def Assume.<law> : … → Bool` (all the `assume` lines) and `def Check.<law> : … → Bool`
+    (the conclusion). They're separate because, for an input the `assume` lines exclude, a single
+    `hyps → conclusion` check would just return `true`, and the translation check (below) would learn
+    nothing about the hypotheses.
 - **Project** (`proofs/` in the target package):
-  - `lean-toolchain`, pinned
-  - `lakefile.toml`
+  - `lean-toolchain`, pinned to `leanprover/lean4:v4.37.0`, the latest stable release on
+    2026-12-17. Upgrading it means regenerating the prelude and the server, because Lean's API
+    changes between versions.
+  - `lakefile.toml`, with one `lean_lib` using `globs = ["Models.+", "Proofs.+", "Generated.+"]`
+    (`roots` alone doesn't find the `Models.*` imports) and a `lean_exe` for the server. No Mathlib.
   - `Sheriff/Prelude.lean`, fixed
   - `Generated/Statements.lean`, from the translator
   - `Generated/Theorems.lean`, from the translator: `theorem <law> : Statement.<law> := Proofs.<law>`
@@ -571,19 +586,32 @@ write the report
   The translator owns each theorem's name and type, so a proof that states something else fails
   to build.
 - **Gate:**
-  - `lake build` succeeds.
-  - The agent's files contain no `sorry`, `admit`, `axiom`, `unsafe`, `implemented_by`, `extern`,
-    `native_decide` or `bv_decide`.
-  - `#print axioms` on each generated theorem lists only `propext`, `Classical.choice` and
-    `Quot.sound`.
+  - `lake build` succeeds from an empty `.lake`. A stale build can keep deleted modules visible
+    to the checker.
+  - With comments stripped first, the agent's files contain none of: `sorry`, `admit`, `axiom`,
+    `unsafe`, `implemented_by`, `extern`, `native_decide`, `bv_decide`, `set_option debug.`,
+    `run_cmd`, `run_tac`, `run_meta`, `elab`, `macro`, `syntax`, `initialize`, or `import Lean`.
+  - `lake env leanchecker Models Proofs Generated` exits 0. It re-checks every declaration
+    independently, and it's what catches a theorem added with `debug.skipKernelTC` (spike,
+    2026-12-17).
+  - Each generated theorem's axioms, listed by a generated metaprogram
+    (`Gate/AxiomsJson.lean`, using `Lean.collectAxioms`, one JSON line per theorem), are a subset
+    of `propext`, `Classical.choice` and `Quot.sound`. The gate writes this file itself, so it may
+    use metaprogramming.
   - The `Generated/` files are byte-identical to fresh translator output.
   - `proofs/deputy.lock` holds a SHA-256 of each law's source and statement, and they match.
 - **Refinement:**
   - The server reads `{"fn": "...", "args": ["5", "3"]}` and answers `{"ok": "2"}` or
     `{"throws": "..."}`. Int64 values travel as decimal strings.
-  - deputy generates a `forAll` per model function (Dart result against the model's result) and
-    one per law (Dart body against `Check.<law>`). Each runs in exhaust mode first, then on random
-    cases.
+  - deputy generates a `forAll` per model function (Dart result against the model's result), and
+    one per law for the translation check: Dart's `assume` outcome against `Assume.<law>`, and, when
+    the input passes, the Dart body's result against `Check.<law>`. Each runs in exhaust mode first,
+    then on random cases.
+- **Writing proofs.** The brief for `deputy prove` tells the agent to try `grind` first. For `+`
+  and `-` on `Int64`, `grind` proves the laws directly, and core's `Int64` lemmas work too
+  (`toInt_add`, `toInt_sub`, `le_iff_toInt_le`, `le_toInt`, `toInt_lt`, `Int.bmod_eq_of_le`, then
+  `omega`). `*`, `~/`, `%` and the prelude's `dartDiv`/`dartMod` are untested. A failed proof gives
+  no counterexample, so sheriff finds one against the Dart code, as design §8.3 expects.
 - **Demo:** `examples/cart`'s `applyDiscount` (design §8.4). The proof fails on overflow. sheriff
   replays the counterexample against Dart. The developer approves `assume(subtotal >= 0)`. The
   law is then proven.
@@ -708,12 +736,19 @@ sheriff, not deputy, because an app depends on sheriff, so one dependency carrie
     the app resolved
 - **CI** runs `skills_lint` on `sheriff/skills/`, with `published-skill-name`,
   `check-relative-paths` and `check-absolute-paths` as errors.
-- **Install.** `deputy init --skills` runs `dart run skills@ get` for the sheriff package, which
-  installs into each agent's directory (`.claude/skills/`, `.agents/skills/` and so on). The
-  `package:skills` docs (checked 2026-12-16) don't say whether it scans git or dev dependencies,
-  and sheriff is both in v0.1. If it doesn't, `init` falls back to copying the skill directories
-  from the resolved sheriff package, found through `.dart_tool/package_config.json`, into
-  `.claude/skills/` and `.agents/skills/`. Ticket B12 finds out which.
+- **Install.** `deputy init --skills` runs
+  `dart run skills@ get -p sheriff --all --agent <agent>`, with stdin closed, once for each of
+  `claude` (`.claude/skills/`) and `codex` (`.agents/skills/`, shared with other generic agents).
+  A spike on 2026-12-17 confirmed this installs skills from a git dev-dependency, and from a path
+  one, without prompting. Things deputy has to handle:
+  - `skills get` exits 0 even when it installs nothing, for example when it can't detect an
+    agent, or when `--all` is missing. deputy checks the output for `Installed` lines and fails
+    with `skills.not_installed` otherwise.
+  - It overwrites local edits to an installed skill without warning. The README says so.
+  - It writes a tracking file to `.config/dart_skills/` in the project, and a global one to
+    `~/.config/dart_skills/`. If the skills directories are committed, `.config/dart_skills/` is
+    committed too.
+  - `dart run skills@` fetches the CLI from pub.dev, so it needs the network.
 
 ### 10.4 Agent trial
 

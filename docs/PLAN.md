@@ -63,12 +63,24 @@ an MCP server for deputy (`--json` covers agents until then), and publishing to 
 If the proven slice lands, a tenth item applies: `deputy prove` gives the discount law the proven
 verdict, and `deputy verify --proofs` reruns the gate and refinement without an agent.
 
-## Assumptions
+## How the work runs
 
-- Agents work through the weekend, and the user reviews PRs every day.
-- Stream C has an owner only if a third agent is added. Until then, its tickets are unassigned.
-- The target app is named by Thursday. If it's a Flutter app, sheriff tests its logic under
-  `flutter test`. Widget testing stays out (D16).
+Agreed with the user on 2026-12-16:
+
+- **Orchestration.** The planning thread orchestrates. Each ticket runs as its own Claude agent,
+  started through T3 in a separate git worktree, and opens one PR. The orchestrator starts
+  tickets as their dependencies merge, and keeps this plan current.
+- **Two agents at a time.** On 2026-12-16, three agents running at once hit the Claude API rate
+  limit and all stopped (R11). Streams A and B get the two slots. Stream C uses a slot only when
+  one is free, so the drop order applies to it first.
+- **Merging.** The user reviews and merges every PR. Before asking, the orchestrator makes sure
+  CI is green and gets the PR reviewed by a separate review agent. Branch protection on `main`
+  requires green CI from the moment A1's CI lands.
+- **Stream C** is in: the user agreed to a third stream for proofs.
+- **The target app** is a Flutter app on Flutter 3.41.9, whose `flutter_test` pins `test_api`
+  0.7.10, `matcher` 0.12.19 and `meta` 1.17.0. sheriff's dependency ranges must include these.
+  sheriff tests the app's logic under `flutter test`. Widget testing stays out (D16).
+- Agents work through the weekend.
 
 ## Contracts between streams
 
@@ -86,14 +98,14 @@ Changing one takes a PR that updates `SPEC.md` first, reviewed by the owners of 
 Each ticket is one PR. "Needs" lists the tickets that must merge first. "Done when" is what the
 reviewer checks.
 
-### Stream A: engine (`sheriff/`), agent 1
+### Stream A: engine (`sheriff/`)
 
 | # | Ticket | Needs | Done when | Day |
 |---|---|---|---|---|
 | A1 | Rename the packages, add `examples/cart` to the workspace, CI (spec §1, §5), and set sheriff's SDK floor to `^3.5.0` (D30) | none | CI is green, including the min-sdk job. The rules job fails on a planted `dart:io` import. | Thu |
 | A2 | Public API stubs with dartdoc (spec §2) | A1 | `dart analyze --fatal-infos` is clean with `public_member_api_docs` on, and every name in spec §2 exists | Thu |
 | A3 | PRNG (spec §3.1) | A1 | The golden vectors match on VM, Chrome and wasm | Thu |
-| A4 | Dependency smoke test in a throwaway Flutter app (risks R3, R8) | A2 | One property runs under `flutter test`, and the env var and `--dart-define` both reach sheriff. D20 records the outcome. | Thu |
+| A4 | Dependency smoke test in a throwaway Flutter app on Flutter 3.41.9, the target app's version, kept as the flutter-compat CI job (spec §5; risks R3, R8) | A2 | One property runs under `flutter test`, and the env var and `--dart-define` both reach sheriff. D20 records the outcome. | Thu |
 | A5 | Choices, `TestCase`, spans, replay, overrun (spec §3.2, §3.3) | A3 | Unit tests cover clamping on replay, the simplest-value fill and overrun | Fri |
 | A6 | Generators with edge bias (spec §2.4) | A5 | Per generator: bounds respected, simplest value correct, `bounds` text correct | Fri |
 | A7 | `property`, `forAll1`–`forAll4`, `Settings`, env overrides, reproduce phase, human report (spec §2.1, §2.3, §3.3, §4.1) | A6 | A planted failing property fails with the spec §4.1 output. Passing properties print nothing. Long values and step lists are cut (spec §10.1). | Fri–Sat |
@@ -109,7 +121,7 @@ reviewer checks.
 | A17 | One example file per pattern in `example/`, pulled into dartdoc with `{@example}`, and the record's JSON Schema (spec §10.1) | A13 | The examples run in CI. The golden records validate against the schema. | Tue |
 | A18 | The two skills, with references, `skills_lint` and the example sync check in CI (spec §10.3) | A13 for the draft, A17 for the final | `skills_lint` passes. Draft by Mon for the first trial, final by Wed. | Mon–Wed |
 
-### Stream B: deputy and the app (`deputy/`, `examples/cart/`), agent 2
+### Stream B: deputy and the app (`deputy/`, `examples/cart/`)
 
 | # | Ticket | Needs | Done when | Day |
 |---|---|---|---|---|
@@ -124,16 +136,16 @@ reviewer checks.
 | B9 | **App integration** | B8, the app named | The app's suite runs sheriff properties, and deputy's report for the app exists | Tue–Wed |
 | B10 | deputy README, including every error code and exit code | B8 | It covers `init` to report on a sample package | Wed |
 | B11 | `doctor` and `brief` (spec §10.2) | B4, B5 | `doctor` reports each failing check with a hint, and exits 4 on a blocking one | Mon |
-| B12 | `init --skills`: install through `dart run skills@ get`, or fall back to copying (spec §10.3) | B1, A18 draft | In a Flutter app with sheriff as a git dev-dependency, the skills land in `.claude/skills/` and `.agents/skills/`. The README records which install path works. | Tue |
+| B12 | `init --skills` through `dart run skills@ get` (spec §10.3) | B1, A18 draft | In a Flutter app with sheriff as a git dev-dependency, the skills land in `.claude/skills/` and `.agents/skills/`. When nothing gets installed, `init` fails with `skills.not_installed`, even though `skills get` exits 0. | Tue |
 
-### Stream C: proofs (`deputy/lib/src/prove/`), stretch, needs a third agent
+### Stream C: proofs (`deputy/lib/src/prove/`), stretch
 
 | # | Ticket | Needs | Done when | Day |
 |---|---|---|---|---|
-| C1 | Lean through `elan`, pinned toolchain, `proofs/` template (spec §7) | none | `lake build` succeeds on the template | Thu |
+| C1 | Pinned toolchain and the `proofs/` template (spec §7). elan and Lean v4.37.0 are already installed, and the spike's project in `/tmp/claude-1000/sheriff-spike-lean/` is a starting point. | A1 | `lake build` succeeds on the template from an empty `.lake` | Thu |
 | C2 | Parser for the law subset, with diagnostics for unsupported code | none | Supported fixtures parse. Each unsupported construct is reported with its line. | Thu–Fri |
 | C3 | Translator: prelude, `Statement`, `Check` and `Theorems` files | C2 | Golden Lean output for 5 laws, and it builds | Fri |
-| C4 | Gate (spec §7) | C1, C3 | Each banned token, extra axiom, or edited `Generated/` file fails the gate | Sat |
+| C4 | Gate (spec §7) | C1, C3 | Each banned token, extra axiom, or edited `Generated/` file fails the gate, and so does the spike's `debug.skipKernelTC` proof of `1 = 2` | Sat |
 | C5 | Model server, plus generated refinement and translation-check properties | C3, A7 | Refinement runs against a hand-written model, and catches a planted mismatch | Sun |
 | C6 | `deputy prove`: agent rounds, assumption proposals, `deputy.lock` | C4, C5, B5 | A law with a hand-written proof gets through prove end to end | Mon |
 | C7 | Discount demo, and `verify --proofs` | C6 | Definition-of-done item 9 | Tue |
@@ -175,18 +187,19 @@ the guard, the property lock, the fixed wording, the skills, or the Claude Code 
 |---|---|---|
 | R1 | Stream A is the critical path and has no slack before Tuesday. The shrinker is the part most likely to overrun. | Follow Hypothesis's design, and its minimal reimplementation minithesis, instead of inventing one. Use the drop order. |
 | R2 | dart2js ints are exact only to ±2^53. | Unbounded draws stay within ±2^53 on JS, and the report records the platform (spec §3.2, §11). |
-| R3 | `flutter_test` pins `test_api` to one exact version (0.7.12 in the local Flutter SDK), and each `package:test` release pins its own (0.7.16 for the latest). A sheriff that depends on `package:test` may not resolve in a Flutter app. But `test_api`'s README says it isn't meant for direct use yet. | A4 tries `test_api: '>=0.7.0 <0.8.0'` first (D20), and falls back to `test: '>=1.25.0 <2.0.0'`. Whichever resolves next to `flutter_test` wins. |
-| R4 | Agents may not write Lean proofs reliably, and Lean isn't installed on this machine yet. | Stream C is a stretch with a cut line (CP2). The demo law is small 64-bit arithmetic. |
+| R3 | `flutter_test` pins `test_api` to one exact version: 0.7.10 in Flutter 3.41.9, the target app's version. Each `package:test` release pins its own, and `test_api`'s README says it isn't meant for direct use yet. | Both options resolve for Flutter 3.41.9: `test_api: '>=0.7.0 <0.8.0'` directly (D20), or `test: '>=1.25.0 <2.0.0'`, which picks `test` 1.30.0 (it pins 0.7.10). A4 runs the check on Flutter 3.41.9 and keeps it in CI. |
+| R4 | Agents may not write Lean proofs reliably. | A spike on 2026-12-17 proved the demo law and a second + law with `grind`, with no banned tactic, in under a second. `*`, `~/` and `%` are untested. Stream C is still a stretch with a cut line (CP2). |
+| R12 | The gate as first written could be fooled: an agent file using `set_option debug.skipKernelTC` with `run_cmd` added a false theorem that passed every check (spike, 2026-12-17). | Fixed in spec §7: `leanchecker` from a clean build, and a longer banned list that includes metaprogramming. C4's tests include the exploit. |
 | R5 | The target app isn't named yet. | Name it by Thursday, so B9 can start on time. |
-| R6 | Two or three agents make many PRs, and the user is the only reviewer. | One ticket per PR, green CI first, and the other agent reviews before the user does. |
+| R6 | About 40 PRs, and the user reviews and merges every one. | One ticket per PR. CI green and a review agent's pass before the user is asked. PRs that unblock other tickets are flagged first. |
 | R7 | The deadline falls on Christmas Eve. | Code freeze at noon on Thursday. The year-end goal leaves room for integration follow-ups up to Dec 31. |
-| R8 | `flutter test` may not pass environment variables through to the test process. | sheriff also reads `--dart-define` values (spec §2.3), and A4 checks both. |
-| R9 | `dart run skills@ get` may not find skills in a git dev-dependency. The `package:skills` docs don't say. | B12 tests it, and `init` falls back to copying the skill directories itself. |
+| R8 | ~~`flutter test` may not pass environment variables through to the test process.~~ **Closed 2026-12-17:** a spike showed both environment variables and `--dart-define` reach the test under `flutter test`. Under `dart test`, only environment variables do, as spec §2.3 says. | A4 keeps checking it in CI. |
+| R9 | ~~`dart run skills@ get` may not find skills in a git dev-dependency.~~ **Closed 2026-12-17:** a spike installed skills from both a git and a path dev-dependency. | No fallback needed (spec §10.3). |
 | R10 | The agent trial could fail too late to fix. | A first trial runs Monday with the draft skills, which leaves two days for fixes. |
+| R11 | Claude API rate limits. On 2026-12-16 three agents at once hit the limit and all stopped. A weekly limit could run out before the deadline. | At most two agents at a time. Tickets sized to finish in one run. A stopped ticket resumes from its worktree. If the limit keeps biting, the drop order applies early. |
 
 ## Still needed from the user
 
-- **The target app:** its repository, whether it's Dart or Flutter, and which logic to cover first.
-  Needed Thursday.
-- **A third agent for stream C:** yes or no.
-- **Sign-off** on the proposed decisions D18 to D30 in §10.
+- **The target app:** where its repository is, and which logic to cover first. B9 starts Tuesday,
+  so this is needed by Monday.
+- **Reviews and merges**, ideally twice a day, so dependent tickets don't wait.
