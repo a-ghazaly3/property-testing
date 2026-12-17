@@ -25,7 +25,7 @@ sheriff/
     stateful/                 Behaviour, Harness, Action, action(), Invariant, Pool, runner
     report/                   records, wording, reproduce strings, printer
     platform/                 env.dart, env_io.dart, env_web.dart (conditional import)
-  test/                       unit tests; golden/ holds the PRNG vectors
+  test/                       unit tests; random/prng_test.dart holds the PRNG golden vectors
   example/                    one runnable file per pattern, pulled into dartdoc (§10.1)
   doc/schema/                 record-1.schema.json (§4.2)
   skills/                     sheriff-write-properties/, sheriff-use-deputy/ (§10.3)
@@ -207,7 +207,11 @@ void stateful<M, S>(String description, Behaviour<M, S> behaviour,
 
 ### 3.1 PRNG (design §3.2)
 
-- xoshiro128**, seeded through splitmix32. State is four 32-bit words.
+- xoshiro128**, seeded through splitmix32. State is four 32-bit words. Seeding (ticket A3):
+  only the seed's low 32 bits count. They start a splitmix32 generator whose first four outputs
+  become the state. Each output, all mod 2^32: `z += 0x9E3779B9; x = z; x ^= x >>> 16;
+  x *= 0x21F0AAAD; x ^= x >>> 15; x *= 0x735A2D97; x ^= x >>> 15`. The mixer is the
+  `[16 21f0aaad 15 735a2d97 15]` hash from hash-prospector.
 - Only 32-bit operations. After every `<<`, mask with `& 0xFFFFFFFF`. Multiply with a `mul32`
   helper that splits into 16-bit halves, like `Math.imul`, because `x * c` is inexact on JS once
   the product passes 2^53.
