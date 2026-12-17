@@ -417,8 +417,10 @@ deputy prove    <test file>...      (stretch)
 
 Every command takes `--json` (§10.2). Exit codes: 0 means everything ran and passed, 1 means a
 property failed (a bug was reported), 2 means the agent didn't produce compiling tests within
-`rounds`, 3 means a guard or lock violation, 4 means `doctor` found a blocking problem, 64 means
-a usage error.
+`rounds`, 3 means a guard or lock violation, 4 means a blocking problem in the setup (`doctor`
+found one, or a command hit one: no package, a missing SDK, a tool deputy ran failed), 64 means
+a usage error (the command line or `deputy.yaml` is wrong, or the command can't run that way:
+not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
 
 - **Installing deputy** (D29): `dart pub global activate --source git
   https://github.com/a-ghazaly3/property-testing.git --git-path deputy --git-ref v0.1.0`. deputy is
@@ -429,7 +431,12 @@ a usage error.
   the `dart` commands. `flutter test` also gets `--dart-define=SHERIFF_REPORT=json`.
 - **`init`** writes `deputy.yaml`, adds sheriff as a git dev-dependency (D24), and with `--skills`
   installs the skills (§10.3). Running it again changes nothing that's already set up:
-  `dart pub add --dev 'sheriff:{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"v0.1.0"}}'`.
+  `dart pub add 'dev:sheriff@{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"v0.1.0"}}'`.
+  (Dart 3.13's pub rejects `--dev` combined with a descriptor, so the section goes in the
+  `dev:` prefix.) `--ref` defaults to `main` until the `v0.1.0` tag exists; the release switches
+  it. init never changes an existing `deputy.yaml` or sheriff dependency: when `--agent` or an
+  explicit `--ref` asks for something else, it fails with `init.agent_differs` or
+  `init.sheriff_differs`, and the hint gives the command that makes the change.
 - **Preconditions.** `generate` and `verify` need a git work tree with no uncommitted changes
   outside `test/`, so the guard can always restore a file.
 
@@ -681,16 +688,19 @@ Misuse errors in v0.1, each with its fix:
   Or an agent working in its own session drives deputy as a tool: `doctor`, `scan --json`,
   `brief`, write the tests, then `verify --json`, with no adapter and no nested agent. The
   `sheriff-use-deputy` skill teaches the second mode.
-- **`--json`** on every command. stdout gets exactly one JSON document, and logs go to stderr.
-  Each document starts with `"schema": "deputy.<command>/1"`. The schemas live in
-  `deputy/doc/schema/`, and a test validates recorded outputs against them.
-- **Errors** look like `{"error": {"code": "guard.outside_test", "message": "…", "hint": "…"}}`.
-  The hint names the next command or the fix. Codes are stable, and the README lists each one with
-  its exit code. Without `--json`, the same error prints as `error[guard.outside_test]: …` and
-  then `hint: …`.
+- **`--json`** on every command, before or after the command name. stdout gets exactly one JSON
+  document, whatever happens, and logs go to stderr. Each document starts with
+  `"schema": "deputy.<command>/1"`; `--help` gives `deputy.help/1` (`command`, `usage`). The
+  schemas live in `deputy/doc/schema/` as `<command>-1.schema.json`, and a test validates recorded
+  outputs (`deputy/test/recorded/`) against them.
+- **Errors** look like
+  `{"schema": "deputy.error/1", "command": "verify", "error": {"code": "guard.outside_test", "message": "…", "hint": "…"}}`,
+  where `command` is null when the command line named no known command. The hint names the next
+  command or the fix. Codes are stable, and the README lists each one with its exit code. Without
+  `--json`, the same error prints on stderr as `error[guard.outside_test]: …` and then `hint: …`.
 - **Terminals.** deputy never prompts, prints colour or animates progress when stdout isn't a
-  terminal, or when `NO_COLOR` is set. A step that would need to prompt fails with
-  `needs.terminal` instead.
+  terminal, when `NO_COLOR` is set, or with `--json`. A step that would need to prompt (it also
+  needs stdin to be a terminal) fails with `needs.terminal` instead.
 - **`doctor`** reports each check as ok, warn or fail, with a hint:
   - the Dart and Flutter SDKs
   - whether sheriff resolves in the package, at the version deputy expects

@@ -1,0 +1,9 @@
+{
+  "schema": "deputy.error/1",
+  "command": "approve",
+  "error": {
+    "code": "needs.terminal",
+    "message": "`deputy approve` needs a person at an interactive terminal, and --json was given.",
+    "hint": "Ask a person to review the change and run `deputy approve <id>` in their own terminal."
+  }
+}

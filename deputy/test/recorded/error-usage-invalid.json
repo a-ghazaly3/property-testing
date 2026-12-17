@@ -1,0 +1,9 @@
+{
+  "schema": "deputy.error/1",
+  "command": "init",
+  "error": {
+    "code": "usage.invalid",
+    "message": "Could not find an option named \"--bogus\".",
+    "hint": "Run `deputy init --help` to see its options and an example."
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/error-1.schema.json",
+  "title": "deputy.error/1",
+  "description": "What any deputy command prints on stdout with --json when it fails. The exit code gives the kind of failure, and error.code the exact one. deputy's README lists every code with its exit code.",
+  "type": "object",
+  "required": ["schema", "command", "error"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "deputy.error/1" },
+    "command": {
+      "description": "The command that failed, or null when the command line named no known command.",
+      "type": ["string", "null"]
+    },
+    "error": {
+      "type": "object",
+      "required": ["code", "message", "hint"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "A stable code, e.g. config.unknown_key. Codes are never renamed.",
+          "type": "string",
+          "pattern": "^[a-z]+(\\.[a-z_]+)+$"
+        },
+        "message": {
+          "description": "What is wrong.",
+          "type": "string",
+          "minLength": 1
+        },
+        "hint": {
+          "description": "The fix, as code, or the next command to run.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

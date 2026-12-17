@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/init-1.schema.json",
+  "title": "deputy.init/1",
+  "description": "What `deputy init --json` prints on stdout when it succeeds. A second run reports every step as unchanged.",
+  "type": "object",
+  "required": ["schema", "package", "config", "sheriff", "changed"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "deputy.init/1" },
+    "package": {
+      "type": "object",
+      "required": ["name", "root", "flutter"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "root": {
+          "description": "The package root, as an absolute path.",
+          "type": "string",
+          "minLength": 1
+        },
+        "flutter": {
+          "description": "Whether the pubspec depends on the flutter SDK, so deputy runs `flutter pub` and `flutter test`.",
+          "type": "boolean"
+        }
+      }
+    },
+    "config": {
+      "type": "object",
+      "required": ["path", "status", "agent"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "const": "deputy.yaml" },
+        "status": {
+          "description": "created: init wrote it. unchanged: it was already there, and init left it alone.",
+          "enum": ["created", "unchanged"]
+        },
+        "agent": { "enum": ["claude", "print", "custom"] }
+      }
+    },
+    "sheriff": {
+      "type": "object",
+      "required": ["status", "dependency", "command"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "description": "added: init ran `pub add`. unchanged: the package already depended on sheriff.",
+          "enum": ["added", "unchanged"]
+        },
+        "dependency": { "$ref": "#/$defs/dependency" },
+        "command": {
+          "description": "The `pub add` command init ran, or null when it ran none.",
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "minItems": 1
+        }
+      },
+      "if": { "properties": { "status": { "const": "added" } } },
+      "then": { "properties": { "command": { "type": "array" } } },
+      "else": { "properties": { "command": { "type": "null" } } }
+    },
+    "changed": {
+      "description": "Whether init changed anything.",
+      "type": "boolean"
+    }
+  },
+  "$defs": {
+    "dependency": {
+      "description": "How the package depends on sheriff, as its pubspec says.",
+      "type": "object",
+      "required": ["section", "source", "url", "path", "ref", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "section": { "enum": ["dependencies", "dev_dependencies"] },
+        "source": { "enum": ["git", "path", "hosted", "sdk", "unknown"] },
+        "url": {
+          "description": "The git URL, for a git dependency.",
+          "type": ["string", "null"]
+        },
+        "path": {
+          "description": "The path in the repository for a git dependency, or the directory for a path dependency.",
+          "type": ["string", "null"]
+        },
+        "ref": {
+          "description": "The git ref, for a git dependency that pins one.",
+          "type": ["string", "null"]
+        },
+        "version": {
+          "description": "The version constraint, for a hosted dependency.",
+          "type": ["string", "null"]
+        }
+      }
+    }
+  }
+}

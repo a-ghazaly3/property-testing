@@ -1,5 +1,8 @@
-import 'package:deputy/deputy.dart' as deputy;
+import 'dart:io';
 
-void main(List<String> arguments) {
-  print('Hello world: ${deputy.calculate()}!');
+import 'package:deputy/src/cli.dart';
+import 'package:deputy/src/host.dart';
+
+Future<void> main(List<String> arguments) async {
+  exitCode = await runDeputy(arguments, Host.io());
 }

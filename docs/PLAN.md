@@ -157,7 +157,7 @@ reviewer checks.
 | S1 | Merge this plan (PR #3) | none | Merged | Wed 16 |
 | S4 | Agent trial (spec §10.4): a first run with the draft skills, then the final run with Claude Code and Codex | B8, B11, B12, A18 | Results in `docs/trials/`. The Claude Code run passes. | Mon 21, Wed 23 |
 | S2 | Release candidate: tag `v0.1.0-rc.1` | A16, B9, B10, S4 | Definition-of-done items 1 to 9 hold | Wed 23 |
-| S3 | Release `v0.1.0` with GitHub release notes | S2 | The tag and release exist | Thu 24 |
+| S3 | Release `v0.1.0` with GitHub release notes. The tagged commit switches `deputy init --ref`'s default from `main` to `v0.1.0` (`SheriffSource.defaultRef` in `deputy/lib/src/package.dart`). | S2 | The tag and release exist, and `deputy init` from the tag pins sheriff at `v0.1.0` | Thu 24 |
 
 ## Checkpoints
 
