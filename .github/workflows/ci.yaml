@@ -1,0 +1,106 @@
+# CI for the workspace (spec §5).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The workspace's SDK floor. Pinned, not `stable`, so a new formatter or
+  # analyzer release can't turn CI red on its own.
+  DART_SDK: 3.13.7
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dart-lang/setup-dart@v1.8.2
+        with:
+          sdk: ${{ env.DART_SDK }}
+      - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: dart analyze --fatal-infos
+
+  rules:
+    name: rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dart-lang/setup-dart@v1.8.2
+        with:
+          sdk: ${{ env.DART_SDK }}
+      - run: dart pub get
+      - name: No dart:io and no dart:math Random in sheriff/lib
+        working-directory: sheriff
+        run: dart run tool/check_rules.dart
+
+  vm:
+    name: vm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dart-lang/setup-dart@v1.8.2
+        with:
+          sdk: ${{ env.DART_SDK }}
+      - run: dart pub get
+      - name: sheriff
+        working-directory: sheriff
+        run: dart test
+      - name: deputy
+        working-directory: deputy
+        run: dart test
+      - name: examples/cart
+        working-directory: examples/cart
+        run: dart test
+
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dart-lang/setup-dart@v1.8.2
+        with:
+          sdk: ${{ env.DART_SDK }}
+      - run: dart pub get
+      - name: sheriff on Chrome (JS)
+        working-directory: sheriff
+        run: dart test -p chrome
+      - name: sheriff on Chrome (wasm)
+        working-directory: sheriff
+        run: dart test -p chrome --compiler dart2wasm
+
+  min-sdk:
+    name: min-sdk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dart-lang/setup-dart@v1.8.2
+        with:
+          # sheriff's lowest supported SDK (D30). Keep in step with the floor in
+          # sheriff/pubspec.yaml.
+          sdk: 3.5.0
+      # The workspace root needs a newer SDK, so test a standalone copy of
+      # sheriff. lints 6 needs Dart 3.8; lints 5.0.0 is the newest for 3.5.
+      - name: Copy sheriff out of the workspace
+        run: |
+          cp -r sheriff "$RUNNER_TEMP/sheriff"
+          cd "$RUNNER_TEMP/sheriff"
+          sed -i '/^resolution: workspace$/d' pubspec.yaml
+          sed -i 's/^\(  lints:\) .*/\1 ^5.0.0/' pubspec.yaml
+          cat pubspec.yaml
+      - run: dart pub get
+        working-directory: ${{ runner.temp }}/sheriff
+      - run: dart analyze
+        working-directory: ${{ runner.temp }}/sheriff
+      - run: dart test
+        working-directory: ${{ runner.temp }}/sheriff
