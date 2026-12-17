@@ -390,6 +390,7 @@ format bumps the version to `sheriff2:`.
 | vm | `dart test` in `sheriff`, `deputy` and `examples/cart` |
 | web | `dart test -p chrome` and `dart test -p chrome --compiler dart2wasm` in `sheriff` |
 | min-sdk | resolve, analyze and test `sheriff` with Dart 3.5.0, its lowest supported SDK (D30) |
+| flutter-compat | on Flutter 3.41.9 (the target app's version): create a throwaway app, add `sheriff` as a path dev-dependency, and run a property under `flutter test` (ticket A4) |
 
 ## 6. deputy
 
