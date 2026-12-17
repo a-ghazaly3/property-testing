@@ -13,6 +13,7 @@ import '../random/prng.dart';
 import '../report/format.dart';
 import '../report/reproduce.dart';
 import 'health.dart';
+import 'shrink.dart';
 
 /// Set on the zone while a property body runs, so a nested property fails
 /// at once (spec §10.1).
@@ -199,20 +200,32 @@ Future<void> _run({
       case CaseStatus.interesting:
         final error = outcome.error ?? StateError('the property failed');
         final stack = outcome.stack ?? StackTrace.empty;
-        final choices = outcome.case_.choices.toList();
-        final draws = [
-          for (final draw in outcome.case_.drawn)
-            (label: draw.label, value: '${draw.value}', depth: draw.depth),
-        ];
-        // Re-run so a later shrinker can refresh the error (spec §3.3).
-        // The report keeps the original error and the original stack.
-        await _runBody(ConcreteTestCase.replay(choices), body);
+        final shrunk = await _shrink(
+          outcome,
+          error,
+          stack,
+          resolved,
+          body,
+        );
+        final fresh = await _runBody(
+          ConcreteTestCase.replay(shrunk.choices),
+          body,
+        );
+        final reported = fresh.status == CaseStatus.interesting &&
+                fresh.error?.runtimeType == error.runtimeType
+            ? fresh
+            : null;
+        final reportedCase = reported?.case_ ?? shrunk.drawnCase;
         _throwFailure(
-          error: error,
+          error: reported?.error ?? shrunk.error,
           stack: stack,
           cases: valid + 1,
-          draws: draws,
-          choices: choices,
+          shrinks: shrunk.shrinks,
+          draws: [
+            for (final draw in reportedCase.drawn)
+              (label: draw.label, value: '${draw.value}', depth: draw.depth),
+          ],
+          choices: reportedCase.choices.toList(),
           declarer: declarer,
           description: description,
         );
@@ -259,6 +272,7 @@ Future<void> _reproduce({
     error: outcome.error ?? StateError('the property failed'),
     stack: outcome.stack ?? StackTrace.empty,
     cases: 1,
+    shrinks: 0,
     draws: [
       for (final draw in outcome.case_.drawn)
         (label: draw.label, value: '${draw.value}', depth: draw.depth),
@@ -301,10 +315,47 @@ Future<_Outcome> _runBody(
   return _Outcome(t, error, stack);
 }
 
+Future<ShrunkCase> _shrink(
+  _Outcome outcome,
+  Object error,
+  StackTrace stack,
+  ResolvedSettings resolved,
+  FutureOr<void> Function(TestCase t) body,
+) {
+  if (!resolved.phases.contains(Phase.shrink) || resolved.maxShrinks <= 0) {
+    return Future.value(
+      ShrunkCase(
+        choices: outcome.case_.choices.toList(),
+        shrinks: 0,
+        error: error,
+        stack: stack,
+        drawnCase: outcome.case_,
+      ),
+    );
+  }
+  return shrinkCase(
+    initial: outcome.case_,
+    error: error,
+    stack: stack,
+    maxShrinks: resolved.maxShrinks,
+    replay: (candidate) async {
+      final replayed = await _runBody(ConcreteTestCase.replay(candidate), body);
+      final next = replayed.error;
+      if (replayed.status != CaseStatus.interesting ||
+          next == null ||
+          next.runtimeType != error.runtimeType) {
+        return null;
+      }
+      return ShrinkReplay(replayed.case_, next, replayed.stack ?? stack);
+    },
+  );
+}
+
 Never _throwFailure({
   required Object error,
   required StackTrace stack,
   required int cases,
+  required int shrinks,
   required List<({String label, String value, int depth})> draws,
   required List<Choice<Object>> choices,
   required String declarer,
@@ -313,7 +364,7 @@ Never _throwFailure({
   final message = formatFailure(
     error: error,
     cases: cases,
-    shrinks: 0,
+    shrinks: shrinks,
     draws: draws,
     reproduce: encodeReproduce(choices),
     declarer: declarer,

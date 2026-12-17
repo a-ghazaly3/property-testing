@@ -31,11 +31,8 @@ void main() {
       if (n.isOdd) t.assume(false);
       throw StateError('kept');
     }, runs: 20);
-    expect(
-      failure.message,
-      contains('Falsified after 1 case, shrunk 0 times.'),
-    );
-    expect(failure.message, contains('  n = '));
+    expect(failure.message, contains('Falsified after 1 case, shrunk '));
+    expect(failure.message, contains('  n = 0\n'));
     expect(failure.message, contains('Bad state: kept'));
     expect(failure.message, contains("Reproduce: add reproduce: 'sheriff1:"));
     expect(failure.message, contains("to property('count')"));
