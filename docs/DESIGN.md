@@ -626,9 +626,10 @@ Rules that follow from this:
   `price >= 0`, another law should check what happens to negative prices, e.g. that they are
   rejected.
 - **Laws made only of arithmetic could be proven automatically.** Lean's `bv_decide` tactic settles
-  64-bit arithmetic goals with a SAT solver, with no proof writing. As far as we know, it relies on
-  the axiom `Lean.ofReduceBool`, which trusts compiled code, and the gate (§8.6) rejects that axiom
-  today. See the open questions.
+  64-bit arithmetic goals with a SAT solver, with no proof writing. It adds an axiom that trusts
+  compiled code (in Lean v4.37.0 it shows up as `<theorem>._native.bv_decide.ax_…`), and the gate
+  (§8.6) rejects every axiom outside its allowlist. A spike on 2026-12-17 found that `grind`, which
+  needs no extra axiom, proves the + and − laws tried so far. See the open questions.
 
 ### 8.5 Supported subset (v1)
 
@@ -650,7 +651,12 @@ Rules that follow from this:
 A proof counts only if all of these hold. The gate is plain code, with no agent involved.
 
 - `lake build` succeeds with the toolchain pinned in `proofs/lean-toolchain`.
-- No `sorry`, `admit` or new `axiom` anywhere in the project.
+- No `sorry`, `admit` or new `axiom` anywhere in the project, and no metaprogramming in the
+  agent's files: no `set_option debug.…`, `run_cmd`, `elab`, `macro` or `import Lean`. A spike
+  showed that `set_option debug.skipKernelTC true` with `run_cmd` can add a false theorem that
+  `#print axioms` reports as depending on no axioms at all.
+- Lean's independent checker, `leanchecker`, re-checks every module of the project from a clean
+  build. This is what catches a declaration that skipped the kernel.
 - `#print axioms` for each theorem lists only `propext`, `Classical.choice` and `Quot.sound`. This
   also rejects `native_decide` (and `bv_decide`, §8.4), which add an axiom trusting compiled code.
 - The model code has no `unsafe`, `@[implemented_by]` or `@[extern]`. These would let the code that
@@ -796,19 +802,19 @@ awaiting sign-off.
 | D15 | v0.1 is due on 2026-12-24. The first goal is a property-based testing solution running in one app's tests by the end of 2026. Lean proofs enhance it, and are a stretch for v0.1. | agreed | §9, `PLAN.md` |
 | D16 | Widget testing (`sheriff_flutter`) isn't part of v0.1. It comes later as an add-on. | agreed | §6, `PLAN.md` |
 | D17 | v0.1 is a GitHub release. Nothing goes to pub.dev until the names are checked beyond pub.dev (§11). | agreed | `PLAN.md` |
-| D18 | Claude Code is the first built-in agent adapter, alongside `print` | proposed | §7.4 |
-| D19 | The agent writes files itself, only under `test/` (and `proofs/` for `deputy prove`). deputy checks the diff and rejects anything else. | proposed | §7.2, §8.3 |
-| D20 | `sheriff` depends on `test_api`, `matcher` and `meta`, not on `package:test`, so it resolves next to `flutter_test` | proposed | §2 |
-| D21 | With `SHERIFF_REPORT=json`, each property prints one `SHERIFF/1` JSON record. deputy reads them from `dart test --reporter json`. sheriff writes no files, so the report works without `dart:io`. | proposed | §4, `SPEC.md` §4.2 |
-| D22 | The exhaust phase walks the choice tree depth-first, simplest value first, and shrinks the first failure it finds | proposed | §3.5, `SPEC.md` §3.6 |
-| D23 | In the exhaust phase, a bounded integer draw with more than 64 values is enumerated as its representative set (`min`, `min + 1`, -1, 0, 1, `max - 1`, `max`, those inside the range). The report names the set. It isn't configurable in v0.1. | proposed | §3.5, `SPEC.md` §3.6 |
-| D24 | Until sheriff is on pub.dev, apps add it as a git dev-dependency pinned to a release tag | proposed | `SPEC.md` §6.1 |
-| D25 | Stateful actions are made with a generic `action(...)` function, so Dart infers each action's argument type | proposed | §5, `SPEC.md` §2.5 |
-| D26 | sheriff and deputy are built for AI agents as well as people: quiet and bounded output, errors that say what to do, `--json` on every deputy command, and a mode where an agent drives deputy as a tool | proposed | §7.5, `SPEC.md` §10 |
-| D27 | Agent skills ship inside the sheriff package (`sheriff/skills/`, named `sheriff-…`), are installed with `dart run skills@ get`, and are checked with `skills_lint`. Both skills live in sheriff, so one dependency carries them. | proposed | §7.4, `SPEC.md` §10.3 |
-| D28 | Once a property has failed, its fingerprint goes into `deputy.lock`. Changing it fails `deputy verify` until a person runs `deputy approve`, which only runs in an interactive terminal. | proposed | §7.3, `SPEC.md` §10.2 |
-| D29 | deputy is installed globally (`dart pub global activate`), not added to the app, so its `analyzer` dependency can't clash with the app's dependencies | proposed | §2, `SPEC.md` §6.1 |
-| D30 | sheriff supports Dart 3.5 and later (Flutter 3.24 and later), the lowest SDK a pub workspace member can declare. A CI job tests on 3.5.0. deputy's floor follows its `analyzer` version. | proposed | `SPEC.md` §5 |
+| D18 | Claude Code is the first built-in agent adapter, alongside `print` | agreed | §7.4 |
+| D19 | The agent writes files itself, only under `test/` (and `proofs/` for `deputy prove`). deputy checks the diff and rejects anything else. | agreed | §7.2, §8.3 |
+| D20 | `sheriff` depends on `test_api`, `matcher` and `meta`, not on `package:test`, so it resolves next to `flutter_test` | agreed | §2 |
+| D21 | With `SHERIFF_REPORT=json`, each property prints one `SHERIFF/1` JSON record. deputy reads them from `dart test --reporter json`. sheriff writes no files, so the report works without `dart:io`. | agreed | §4, `SPEC.md` §4.2 |
+| D22 | The exhaust phase walks the choice tree depth-first, simplest value first, and shrinks the first failure it finds | agreed | §3.5, `SPEC.md` §3.6 |
+| D23 | In the exhaust phase, a bounded integer draw with more than 64 values is enumerated as its representative set (`min`, `min + 1`, -1, 0, 1, `max - 1`, `max`, those inside the range). The report names the set. It isn't configurable in v0.1. | agreed | §3.5, `SPEC.md` §3.6 |
+| D24 | Until sheriff is on pub.dev, apps add it as a git dev-dependency pinned to a release tag | agreed | `SPEC.md` §6.1 |
+| D25 | Stateful actions are made with a generic `action(...)` function, so Dart infers each action's argument type | agreed | §5, `SPEC.md` §2.5 |
+| D26 | sheriff and deputy are built for AI agents as well as people: quiet and bounded output, errors that say what to do, `--json` on every deputy command, and a mode where an agent drives deputy as a tool | agreed | §7.5, `SPEC.md` §10 |
+| D27 | Agent skills ship inside the sheriff package (`sheriff/skills/`, named `sheriff-…`), are installed with `dart run skills@ get`, and are checked with `skills_lint`. Both skills live in sheriff, so one dependency carries them. | agreed | §7.4, `SPEC.md` §10.3 |
+| D28 | Once a property has failed, its fingerprint goes into `deputy.lock`. Changing it fails `deputy verify` until a person runs `deputy approve`, which only runs in an interactive terminal. | agreed | §7.3, `SPEC.md` §10.2 |
+| D29 | deputy is installed globally (`dart pub global activate`), not added to the app, so its `analyzer` dependency can't clash with the app's dependencies | agreed | §2, `SPEC.md` §6.1 |
+| D30 | sheriff supports Dart 3.5 and later (Flutter 3.24 and later), the lowest SDK a pub workspace member can declare. A CI job tests on 3.5.0. deputy's floor follows its `analyzer` version. | agreed | `SPEC.md` §5 |
 
 ## 11. Open questions
 
@@ -836,8 +842,8 @@ awaiting sign-off.
 
 **Proofs**
 
-- **`bv_decide`:** should the gate accept `Lean.ofReduceBool` for laws that are only arithmetic? It
-  would make them fully automatic, at the cost of trusting Lean's compiler as well as its kernel.
+- **`bv_decide`:** should the gate accept the axiom `bv_decide` adds, for laws that are only
+  arithmetic? It would make them fully automatic, at the cost of trusting Lean's compiler as well as its kernel.
   If yes, the report should say so.
 - **Web ints:** prove VM semantics only in v1, or also model JS number semantics for web?
 - **Where proofs live:** `proofs/` at the repository root, or one per package?
