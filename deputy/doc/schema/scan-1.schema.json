@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/scan-1.schema.json",
+  "title": "deputy.scan/1",
+  "description": "What `deputy scan --json` prints on stdout when it succeeds. deputy also writes the same document to .dart_tool/deputy/scan.json in the package, with or without --json. It lists the public declarations in each scanned file and the candidate properties for them (spec §6.3).",
+  "type": "object",
+  "required": ["schema", "package", "output", "files", "totals"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "deputy.scan/1" },
+    "package": {
+      "type": "object",
+      "required": ["name", "root"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "root": {
+          "description": "The package root, as an absolute path. Every other path is relative to it.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "output": {
+      "description": "Where deputy wrote this document, relative to the package root.",
+      "const": ".dart_tool/deputy/scan.json"
+    },
+    "files": {
+      "description": "One entry per scanned Dart file, sorted by path.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/file" }
+    },
+    "totals": {
+      "type": "object",
+      "required": ["files", "declarations", "candidates"],
+      "additionalProperties": false,
+      "properties": {
+        "files": { "type": "integer", "minimum": 1 },
+        "declarations": { "type": "integer", "minimum": 0 },
+        "candidates": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "file": {
+      "type": "object",
+      "required": ["path", "analysisErrors", "declarations", "candidates"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Relative to the package root, with / separators.",
+          "type": "string",
+          "pattern": "\\.dart$"
+        },
+        "analysisErrors": {
+          "description": "How many errors other than syntax errors the analyzer reported, e.g. an import that doesn't resolve because `dart pub get` hasn't run. Unresolved types make the results less reliable. Files with syntax errors fail the scan with target.syntax_error instead.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "declarations": {
+          "description": "The public declarations, in source order.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/declaration" }
+        },
+        "candidates": {
+          "description": "The proposed properties, in the source order of their first declaration.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/candidate" }
+        }
+      }
+    },
+    "declaration": {
+      "type": "object",
+      "required": ["name", "kind", "line", "signature"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "The name, qualified by its class for members, e.g. `Cart.add`. Operators keep their symbol, e.g. `Money.+`.",
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "description": "constructor: a public named constructor, listed only when a pattern uses it, such as `Cart.fromJson` in a round-trip pair.",
+          "enum": ["function", "class", "enum", "method", "getter", "operator", "constructor"]
+        },
+        "line": {
+          "description": "The 1-based line of the declaration's name.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "signature": {
+          "description": "The declaration as Dart prints it, e.g. `void add(Item item)`.",
+          "type": "string",
+          "minLength": 1
+        },
+        "purity": {
+          "description": "likely: the body has none of spec §6.3's signs of an effect, directly or through a function it calls in a scanned file. unlikely: impurities lists the signs.",
+          "enum": ["likely", "unlikely"]
+        },
+        "impurities": {
+          "description": "The evidence against purity, e.g. \"calls `print` (line 12)\". Empty when purity is likely.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      },
+      "if": { "properties": { "kind": { "enum": ["class", "enum"] } } },
+      "then": {
+        "not": {
+          "anyOf": [{ "required": ["purity"] }, { "required": ["impurities"] }]
+        }
+      },
+      "else": {
+        "required": ["purity", "impurities"],
+        "if": { "properties": { "purity": { "const": "likely" } } },
+        "then": { "properties": { "impurities": { "maxItems": 0 } } },
+        "else": { "properties": { "impurities": { "minItems": 1 } } }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "required": ["pattern", "declarations", "reach", "provable", "why"],
+      "additionalProperties": false,
+      "properties": {
+        "pattern": {
+          "description": "round-trip: a name pair like encode/decode. idempotence: a name like normalize or sort that returns its input's type. ordering: Comparable, compareTo, or a comparator function. equality: overrides ==. commutativity: (T, T) → T named add, merge, union, combine, max or min. model-based: a class with mutable fields and at least two public methods that change them, to test with a Behaviour. invariant: every other pure function.",
+          "enum": [
+            "round-trip",
+            "idempotence",
+            "ordering",
+            "equality",
+            "commutativity",
+            "model-based",
+            "invariant"
+          ]
+        },
+        "declarations": {
+          "description": "The declarations the property is about, by name. A round-trip pair lists the forward one first: encode, toJson, serialize, format, compress or encrypt.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1,
+          "maxItems": 2
+        },
+        "reach": {
+          "description": "The strongest verdict the property could reach, checked in this order (design §7.1). exhaustive-ready: every input can be enumerated within bounds. provable: pure, synchronous, and every type is in design §8.5's supported subset. tested-only: random cases only.",
+          "enum": ["exhaustive-ready", "provable", "tested-only"]
+        },
+        "provable": {
+          "description": "Whether the property meets the provable rule, also when reach is exhaustive-ready. Always false for model-based.",
+          "type": "boolean"
+        },
+        "why": {
+          "description": "A short reason naming the evidence for the pattern and the reach.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "reach": { "const": "provable" } } },
+          "then": { "properties": { "provable": { "const": true } } }
+        },
+        {
+          "if": { "properties": { "reach": { "const": "tested-only" } } },
+          "then": { "properties": { "provable": { "const": false } } }
+        },
+        {
+          "if": { "properties": { "pattern": { "const": "round-trip" } } },
+          "then": { "properties": { "declarations": { "minItems": 2 } } },
+          "else": { "properties": { "declarations": { "maxItems": 1 } } }
+        }
+      ]
+    }
+  }
+}

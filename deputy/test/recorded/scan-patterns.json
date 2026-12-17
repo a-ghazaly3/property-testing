@@ -1,0 +1,406 @@
+{
+  "schema": "deputy.scan/1",
+  "package": {
+    "name": "fixtures",
+    "root": "/home/me/my_app"
+  },
+  "output": ".dart_tool/deputy/scan.json",
+  "files": [
+    {
+      "path": "lib/equality.dart",
+      "analysisErrors": 0,
+      "declarations": [
+        {
+          "name": "Money",
+          "kind": "class",
+          "line": 5,
+          "signature": "class Money"
+        },
+        {
+          "name": "Label",
+          "kind": "class",
+          "line": 18,
+          "signature": "class Label"
+        }
+      ],
+      "candidates": [
+        {
+          "pattern": "equality",
+          "declarations": [
+            "Money"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": true,
+          "why": "Overrides == and hashCode: == should be an equivalence, and equal values should have equal hash codes. `Money` can be enumerated within bounds. Also provable."
+        },
+        {
+          "pattern": "equality",
+          "declarations": [
+            "Label"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": true,
+          "why": "Overrides == but not hashCode: equal values may get different hash codes, and == should be an equivalence. `Label` can be enumerated within bounds. Also provable."
+        }
+      ]
+    },
+    {
+      "path": "lib/model_based.dart",
+      "analysisErrors": 0,
+      "declarations": [
+        {
+          "name": "Counter",
+          "kind": "class",
+          "line": 5,
+          "signature": "class Counter"
+        },
+        {
+          "name": "Counter.value",
+          "kind": "getter",
+          "line": 9,
+          "signature": "int get value",
+          "purity": "likely",
+          "impurities": []
+        },
+        {
+          "name": "Counter.add",
+          "kind": "method",
+          "line": 11,
+          "signature": "void add(int by)",
+          "purity": "unlikely",
+          "impurities": [
+            "assigns field `_count` (line 11)"
+          ]
+        },
+        {
+          "name": "Counter.reset",
+          "kind": "method",
+          "line": 13,
+          "signature": "void reset()",
+          "purity": "unlikely",
+          "impurities": [
+            "calls `Counter._resetTo` (line 13), which is impure"
+          ]
+        },
+        {
+          "name": "Stack",
+          "kind": "class",
+          "line": 19,
+          "signature": "class Stack"
+        },
+        {
+          "name": "Stack.isEmpty",
+          "kind": "getter",
+          "line": 22,
+          "signature": "bool get isEmpty",
+          "purity": "likely",
+          "impurities": []
+        },
+        {
+          "name": "Stack.push",
+          "kind": "method",
+          "line": 24,
+          "signature": "void push(int value)",
+          "purity": "unlikely",
+          "impurities": [
+            "changes field `_items` (line 24)"
+          ]
+        },
+        {
+          "name": "Stack.pop",
+          "kind": "method",
+          "line": 26,
+          "signature": "int pop()",
+          "purity": "unlikely",
+          "impurities": [
+            "changes field `_items` (line 26)"
+          ]
+        },
+        {
+          "name": "Account",
+          "kind": "class",
+          "line": 31,
+          "signature": "class Account"
+        },
+        {
+          "name": "Account.deposit",
+          "kind": "method",
+          "line": 34,
+          "signature": "void deposit(double amount)",
+          "purity": "unlikely",
+          "impurities": [
+            "assigns field `balance` (line 34)"
+          ]
+        },
+        {
+          "name": "Account.withdraw",
+          "kind": "method",
+          "line": 36,
+          "signature": "void withdraw(double amount)",
+          "purity": "unlikely",
+          "impurities": [
+            "assigns field `balance` (line 36)"
+          ]
+        },
+        {
+          "name": "Toggle",
+          "kind": "class",
+          "line": 40,
+          "signature": "class Toggle"
+        },
+        {
+          "name": "Toggle.flip",
+          "kind": "method",
+          "line": 43,
+          "signature": "void flip()",
+          "purity": "unlikely",
+          "impurities": [
+            "assigns field `on` (line 43)"
+          ]
+        }
+      ],
+      "candidates": [
+        {
+          "pattern": "model-based",
+          "declarations": [
+            "Counter"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": false,
+          "why": "Mutable field `_count`, changed by `add` and `reset`: test it with a Behaviour against a model. Action arguments `int` can be enumerated within bounds."
+        },
+        {
+          "pattern": "invariant",
+          "declarations": [
+            "Counter.value"
+          ],
+          "reach": "tested-only",
+          "provable": false,
+          "why": "Pure, and no other pattern fits: check what always holds of its result. Neither enumerable nor provable: `Counter` in `this` (mutable field `_count`)."
+        },
+        {
+          "pattern": "model-based",
+          "declarations": [
+            "Stack"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": false,
+          "why": "Mutable field `_items`, changed by `push` and `pop`: test it with a Behaviour against a model. Action arguments `int` can be enumerated within bounds."
+        },
+        {
+          "pattern": "invariant",
+          "declarations": [
+            "Stack.isEmpty"
+          ],
+          "reach": "tested-only",
+          "provable": false,
+          "why": "Pure, and no other pattern fits: check what always holds of its result. Neither enumerable nor provable: `Stack` in `this` (field `_items` changed by `push`)."
+        },
+        {
+          "pattern": "model-based",
+          "declarations": [
+            "Account"
+          ],
+          "reach": "tested-only",
+          "provable": false,
+          "why": "Mutable field `balance`, changed by `deposit` and `withdraw`: test it with a Behaviour against a model. Not enumerable: `double` in `amount` of `deposit`."
+        }
+      ]
+    },
+    {
+      "path": "lib/ordering.dart",
+      "analysisErrors": 0,
+      "declarations": [
+        {
+          "name": "Version",
+          "kind": "class",
+          "line": 5,
+          "signature": "class Version implements Comparable<Version>"
+        },
+        {
+          "name": "Priority",
+          "kind": "class",
+          "line": 17,
+          "signature": "class Priority"
+        },
+        {
+          "name": "compareByLength",
+          "kind": "function",
+          "line": 26,
+          "signature": "int compareByLength(String a, String b)",
+          "purity": "likely",
+          "impurities": []
+        }
+      ],
+      "candidates": [
+        {
+          "pattern": "ordering",
+          "declarations": [
+            "Version"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": true,
+          "why": "Implements `Comparable`: compareTo should be a total order (antisymmetric and transitive). `Version` can be enumerated within bounds. Also provable."
+        },
+        {
+          "pattern": "ordering",
+          "declarations": [
+            "Priority"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": true,
+          "why": "Declares `compareTo`: compareTo should be a total order (antisymmetric and transitive). `Priority` can be enumerated within bounds. Also provable."
+        },
+        {
+          "pattern": "ordering",
+          "declarations": [
+            "compareByLength"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": true,
+          "why": "A comparator: `compareByLength` should be a total order (antisymmetric and transitive). `String` can be enumerated within bounds. Also provable."
+        }
+      ]
+    },
+    {
+      "path": "lib/round_trip.dart",
+      "analysisErrors": 0,
+      "declarations": [
+        {
+          "name": "encode",
+          "kind": "function",
+          "line": 5,
+          "signature": "String encode(List<int> numbers)",
+          "purity": "likely",
+          "impurities": []
+        },
+        {
+          "name": "decode",
+          "kind": "function",
+          "line": 9,
+          "signature": "List<int> decode(String text)",
+          "purity": "likely",
+          "impurities": []
+        },
+        {
+          "name": "formatPercent",
+          "kind": "function",
+          "line": 14,
+          "signature": "String formatPercent(int percent)",
+          "purity": "likely",
+          "impurities": []
+        },
+        {
+          "name": "parsePercent",
+          "kind": "function",
+          "line": 17,
+          "signature": "int parsePercent(String text)",
+          "purity": "likely",
+          "impurities": []
+        },
+        {
+          "name": "compressRuns",
+          "kind": "function",
+          "line": 20,
+          "signature": "String compressRuns(String text)",
+          "purity": "likely",
+          "impurities": []
+        },
+        {
+          "name": "decompressRuns",
+          "kind": "function",
+          "line": 23,
+          "signature": "String decompressRuns(String text)",
+          "purity": "likely",
+          "impurities": []
+        },
+        {
+          "name": "Point",
+          "kind": "class",
+          "line": 26,
+          "signature": "class Point"
+        },
+        {
+          "name": "Point.fromJson",
+          "kind": "constructor",
+          "line": 30,
+          "signature": "Point.fromJson(Map<String, Object?> json)",
+          "purity": "likely",
+          "impurities": []
+        },
+        {
+          "name": "Point.toJson",
+          "kind": "method",
+          "line": 36,
+          "signature": "Map<String, Object?> toJson()",
+          "purity": "likely",
+          "impurities": []
+        },
+        {
+          "name": "encodeAll",
+          "kind": "function",
+          "line": 40,
+          "signature": "String encodeAll(List<String> parts)",
+          "purity": "likely",
+          "impurities": []
+        }
+      ],
+      "candidates": [
+        {
+          "pattern": "round-trip",
+          "declarations": [
+            "encode",
+            "decode"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": true,
+          "why": "Names pair `encode` with `decode`: undoing one with the other should give the input back. `List<int>` can be enumerated within bounds. Also provable."
+        },
+        {
+          "pattern": "round-trip",
+          "declarations": [
+            "formatPercent",
+            "parsePercent"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": true,
+          "why": "Names pair `formatPercent` with `parsePercent`: undoing one with the other should give the input back. `int` can be enumerated within bounds. Also provable."
+        },
+        {
+          "pattern": "round-trip",
+          "declarations": [
+            "compressRuns",
+            "decompressRuns"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": true,
+          "why": "Names pair `compressRuns` with `decompressRuns`: undoing one with the other should give the input back. `String` can be enumerated within bounds. Also provable."
+        },
+        {
+          "pattern": "round-trip",
+          "declarations": [
+            "Point.toJson",
+            "Point.fromJson"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": false,
+          "why": "Names pair `toJson` with `fromJson`: undoing one with the other should give the input back. `Point` can be enumerated within bounds. Not provable: `Object?` in the result."
+        },
+        {
+          "pattern": "invariant",
+          "declarations": [
+            "encodeAll"
+          ],
+          "reach": "exhaustive-ready",
+          "provable": true,
+          "why": "Pure, and no other pattern fits: check what always holds of its result. `List<String>` can be enumerated within bounds. Also provable."
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "files": 4,
+    "declarations": 28,
+    "candidates": 15
+  }
+}
