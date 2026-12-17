@@ -25,7 +25,7 @@ A pub workspace (root `pubspec.yaml`, Dart SDK `^3.13.7`):
 | Directory | Package | Today |
 |---|---|---|
 | `sheriff/` | `sheriff`: the engine | Template code only. The API comes in ticket A2. SDK floor `^3.5.0` (D30). |
-| `deputy/` | `deputy`: the agent-driven CLI | Template code only |
+| `deputy/` | `deputy`: the agent-driven CLI | B1: every command with `--json` and coded errors; only `init` works so far |
 | `examples/cart/` | `cart`: small package with planted bugs (spec §9) | Placeholder until ticket B3 |
 | (not created yet) | `sheriff_flutter`: widget properties | |
 

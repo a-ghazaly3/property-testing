@@ -1,0 +1,190 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:deputy/src/cli.dart';
+import 'package:deputy/src/host.dart';
+import 'package:json_schema/json_schema.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+import 'package:yaml_edit/yaml_edit.dart';
+
+/// One process deputy asked to run.
+class ProcessCall {
+  ProcessCall(this.executable, this.arguments, this.workingDirectory);
+
+  final String executable;
+  final List<String> arguments;
+  final String workingDirectory;
+
+  List<String> get command => [executable, ...arguments];
+}
+
+/// A [ProcessRunner] that runs nothing. By default it acts like a successful
+/// `pub add`: it writes the dependency into pubspec.yaml, as pub would.
+class FakeProcessRunner implements ProcessRunner {
+  FakeProcessRunner({this.onRun});
+
+  /// Replaces the default behaviour when set.
+  final Future<ProcessOutput> Function(ProcessCall call)? onRun;
+
+  final calls = <ProcessCall>[];
+
+  @override
+  Future<ProcessOutput> run(
+    String executable,
+    List<String> arguments, {
+    required String workingDirectory,
+  }) async {
+    final call = ProcessCall(executable, arguments, workingDirectory);
+    calls.add(call);
+    if (onRun != null) return onRun!(call);
+    return simulatePubAdd(call);
+  }
+
+  /// Does what `<tool> pub add dev:<name>@<json descriptor>` does to the
+  /// pubspec.
+  static Future<ProcessOutput> simulatePubAdd(ProcessCall call) async {
+    final args = call.arguments;
+    if (args.length != 3 || args[0] != 'pub' || args[1] != 'add') {
+      return ProcessOutput(64, stderr: 'fake: unexpected command $args');
+    }
+    final match = RegExp(r'^dev:(\w+)@(.*)$').firstMatch(args[2]);
+    if (match == null) {
+      return ProcessOutput(64, stderr: 'fake: bad argument ${args[2]}');
+    }
+    final file = File(p.join(call.workingDirectory, 'pubspec.yaml'));
+    final editor = YamlEditor(file.readAsStringSync());
+    final descriptor = jsonDecode(match[2]!) as Object;
+    final devDeps = editor.parseAt([
+      'dev_dependencies',
+    ], orElse: () => wrapAsYamlNode(null));
+    if (devDeps.value is Map) {
+      editor.update(['dev_dependencies', match[1]!], descriptor);
+    } else {
+      editor.update(['dev_dependencies'], {match[1]!: descriptor});
+    }
+    file.writeAsStringSync(editor.toString());
+    return const ProcessOutput(0, stdout: 'Changed 1 dependency!');
+  }
+}
+
+/// What one run of deputy printed and returned.
+class Run {
+  Run(this.exitCode, this.stdout, this.stderr, this.calls);
+
+  final int exitCode;
+  final String stdout;
+  final String stderr;
+  final List<ProcessCall> calls;
+
+  /// stdout as the one JSON document it must be with `--json`.
+  Map<String, Object?> get json {
+    final lines = stdout.trimRight().split('\n');
+    expect(lines, hasLength(1), reason: 'stdout must be one JSON document');
+    return jsonDecode(lines.single) as Map<String, Object?>;
+  }
+
+  /// The error object of a `deputy.error/1` document.
+  Map<String, Object?> get error {
+    final document = json;
+    expect(document['schema'], 'deputy.error/1');
+    return document['error'] as Map<String, Object?>;
+  }
+}
+
+/// Runs deputy in memory, in [directory], with the given terminal and
+/// environment. With `--json` in [args], the output is also checked against
+/// its JSON Schema.
+Future<Run> deputy(
+  List<String> args, {
+  String? directory,
+  FakeProcessRunner? processes,
+  bool terminal = false,
+  bool stdinTerminal = false,
+  Map<String, String> environment = const {},
+}) async {
+  final out = StringBuffer();
+  final err = StringBuffer();
+  final runner = processes ?? FakeProcessRunner();
+  final code = await runDeputy(
+    args,
+    Host(
+      stdout: out,
+      stderr: err,
+      workingDirectory: directory ?? Directory.current.path,
+      processes: runner,
+      stdoutIsTerminal: terminal,
+      stdinIsTerminal: stdinTerminal,
+      supportsAnsi: terminal,
+      environment: environment,
+    ),
+  );
+  final run = Run(code, out.toString(), err.toString(), runner.calls);
+  if (wantsJson(args)) expectMatchesSchema(run.json);
+  return run;
+}
+
+/// A fresh package in a temporary directory, deleted after the test.
+Directory package(String pubspec, {String? deputyYaml}) {
+  final dir = Directory.systemTemp.createTempSync('deputy_test_');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync(pubspec);
+  if (deputyYaml != null) {
+    File(p.join(dir.path, 'deputy.yaml')).writeAsStringSync(deputyYaml);
+  }
+  return dir;
+}
+
+const dartPubspec = '''
+name: my_app
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  path: ^1.9.0
+
+dev_dependencies:
+  test: ^1.25.6
+''';
+
+const flutterPubspec = '''
+name: my_flutter_app
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+''';
+
+final _schemas = <String, JsonSchema>{};
+
+/// The JSON Schema in doc/schema/ for a schema id like `deputy.init/1`.
+JsonSchema schemaFor(String id) {
+  final match = RegExp(r'^deputy\.([a-z]+)/(\d+)$').firstMatch(id);
+  if (match == null) fail('Not a deputy schema id: $id');
+  return _schemas.putIfAbsent(id, () {
+    final file = File(
+      p.join('doc', 'schema', '${match[1]}-${match[2]}.schema.json'),
+    );
+    return JsonSchema.create(jsonDecode(file.readAsStringSync()));
+  });
+}
+
+/// Checks [document] against the schema its `schema` field names.
+void expectMatchesSchema(Map<String, Object?> document) {
+  expect(document.keys.first, 'schema', reason: '"schema" must come first');
+  final result = schemaFor(document['schema'] as String).validate(document);
+  expect(
+    result.isValid,
+    isTrue,
+    reason: '${result.errors.join('\n')}\n${jsonEncode(document)}',
+  );
+}
