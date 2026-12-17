@@ -1,0 +1,277 @@
+import 'dart:async';
+
+import 'package:meta/meta.dart';
+import 'package:test_api/scaffolding.dart' show Timeout;
+
+import '../core/test_case.dart';
+import '../gen/generator.dart';
+import 'failures.dart';
+import 'settings.dart';
+
+/// Declares a property: a test that checks [body] on many generated cases.
+///
+/// [body] draws its inputs through the [TestCase] it's given, and fails the
+/// way any test does: by throwing, usually through `expect`. sheriff runs it
+/// on [Settings.runs] random cases. When a case fails, sheriff shrinks it to
+/// a simpler case that fails the same way, and fails the test with a
+/// [PropertyFailure] that names the counterexample and how to reproduce it.
+/// A passing property prints nothing.
+///
+/// ```dart
+/// property('reverse twice is identity', (t) {
+///   final xs = t.draw(lists(integers()), label: 'xs');
+///   expect(xs.reversed.toList().reversed.toList(), xs);
+/// });
+/// ```
+///
+/// [body] may be `async`, and sheriff awaits it. Await everything inside it.
+///
+/// - [settings] sets the number of runs, the seed and so on. See [Settings].
+/// - [exhaustive] also checks every input within the generators' bounds,
+///   for the exhaustive verdict. See [Exhaustive].
+/// - [reproduce] takes a reproduce string (`sheriff1:…`) from a failure
+///   report. Only that case runs. Add it to debug a failure, and remove it
+///   once the code is fixed.
+/// - [testOn], [timeout], [skip], [tags] and [onPlatform] pass through to
+///   `test` from `package:test`, and mean the same as there. [timeout]
+///   covers the whole property, not each case.
+///
+/// Declare a property where you'd declare a `test`: at the top level of
+/// `main`, or inside a `group`. A property declared inside another
+/// property's body is an error. `setUp` and `tearDown` run once per
+/// property, not once per case.
+@isTest
+void property(String description, FutureOr<void> Function(TestCase t) body,
+        {Settings? settings,
+        Exhaustive? exhaustive,
+        String? reproduce,
+        String? testOn,
+        Timeout? timeout,
+        Object? skip,
+        Object? tags,
+        Map<String, dynamic>? onPlatform}) =>
+    throw UnimplementedError('property');
+
+/// Declares a property with one generated input, drawn from [a] and passed
+/// to [body].
+///
+/// It's shorthand for a [property] that makes one draw, and keeps the input
+/// statically typed. In the failure report the input is labelled `arg1`,
+/// unless [labels] names it. When given, [labels] has one label per input.
+///
+/// ```dart
+/// forAll1('a list survives a copy', lists(integers()), (xs) {
+///   expect(List.of(xs), xs);
+/// }, labels: ['xs']);
+/// ```
+///
+/// The other named arguments are as for [property]. [body] may be `async`.
+/// `forAll2` to `forAll4` take one generator per input.
+@isTest
+void forAll1<A>(
+        String description, Generator<A> a, FutureOr<void> Function(A a) body,
+        {List<String>? labels,
+        Settings? settings,
+        Exhaustive? exhaustive,
+        String? reproduce,
+        String? testOn,
+        Timeout? timeout,
+        Object? skip,
+        Object? tags,
+        Map<String, dynamic>? onPlatform}) =>
+    throw UnimplementedError('forAll1');
+
+/// Declares a property with two generated inputs, drawn from [a] and [b]
+/// and passed to [body] in that order.
+///
+/// ```dart
+/// forAll2('addition commutes', integers(), integers(), (a, b) {
+///   expect(a + b, b + a);
+/// });
+/// ```
+///
+/// The inputs are labelled `arg1` and `arg2`, unless [labels] names them.
+/// See [forAll1].
+@isTest
+void forAll2<A, B>(String description, Generator<A> a, Generator<B> b,
+        FutureOr<void> Function(A a, B b) body,
+        {List<String>? labels,
+        Settings? settings,
+        Exhaustive? exhaustive,
+        String? reproduce,
+        String? testOn,
+        Timeout? timeout,
+        Object? skip,
+        Object? tags,
+        Map<String, dynamic>? onPlatform}) =>
+    throw UnimplementedError('forAll2');
+
+/// Declares a property with three generated inputs, drawn from [a], [b] and
+/// [c] and passed to [body] in that order.
+///
+/// The inputs are labelled `arg1`, `arg2` and `arg3`, unless [labels] names
+/// them. See [forAll1].
+@isTest
+void forAll3<A, B, C>(String description, Generator<A> a, Generator<B> b,
+        Generator<C> c, FutureOr<void> Function(A a, B b, C c) body,
+        {List<String>? labels,
+        Settings? settings,
+        Exhaustive? exhaustive,
+        String? reproduce,
+        String? testOn,
+        Timeout? timeout,
+        Object? skip,
+        Object? tags,
+        Map<String, dynamic>? onPlatform}) =>
+    throw UnimplementedError('forAll3');
+
+/// Declares a property with four generated inputs, drawn from [a], [b], [c]
+/// and [d] and passed to [body] in that order.
+///
+/// The inputs are labelled `arg1` to `arg4`, unless [labels] names them.
+/// See [forAll1].
+@isTest
+void forAll4<A, B, C, D>(
+        String description,
+        Generator<A> a,
+        Generator<B> b,
+        Generator<C> c,
+        Generator<D> d,
+        FutureOr<void> Function(A a, B b, C c, D d) body,
+        {List<String>? labels,
+        Settings? settings,
+        Exhaustive? exhaustive,
+        String? reproduce,
+        String? testOn,
+        Timeout? timeout,
+        Object? skip,
+        Object? tags,
+        Map<String, dynamic>? onPlatform}) =>
+    throw UnimplementedError('forAll4');
+
+/// Declares a law with one input: a property whose [body] returns its
+/// condition.
+///
+/// A law runs like [forAll1]. The input is drawn from [a] and passed to
+/// [body], and the case fails when [body] returns `false` ("law returned
+/// false") or throws. It gets the tested verdict, or the exhaustive one with
+/// [exhaustive]. A law is written in a restricted style so that `deputy
+/// prove` can translate it into a theorem, and try to prove it for every
+/// input, not only the generated ones.
+///
+/// The body has three parts, in this order:
+///
+/// 1. zero or more `assume(<condition>);` lines, using the top-level
+///    [assume];
+/// 2. then `final` local variables;
+/// 3. then `return <condition>;`.
+///
+/// ```dart
+/// law1('clamping stays in range', integers(), (n) {
+///   final clamped = n.clamp(0, 100);
+///   return 0 <= clamped && clamped <= 100;
+/// }, labels: ['n']);
+/// ```
+///
+/// A law outside this style still runs as a test. In the failure report the
+/// input is labelled `arg1`, unless [labels] names it. The other named
+/// arguments are as for [property]. `law2` to `law4` take one generator per
+/// input.
+@isTest
+void law1<A>(String description, Generator<A> a, bool Function(A a) body,
+        {List<String>? labels,
+        Settings? settings,
+        Exhaustive? exhaustive,
+        String? reproduce,
+        String? testOn,
+        Timeout? timeout,
+        Object? skip,
+        Object? tags,
+        Map<String, dynamic>? onPlatform}) =>
+    throw UnimplementedError('law1');
+
+/// Declares a law with two inputs, drawn from [a] and [b] and passed to
+/// [body] in that order.
+///
+/// ```dart
+/// law2('promo never exceeds subtotal',
+///     carts(maxItems: 3, maxQty: 5, prices: [0, 1, 5, 99]),
+///     enums(Promo.values),
+///     (cart, code) {
+///   assume(cart.isValid);
+///   return applyPromo(cart, code).total <= cart.subtotal;
+/// }, exhaustive: Exhaustive(budget: 200000));
+/// ```
+///
+/// The inputs are labelled `arg1` and `arg2`, unless [labels] names them.
+/// See [law1].
+@isTest
+void law2<A, B>(String description, Generator<A> a, Generator<B> b,
+        bool Function(A a, B b) body,
+        {List<String>? labels,
+        Settings? settings,
+        Exhaustive? exhaustive,
+        String? reproduce,
+        String? testOn,
+        Timeout? timeout,
+        Object? skip,
+        Object? tags,
+        Map<String, dynamic>? onPlatform}) =>
+    throw UnimplementedError('law2');
+
+/// Declares a law with three inputs, drawn from [a], [b] and [c] and
+/// passed to [body] in that order.
+///
+/// The inputs are labelled `arg1`, `arg2` and `arg3`, unless [labels] names
+/// them. See [law1].
+@isTest
+void law3<A, B, C>(String description, Generator<A> a, Generator<B> b,
+        Generator<C> c, bool Function(A a, B b, C c) body,
+        {List<String>? labels,
+        Settings? settings,
+        Exhaustive? exhaustive,
+        String? reproduce,
+        String? testOn,
+        Timeout? timeout,
+        Object? skip,
+        Object? tags,
+        Map<String, dynamic>? onPlatform}) =>
+    throw UnimplementedError('law3');
+
+/// Declares a law with four inputs, drawn from [a], [b], [c] and [d] and
+/// passed to [body] in that order.
+///
+/// The inputs are labelled `arg1` to `arg4`, unless [labels] names them.
+/// See [law1].
+@isTest
+void law4<A, B, C, D>(String description, Generator<A> a, Generator<B> b,
+        Generator<C> c, Generator<D> d, bool Function(A a, B b, C c, D d) body,
+        {List<String>? labels,
+        Settings? settings,
+        Exhaustive? exhaustive,
+        String? reproduce,
+        String? testOn,
+        Timeout? timeout,
+        Object? skip,
+        Object? tags,
+        Map<String, dynamic>? onPlatform}) =>
+    throw UnimplementedError('law4');
+
+/// Rejects the current case when [condition] is false.
+///
+/// Use it in a [law1]–[law4] body, which has no [TestCase]. In any other
+/// property body it does the same as [TestCase.assume]. A rejected case
+/// doesn't count toward [Settings.runs], and it isn't a failure.
+///
+/// ```dart
+/// law1('halving an even number', integers(min: -1000, max: 1000), (n) {
+///   assume(n.isEven);
+///   return (n ~/ 2) * 2 == n;
+/// }, labels: ['n']);
+/// ```
+///
+/// In a law, the `assume` lines also limit which inputs the law claims to
+/// hold for. Prefer a bounded generator to rejecting most cases.
+///
+/// Throws a [StateError] when called outside a property.
+void assume(bool condition) => throw UnimplementedError('assume');

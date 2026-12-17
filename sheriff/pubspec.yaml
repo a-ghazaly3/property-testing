@@ -13,6 +13,13 @@ resolution: workspace
 environment:
   sdk: ^3.5.0
 
+# D20: test_api, matcher and meta, never package:test, so sheriff resolves next
+# to flutter_test. The ranges match the pins in Flutter 3.41.9.
+dependencies:
+  matcher: '>=0.12.16 <0.13.0'
+  meta: ^1.15.0
+  test_api: '>=0.7.0 <0.8.0'
+
 dev_dependencies:
   lints: ^6.0.0
   test: ^1.25.6
