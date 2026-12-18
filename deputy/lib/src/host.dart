@@ -6,11 +6,20 @@ import 'package:path/path.dart' as p;
 
 /// The outcome of a process deputy ran.
 class ProcessOutput {
-  const ProcessOutput(this.exitCode, {this.stdout = '', this.stderr = ''});
+  const ProcessOutput(
+    this.exitCode, {
+    this.stdout = '',
+    this.stderr = '',
+    this.timedOut = false,
+  });
 
   final int exitCode;
   final String stdout;
   final String stderr;
+
+  /// Whether the process ran past its timeout and was killed. [stdout] and
+  /// [stderr] then hold what it wrote until then.
+  final bool timedOut;
 }
 
 /// Runs other tools (`dart`, `flutter`, `git`, agents). Tests pass a fake, so
@@ -23,11 +32,19 @@ abstract interface class ProcessRunner {
   /// as it is. (On Windows, a `.bat` or `.cmd` tool such as `flutter` can only
   /// run through `cmd.exe`, which reads `%` and `^` in arguments.)
   ///
+  /// [environment] adds to (or overrides) deputy's own environment.
+  ///
   /// [signals], when given, are passed on to the process while it runs: the
   /// first one as it is, every later one as SIGKILL, so a process that
-  /// ignores the first still stops. Once a signalled process has exited,
-  /// deputy waits at most [signalledOutputWait] for the rest of its output,
-  /// since a child it leaves running may hold the pipes open.
+  /// ignores the first still stops.
+  ///
+  /// With a [timeout], a process still running when it ends is stopped:
+  /// SIGTERM, then SIGKILL after [IoProcessRunner.killGrace]. The result then
+  /// has [ProcessOutput.timedOut] set.
+  ///
+  /// Once a signalled or stopped process has exited, deputy waits at most
+  /// [signalledOutputWait] for the rest of its output, since a child it
+  /// leaves running may hold the pipes open.
   ///
   /// Throws [io.ProcessException] when [executable] can't be started, for
   /// example because it isn't on `PATH`.
@@ -36,6 +53,8 @@ abstract interface class ProcessRunner {
     List<String> arguments, {
     required String workingDirectory,
     String? stdin,
+    Map<String, String>? environment,
+    Duration? timeout,
     Stream<io.ProcessSignal>? signals,
   });
 }
@@ -48,21 +67,36 @@ const signalledOutputWait = Duration(seconds: 2);
 class IoProcessRunner implements ProcessRunner {
   const IoProcessRunner();
 
+  /// How long a process that ran past its timeout gets to exit after
+  /// SIGTERM, before SIGKILL.
+  static const killGrace = Duration(seconds: 5);
+
   @override
   Future<ProcessOutput> run(
     String executable,
     List<String> arguments, {
     required String workingDirectory,
     String? stdin,
+    Map<String, String>? environment,
+    Duration? timeout,
     Stream<io.ProcessSignal>? signals,
   }) async {
-    if (stdin != null || signals != null) {
-      return _start(executable, arguments, workingDirectory, stdin, signals);
+    if (stdin != null || signals != null || timeout != null) {
+      return _start(
+        executable,
+        arguments,
+        workingDirectory: workingDirectory,
+        stdin: stdin,
+        environment: environment,
+        timeout: timeout,
+        signals: signals,
+      );
     }
     final result = await io.Process.run(
       executable,
       arguments,
       workingDirectory: workingDirectory,
+      environment: environment,
       runInShell: _shell(executable),
     );
     return ProcessOutput(
@@ -74,15 +108,18 @@ class IoProcessRunner implements ProcessRunner {
 
   Future<ProcessOutput> _start(
     String executable,
-    List<String> arguments,
-    String workingDirectory,
-    String? stdin,
-    Stream<io.ProcessSignal>? signals,
-  ) async {
+    List<String> arguments, {
+    required String workingDirectory,
+    required String? stdin,
+    required Map<String, String>? environment,
+    required Duration? timeout,
+    required Stream<io.ProcessSignal>? signals,
+  }) async {
     final process = await io.Process.start(
       executable,
       arguments,
       workingDirectory: workingDirectory,
+      environment: environment,
       runInShell: _shell(executable),
     );
     final stdout = _Output(process.stdout);
@@ -100,12 +137,29 @@ class IoProcessRunner implements ProcessRunner {
         // The process exited without reading all of its input. Its exit code
         // and output say what happened.
       }
-      final exitCode = await process.exitCode;
-      final wait = signalled > 0 ? signalledOutputWait : null;
+      var timedOut = false;
+      final exitCode = timeout == null
+          ? await process.exitCode
+          : await process.exitCode.timeout(
+              timeout,
+              onTimeout: () {
+                timedOut = true;
+                process.kill();
+                return process.exitCode.timeout(
+                  killGrace,
+                  onTimeout: () {
+                    process.kill(io.ProcessSignal.sigkill);
+                    return process.exitCode;
+                  },
+                );
+              },
+            );
+      final wait = signalled > 0 || timedOut ? signalledOutputWait : null;
       return ProcessOutput(
         exitCode,
         stdout: await stdout.text(wait),
         stderr: await stderr.text(wait),
+        timedOut: timedOut,
       );
     } finally {
       await forwarding?.cancel();

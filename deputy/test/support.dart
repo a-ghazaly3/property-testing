@@ -16,6 +16,8 @@ class ProcessCall {
     this.workingDirectory, {
     this.stdin,
     this.signals,
+    this.environment,
+    this.timeout,
   });
 
   final String executable;
@@ -27,6 +29,12 @@ class ProcessCall {
 
   /// The signals deputy passes on to the process, or null.
   final Stream<ProcessSignal>? signals;
+
+  /// The variables deputy added to the process's environment, or null.
+  final Map<String, String>? environment;
+
+  /// How long deputy let the process run, or null for no limit.
+  final Duration? timeout;
 
   List<String> get command => [executable, ...arguments];
 }
@@ -48,6 +56,8 @@ class FakeProcessRunner implements ProcessRunner {
     required String workingDirectory,
     String? stdin,
     Stream<ProcessSignal>? signals,
+    Map<String, String>? environment,
+    Duration? timeout,
   }) async {
     final call = ProcessCall(
       executable,
@@ -55,6 +65,8 @@ class FakeProcessRunner implements ProcessRunner {
       workingDirectory,
       stdin: stdin,
       signals: signals,
+      environment: environment,
+      timeout: timeout,
     );
     calls.add(call);
     if (onRun != null) return onRun!(call);
@@ -70,6 +82,8 @@ class FakeProcessRunner implements ProcessRunner {
         workingDirectory: call.workingDirectory,
         stdin: call.stdin,
         signals: call.signals,
+        environment: call.environment,
+        timeout: call.timeout,
       );
 
   /// Runs `git` for real, and hands every other call to [agent].
