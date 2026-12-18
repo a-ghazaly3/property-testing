@@ -5,8 +5,8 @@ import 'package:test/test.dart';
 
 const SheriffOverrides _quiet = SheriffOverrides();
 
-// The counter with a buggy reset is the fourth spec §8 target. It needs
-// stateful testing, which is A11.
+// The counter with a buggy reset, the fourth spec §8 target, is in
+// test/stateful/stateful_test.dart.
 
 void main() {
   test('a list that must be short shrinks to three zeros', () async {
@@ -61,6 +61,32 @@ void main() {
       runs: 2000,
     );
     expect(failure.message, contains('  x = 7\n'));
+  });
+
+  test(
+      'a bounded list whose sum must stay small shrinks to the fewest '
+      'elements', () async {
+    // Eleven elements of at most 10 are the fewest that pass 100. Plain
+    // deletion stalls once every element is needed for the sum, so this
+    // needs the pass that deletes an element and moves its value into
+    // another one.
+    for (final seed in [1, 2, 3]) {
+      final failure = await _fail(
+        'small sum of bounded elements',
+        (t) {
+          final xs = t.draw(lists(integers(min: 1, max: 10)), label: 'xs');
+          if (xs.fold(0, (a, b) => a + b) <= 100) return;
+          throw StateError('big');
+        },
+        runs: 200,
+        seed: seed,
+      );
+      expect(
+        failure.message,
+        contains('  xs = [1, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]\n'),
+        reason: 'seed $seed',
+      );
+    }
   });
 
   test('maxShrinks 0 reports the original case', () async {

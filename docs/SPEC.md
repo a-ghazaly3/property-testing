@@ -1,7 +1,7 @@
 # v0.1 spec
 
-Status: draft, 2026-12-16, updated 2026-12-18 for the scope cut (D31), the Dart 3.11 floor (D32)
-and exporting only what works (D33). This is the concrete form of the v0.1 scope in `PLAN.md`:
+Status: draft, 2026-12-16, updated 2026-12-18 for the scope cut (D31), the Dart 3.11 floor (D32),
+exporting only what works (D33), and stateful testing (A11: §2.5, §3.5, §4.1, §4.2, §8). This is the concrete form of the v0.1 scope in `PLAN.md`:
 exact names, files, formats and algorithms. A bare § number refers to this spec, and "design §x"
 to `DESIGN.md`. Where this spec settles something the design left open, the decision is recorded
 in design §10 (D21 to D33). If the code and this spec disagree, fix one of them in the same PR.
@@ -129,8 +129,9 @@ final class Exhaustive {
 }
 ```
 
-- `maxSteps` is exported with stateful testing (A11). `Exhaustive` and `Phase.exhaust` are
-  stretch (A12).
+- `maxSteps` is exported with stateful testing (A11). Only `stateful` reads it, and it throws a
+  `MisuseError` when `maxSteps` is below 1. Other properties ignore it. `Exhaustive` and
+  `Phase.exhaust` are stretch (A12).
 - `runs` counts valid cases. Cases rejected by `assume` or `where` don't count.
 - Not in v0.1: `deadline`, `database`, and the `explicit`, `reuse` and `target` phases.
 - Environment overrides are read on the VM only: `SHERIFF_SEED` (hex), `SHERIFF_RUNS` and
@@ -188,8 +189,8 @@ Action<M, S> action<M, S, A>(String name, {
   bool Function(M model)? precondition,
   A Function(TestCase t)? args,
   required FutureOr<Object?> Function(S sut, A args) run,
-  void Function(M model, A args)? update,
-  void Function(M model, A args, Object? result)? postcondition,
+  FutureOr<void> Function(M model, A args)? update,
+  FutureOr<void> Function(M model, A args, Object? result)? postcondition,
 });
 
 final class Invariant<M, S> {
@@ -209,6 +210,9 @@ void stateful<M, S>(String description, Behaviour<M, S> behaviour,
     {Settings? settings, Exhaustive? exhaustive, String? reproduce, /* test params */});
 ```
 
+- `stateful` doesn't take `exhaustive:` until stateful exhaustive (A14) builds it, as with
+  `property` and A12 (D33).
+
 - **Why `action(...)` and not an `Action(...)` constructor (D25):** inside a
   `List<Action<M, S, Object?>>`, Dart infers an action's argument type from the list, not from
   `args`, so `run: (sut, by) => sut.add(by)` fails to compile. A generic function returning a
@@ -216,10 +220,31 @@ void stateful<M, S>(String description, Behaviour<M, S> behaviour,
   analyzer.
 - Values that later actions use (ids, keys) go into a pool from `run`. A pool is empty at the start
   of every case. An action that draws from a pool needs `precondition: (_) => !ids.isEmpty`.
-- One case runs like this. Create the SUT and `initial()`. Then repeat up to `maxSteps` times:
-  draw "another step?" (a boolean), pick one of the enabled actions (an integer choice), draw its
+  `draw()` and `consume()` record the value's index in the pool as an integer choice, so a pool
+  value shrinks toward the one added first. A pool also empties itself when a new case first uses
+  it, so one missing from `Behaviour.pools` still starts each case empty.
+- One case runs like this. Create the SUT and `initial()`, and check every invariant. Then repeat
+  up to `maxSteps` times: evaluate every precondition on the model, draw "another step?" (a
+  boolean), pick one of the enabled actions (an integer index into the enabled ones), draw its
   args, run, update, check the postcondition, then check every invariant. Dispose of the SUT in a
-  `finally`. Each step is a span labelled `step`, so the shrinker removes steps by deleting spans.
+  `finally`. Each step is a span labelled `step` that holds all of its choices, from "another
+  step?" on, so the shrinker removes steps by deleting spans.
+- Because the index counts only enabled actions, replay and shrinking never run a disabled
+  action: an index past the end is clamped to an enabled one (§3.3).
+- **Generate phase.** "Another step?" is `true` with probability 1 − 2⁻¹⁶, so random cases nearly
+  always run `maxSteps` steps, as in Hypothesis. `false` stays the simplest value, so the shrinker
+  can end a sequence early. Each case gives each action a weight `1 / 2^k`, with `k` drawn
+  uniformly from 0 to 8, and picks among the enabled actions in proportion to their weights. Some
+  cases then run one action far more than another, which reaches states that need long runs, such
+  as the counter's total above 100 (§9). The weights come from the PRNG only inside the index
+  choice's generate step, so replay and reproduce strings don't see them.
+- **How a case fails.** The report names the step and the check that failed, and the shrinker
+  keeps a candidate only when the same check fails (an invariant's name, or an action's
+  postcondition, run, update, args or precondition), as well as the same exception type (§3.3).
+  An error from `dispose` after the case already failed is dropped, so the original error is
+  reported.
+- Misuse errors (§10.1): a behaviour with no actions, `action('')`, an action whose argument type
+  isn't nullable and that has no `args`, no enabled action, and a draw from an empty pool.
 
 ## 3. Engine internals
 
@@ -284,7 +309,11 @@ sealed class Choice { }  // IntegerChoice(min, max, value, unbounded)
   than 8,192 choices stops as an *overrun* and counts as invalid.
 - **Failure.** A body that throws, or a law that returns false, makes the case *interesting*.
   During shrinking, a candidate counts only if it fails with the same exception type as the
-  original. This stops the shrinker from sliding onto a different bug.
+  original, and, in a stateful property, in the same check (§2.5). This stops the shrinker from
+  sliding onto a different bug.
+- **Misuse.** A misuse error (§10.1) fails the test at once during generation, and when replaying a
+  reproduce string. During shrinking, a candidate that hits one is rejected instead, so the
+  failure the generated case found is the one reported.
 - **Reporting a failure.** sheriff runs the shrunk case once more to get a fresh error and stack
   trace. It then throws a `PropertyFailure` whose message is the original error followed by the
   §4.1 report, using `Error.throwWithStackTrace` with the original stack.
@@ -295,7 +324,7 @@ sealed class Choice { }  // IntegerChoice(min, max, value, unbounded)
 | Check | Fails when | Message names |
 |---|---|---|
 | filter | invalid cases exceed `max(50, 10 × valid)` | the `where` or `assume` that rejected the most cases |
-| too large | more than 10% of cases overrun | the label of the largest span |
+| too large | more than 10% of cases overrun | the label of the largest draw, skipping stateful `step` spans; for a stateful property, also `Settings(maxSteps: …)` with half the steps |
 | unbounded (exhaust only) | a draw with no bounds is reached | the label, and the bound to add, e.g. "label `xs`: give `maxLength` to enable exhaustive mode" |
 
 Health checks throw `HealthCheckFailure`. "Too slow" waits for v0.2.
@@ -311,7 +340,14 @@ accepted steps have been made:
 4. Simplify floats: toward 0, then truncate to a whole number.
 5. Reorder: sort adjacent spans that share a label.
 6. Redistribute: for pairs of nearby integers, move value from one to the other while keeping the
-   sum the same.
+   sum the same. Then, for each integer, move as much value as fits toward its simplest value into
+   the next integer with the same label, however far apart. The label is the innermost span's.
+7. Delete and redistribute: delete a span, largest first, and add the value of each integer in it
+   to the nearest integers outside it with the same label, as much as each can take, so each
+   label's sum stays the same. Each span is also tried with the unforced boolean just before it,
+   a collection's "continue?" choice. Plain deletion stalls when a failure needs a total and
+   every value is at its bound: a list of `integers(min: 1, max: 10)` that must sum past 100, or
+   the counter's adds (§9). This pass shrinks both to `[1, 10, …, 10]`, eleven values.
 
 A candidate is accepted only if it's interesting (§3.3) and smaller in shortlex order: fewer
 choices first, then lexicographically smaller by the simplicity order.
@@ -349,8 +385,21 @@ Stateful failures list the steps instead of labelled values:
 Falsified after 12 cases, shrunk 40 times.
   1. increment(by: 10)
   2. reset()
-  invariant 'value matches model' failed
+  invariant 'value matches model' failed after step 2
 ```
+
+A step lists the values its `args` drew, as `label: value`, or just the value for a draw with no
+label. The line after the steps says how the case failed, always with its step, since the list
+may be cut at 50:
+
+| Failed in | Line |
+|---|---|
+| an invariant | `invariant '<name>' failed after step N`, or `… failed before any step` |
+| a postcondition | `postcondition of <action> failed at step N` |
+| `run` | `<action> threw at step N` |
+| `update`, `args`, a precondition | `update of <action> threw at step N`, and likewise |
+| the harness | `harness create threw`, `harness dispose threw` |
+| `initial()` | `initial() threw` |
 
 ### 4.2 JSON records (D21)
 
@@ -381,7 +430,7 @@ To find a property in the user's code, deputy uses the `testStart` event's `root
   "failure": {
     "error": "Expected: <= 5 Actual: 6", "errorType": "TestFailure",
     "counterexample": [{"label": "cart", "value": "Cart([Item(1, 1)])"}],
-    "steps": null, "notes": [],
+    "steps": null, "stepFailure": null, "notes": [],
     "casesBeforeFailure": 37, "shrinks": 112, "reproduce": "sheriff1:…"
   },
   "statistics": {"collect": {}, "classify": {}, "cover": []},
@@ -389,6 +438,12 @@ To find a property in the user's code, deputy uses the `testStart` event's `root
 }
 ```
 
+- For `stateful`, `counterexample` is `[]`, `steps` is the list of step texts as in §4.1, such
+  as `["increment(by: 10)", "reset()"]`, and `stepFailure` is the line that says how the case
+  failed, such as `"invariant 'value matches model' failed after step 2"`. The JSON `steps` list
+  is never cut: it holds every step, even past 50, and every value in full. deputy treats each
+  step string as opaque text and doesn't parse it. For every other kind, `steps` and
+  `stepFailure` are both null.
 - `kind` is `property`, `forAll`, `law`, or `stateful`. `forAll1` to `forAll4` all use `forAll`,
   and `law1` to `law4` all use `law`.
 - `verdict` is `null` whenever `status` isn't `passed`. `wording` is the verdict sentence when
@@ -414,7 +469,9 @@ To find a property in the user's code, deputy uses the `testStart` event's `root
 | stateful tested | `held on {N} random action sequences of up to {M} steps (seed {S}). With 95% confidence, fewer than {300/N}% of generated sequences break it.` |
 | stateful exhaustive | `held in every reachable state within {M} steps ({K} states, merged by model).` |
 
-Numbers use thousands separators, and percentages use two significant figures. No other verdict
+Numbers use thousands separators, and percentages use two significant figures. With 3 or fewer
+cases the bound would be 100% or more, so the confidence sentence is left out, and one case or
+step reads in the singular: `held on 1 random case (seed {S}).` No other verdict
 text exists anywhere in sheriff or deputy. The exhaustive templates come with A12 and the stateful
 ones with A11 (stateful exhaustive with A14), so v0.1 may ship with only the tested ones.
 
@@ -701,7 +758,11 @@ write the report
   - `xs.length < 3` gives `xs = [0, 0, 0]`
   - `a + b < 1000` gives `a = 0, b = 1000`
   - `x != 7` with `integers(min: 0, max: 100)` gives `x = 7`
-  - the counter with a buggy `reset` gives the shortest step sequence
+  - the counter with a buggy `reset` gives the shortest step sequence: `add(by: 1)`, then ten
+    `add(by: 10)`, then `reset()` (from any seed, with `add`'s `by` drawn from
+    `integers(min: 1, max: 10)`)
+  - `lists(integers(min: 1, max: 10))` whose sum must stay at most 100 gives
+    `[1, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10]`
 - **Reproduce strings:** encode then decode is the identity, and replaying a string gives the same
   failure on VM, Chrome and wasm.
 - **Exhaust (A12, stretch):** `integers(min: 0, max: 9)` explores exactly 10 cases.

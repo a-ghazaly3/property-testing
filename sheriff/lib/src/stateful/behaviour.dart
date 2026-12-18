@@ -91,7 +91,24 @@ final class Harness<S> {
   /// Disposes of the SUT at the end of a case. `null` when there's nothing
   /// to dispose of.
   final FutureOr<void> Function(S sut)? dispose;
+
+  // Read inside the class, where `this` has the harness's own type
+  // arguments. Reading `dispose` through a `Harness<Object?>` would fail
+  // Dart's runtime type check.
+  bool get _disposes => dispose != null;
+
+  FutureOr<void> _disposeOf(Object? sut) => dispose?.call(sut as S);
 }
+
+/// Whether [harness] has a `dispose` function.
+///
+/// The stateful runner holds harnesses as `Harness<Object?>`. Harness is a
+/// final class, so these helpers can call into it with its own types.
+bool harnessDisposes(Harness<Object?> harness) => harness._disposes;
+
+/// Disposes of [sut] with [harness]'s `dispose`, if it has one.
+FutureOr<void> disposeWith(Harness<Object?> harness, Object? sut) =>
+    harness._disposeOf(sut);
 
 /// A property of a [Behaviour] that must hold between the model and the
 /// system under test after every step.
@@ -113,4 +130,16 @@ final class Invariant<M, S> {
 
   /// Checks the invariant, throwing when it doesn't hold.
   final FutureOr<void> Function(M model, S sut) check;
+
+  FutureOr<void> _checkOn(Object? model, Object? sut) =>
+      check(model as M, sut as S);
 }
+
+/// Checks [invariant] on [model] and [sut], with the invariant's own type
+/// arguments, as [disposeWith] does for a harness.
+FutureOr<void> checkInvariant(
+  Invariant<Object?, Object?> invariant,
+  Object? model,
+  Object? sut,
+) =>
+    invariant._checkOn(model, sut);

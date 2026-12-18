@@ -69,13 +69,17 @@ String sheriffRecord({
 /// The `failure` object (spec §4.2).
 ///
 /// [cases] is the count in `Falsified after N cases`. [draws] contribute
-/// only their depth-0 values, as in the human report.
+/// only their depth-0 values, as in the human report. A stateful property
+/// gives [steps], the step texts, and [stepFailure], how the last step
+/// failed, and no draws.
 Map<String, Object?> failureRecord({
   required Object error,
   required List<({String label, String value, int depth})> draws,
   required int cases,
   required int shrinks,
   required String reproduce,
+  List<String>? steps,
+  String? stepFailure,
 }) {
   return <String, Object?>{
     'error': error.toString().trimRight(),
@@ -85,7 +89,8 @@ Map<String, Object?> failureRecord({
         if (draw.depth == 0)
           <String, Object?>{'label': draw.label, 'value': draw.value},
     ],
-    'steps': null,
+    'steps': steps,
+    'stepFailure': stepFailure,
     'notes': <Object?>[],
     'casesBeforeFailure': cases,
     'shrinks': shrinks,

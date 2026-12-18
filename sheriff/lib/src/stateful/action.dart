@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../core/test_case.dart';
+import '../gen/misuse.dart';
 import 'behaviour.dart';
 import 'pool.dart';
 
@@ -10,6 +11,8 @@ import 'pool.dart';
 /// Make actions with [action]. There's nothing to construct, extend or call
 /// on an action: sheriff runs it.
 abstract final class Action<M, S> {
+  const Action._();
+
   /// The action's name, as the failure report lists it in each step, for
   /// example `increment(by: 10)`.
   String get name;
@@ -29,9 +32,9 @@ abstract final class Action<M, S> {
 /// 3. [run] runs the action on the SUT. It may be `async`. What it returns
 ///    is the result that [postcondition] checks. Values that later actions
 ///    need, such as ids, go into a [Pool] from here.
-/// 4. [update] makes the same change to the model.
+/// 4. [update] makes the same change to the model. It may be `async`.
 /// 5. [postcondition] checks the result against the updated model, failing
-///    the way a test does, by throwing.
+///    the way a test does, by throwing. It may be `async`.
 ///
 /// Then every invariant of the behaviour is checked.
 ///
@@ -61,7 +64,84 @@ Action<M, S> action<M, S, A>(
   bool Function(M model)? precondition,
   A Function(TestCase t)? args,
   required FutureOr<Object?> Function(S sut, A args) run,
-  void Function(M model, A args)? update,
-  void Function(M model, A args, Object? result)? postcondition,
-}) =>
-    throw UnimplementedError('action');
+  FutureOr<void> Function(M model, A args)? update,
+  FutureOr<void> Function(M model, A args, Object? result)? postcondition,
+}) {
+  if (name.trim().isEmpty) {
+    misuse(
+      'action was given an empty name. The failure report names each step '
+          'by its action.',
+      "action('increment', run: (sut, _) => sut.increment())",
+    );
+  }
+  if (args == null && null is! A) {
+    misuse(
+      "action('$name') takes arguments of type $A, and has no args to draw "
+          'them. Draw them in args:',
+      "action('$name', args: (t) => t.draw(integers(), label: 'x'), ...)",
+    );
+  }
+  return ActionImpl<M, S, A>(
+    name,
+    precondition: precondition,
+    args: args,
+    run: run,
+    update: update,
+    postcondition: postcondition,
+  );
+}
+
+/// The [Action] that [action] makes, with the calls the stateful runner
+/// needs.
+///
+/// Its methods take and return the arguments as `Object?`, and cast them to
+/// [A] inside, so the runner can hold actions of different argument types in
+/// one list.
+final class ActionImpl<M, S, A> extends Action<M, S> {
+  /// An action called [name] made of the given functions.
+  const ActionImpl(
+    this.name, {
+    required bool Function(M model)? precondition,
+    required A Function(TestCase t)? args,
+    required FutureOr<Object?> Function(S sut, A args) run,
+    required FutureOr<void> Function(M model, A args)? update,
+    required FutureOr<void> Function(M model, A args, Object? result)?
+        postcondition,
+  })  : _precondition = precondition,
+        _args = args,
+        _run = run,
+        _update = update,
+        _postcondition = postcondition,
+        super._();
+
+  @override
+  final String name;
+
+  final bool Function(M model)? _precondition;
+  final A Function(TestCase t)? _args;
+  final FutureOr<Object?> Function(S sut, A args) _run;
+  final FutureOr<void> Function(M model, A args)? _update;
+  final FutureOr<void> Function(M model, A args, Object? result)?
+      _postcondition;
+
+  /// Whether the action may run on [model]: its precondition, or `true`.
+  bool enabled(M model) => _precondition?.call(model) ?? true;
+
+  /// Draws the arguments through [t], or `null` when the action has no
+  /// `args`.
+  Object? drawArgs(TestCase t) => _args?.call(t);
+
+  /// Runs the action on [sut] with [args] from [drawArgs].
+  FutureOr<Object?> runOn(S sut, Object? args) => _run(sut, args as A);
+
+  /// Makes the action's change to [model].
+  FutureOr<void> updateModel(M model, Object? args) =>
+      _update?.call(model, args as A);
+
+  /// Checks the postcondition, if there is one.
+  FutureOr<void> checkPostcondition(M model, Object? args, Object? result) =>
+      _postcondition?.call(model, args as A, result);
+
+  @override
+  String toString() => "action('$name')";
+}
