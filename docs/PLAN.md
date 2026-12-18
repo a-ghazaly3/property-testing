@@ -5,7 +5,7 @@ Status: draft, 2026-12-18. Deadline: **Thursday 2026-12-24**, code freeze at noo
 This plan cuts the design (`DESIGN.md`) down to what fits in the remaining days, and splits it into
 tickets. `SPEC.md` says exactly how each piece works: names, files, formats and algorithms. A bare
 § number refers to `DESIGN.md`. "spec §x" refers to `SPEC.md`, and so does the rest of a list it
-starts. The decisions this plan relies on are D15 to D33 in §10.
+starts. The decisions this plan relies on are D15 to D35 in §10.
 
 ## Goal
 
@@ -75,8 +75,9 @@ Agreed with the user on 2026-12-16, with the 2026-12-18 scope cut (D31):
   CI is green and gets the PR reviewed by a separate review agent. Branch protection on `main`
   requires green CI from the moment A1's CI lands.
 - **Stream C** stays stretch. Proofs are an add-on on the law API, not part of the v0.1 bar.
-- **Flutter compatibility** still matters: sheriff must resolve next to `flutter_test` on Flutter
-  3.41.9 (A4). A named app trial waits until after the package (D31).
+- **Flutter on Android and iOS comes first (D34).** Web stays in CI but is secondary. sheriff must
+  resolve next to `flutter_test` on Flutter 3.41.9 (A4). A named app trial waits until after the
+  package (D31).
 - Agents work through the weekend.
 
 ## Contracts between streams
@@ -164,7 +165,8 @@ names each of A10 to A13 exports.
 
 **Status, 2026-12-18:** A1 to A3, A5 to A9, B1 and B2 are merged. A7 to A9 landed a day early,
 squashed into #11. A4 is a day late. The workspace builds with Dart 3.11 (D32), and sheriff
-exports only what works (D33).
+exports only what works (D33). A11 and B5 started on 2026-12-18. B3 follows A11 in the engine slot,
+and B6 to B8 follow B5 as stacked PRs, so the chain doesn't wait on merges.
 
 - **CP1, Sat 19 evening.** A1 to A9 are merged. `property` finds and shrinks a planted bug on the
   VM and Chrome, and the reproduce string replays it.
@@ -193,7 +195,7 @@ property lock, the fixed wording, the skills, or the Claude Code trial.
 | # | Risk | Mitigation |
 |---|---|---|
 | R1 | Stream A is the critical path and has little slack. The shrinker and stateful testing are the parts most likely to overrun. | Follow Hypothesis's design, and its minimal reimplementation minithesis, instead of inventing one. Use the drop order. |
-| R2 | dart2js ints are exact only to ±2^53. | Unbounded draws stay within ±2^53 on JS, and the report records the platform (spec §3.2, §11). |
+| R2 | dart2js ints are exact only to ±2^53. | Unbounded draws stay within ±2^53 on JS, and the report records the platform (D35, spec §3.2). Web is secondary (D34). |
 | R3 | `flutter_test` pins `test_api` to one exact version: 0.7.10 in Flutter 3.41.9. Each `package:test` release pins its own, and `test_api`'s README says it isn't meant for direct use yet. | Both options resolve for Flutter 3.41.9: `test_api: '>=0.7.0 <0.8.0'` directly (D20), or `test: '>=1.25.0 <2.0.0'`, which picks `test` 1.30.0 (it pins 0.7.10). A4 runs the check on Flutter 3.41.9 and keeps it in CI. |
 | R4 | Agents may not write Lean proofs reliably. | A spike on 2026-12-17 proved the demo law and a second + law with `grind`, with no banned tactic, in under a second. `*`, `~/` and `%` are untested. Stream C stays a stretch with a cut line (CP2). |
 | R12 | The gate as first written could be fooled: an agent file using `set_option debug.skipKernelTC` with `run_cmd` added a false theorem that passed every check (spike, 2026-12-17). | Fixed in spec §7: `leanchecker` from a clean build, and a longer banned list that includes metaprogramming. C4's tests include the exploit. |
