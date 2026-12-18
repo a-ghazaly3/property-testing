@@ -398,7 +398,7 @@ double averageLength(double mean) {
 }
 
 Matcher badCall(String fix) => isA<ArgumentError>().having(
-  (error) => error.message,
-  'message',
-  contains('    $fix'),
-);
+      (error) => error.message,
+      'message',
+      contains('    $fix'),
+    );

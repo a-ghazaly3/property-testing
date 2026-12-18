@@ -22,7 +22,8 @@ Generator<(A, B, C)> tuples3<A, B, C>(
   Generator<A> a,
   Generator<B> b,
   Generator<C> c,
-) => _Tuples3(a, b, c);
+) =>
+    _Tuples3(a, b, c);
 
 /// A generator of four-part records, each part drawn from the matching
 /// generator: [a], [b], [c] and [d].
@@ -34,7 +35,8 @@ Generator<(A, B, C, D)> tuples4<A, B, C, D>(
   Generator<B> b,
   Generator<C> c,
   Generator<D> d,
-) => _Tuples4(a, b, c, d);
+) =>
+    _Tuples4(a, b, c, d);
 
 /// A generator of five-part records, each part drawn from the matching
 /// generator: [a], [b], [c], [d] and [e].
@@ -47,7 +49,8 @@ Generator<(A, B, C, D, E)> tuples5<A, B, C, D, E>(
   Generator<C> c,
   Generator<D> d,
   Generator<E> e,
-) => _Tuples5(a, b, c, d, e);
+) =>
+    _Tuples5(a, b, c, d, e);
 
 /// A generator of six-part records, each part drawn from the matching
 /// generator: [a], [b], [c], [d], [e] and [f].
@@ -61,7 +64,8 @@ Generator<(A, B, C, D, E, F)> tuples6<A, B, C, D, E, F>(
   Generator<D> d,
   Generator<E> e,
   Generator<F> f,
-) => _Tuples6(a, b, c, d, e, f);
+) =>
+    _Tuples6(a, b, c, d, e, f);
 
 /// A generator of seven-part records, each part drawn from the matching
 /// generator: [a], [b], [c], [d], [e], [f] and [g].
@@ -76,7 +80,8 @@ Generator<(A, B, C, D, E, F, G)> tuples7<A, B, C, D, E, F, G>(
   Generator<E> e,
   Generator<F> f,
   Generator<G> g,
-) => _Tuples7(a, b, c, d, e, f, g);
+) =>
+    _Tuples7(a, b, c, d, e, f, g);
 
 /// A generator of eight-part records, each part drawn from the matching
 /// generator: [a], [b], [c], [d], [e], [f], [g] and [h].
@@ -92,7 +97,8 @@ Generator<(A, B, C, D, E, F, G, H)> tuples8<A, B, C, D, E, F, G, H>(
   Generator<F> f,
   Generator<G> g,
   Generator<H> h,
-) => _Tuples8(a, b, c, d, e, f, g, h);
+) =>
+    _Tuples8(a, b, c, d, e, f, g, h);
 
 String _joined(List<String> bounds) => '(${bounds.join(', ')})';
 
@@ -173,13 +179,13 @@ final class _Tuples6<A, B, C, D, E, F> extends Generator<(A, B, C, D, E, F)> {
 
   @override
   String get bounds => _joined([
-    _a.bounds,
-    _b.bounds,
-    _c.bounds,
-    _d.bounds,
-    _e.bounds,
-    _f.bounds,
-  ]);
+        _a.bounds,
+        _b.bounds,
+        _c.bounds,
+        _d.bounds,
+        _e.bounds,
+        _f.bounds,
+      ]);
 }
 
 final class _Tuples7<A, B, C, D, E, F, G>
@@ -196,25 +202,25 @@ final class _Tuples7<A, B, C, D, E, F, G>
 
   @override
   (A, B, C, D, E, F, G) generate(TestCase t) => (
-    t.draw(_a),
-    t.draw(_b),
-    t.draw(_c),
-    t.draw(_d),
-    t.draw(_e),
-    t.draw(_f),
-    t.draw(_g),
-  );
+        t.draw(_a),
+        t.draw(_b),
+        t.draw(_c),
+        t.draw(_d),
+        t.draw(_e),
+        t.draw(_f),
+        t.draw(_g),
+      );
 
   @override
   String get bounds => _joined([
-    _a.bounds,
-    _b.bounds,
-    _c.bounds,
-    _d.bounds,
-    _e.bounds,
-    _f.bounds,
-    _g.bounds,
-  ]);
+        _a.bounds,
+        _b.bounds,
+        _c.bounds,
+        _d.bounds,
+        _e.bounds,
+        _f.bounds,
+        _g.bounds,
+      ]);
 }
 
 final class _Tuples8<A, B, C, D, E, F, G, H>
@@ -241,25 +247,25 @@ final class _Tuples8<A, B, C, D, E, F, G, H>
 
   @override
   (A, B, C, D, E, F, G, H) generate(TestCase t) => (
-    t.draw(_a),
-    t.draw(_b),
-    t.draw(_c),
-    t.draw(_d),
-    t.draw(_e),
-    t.draw(_f),
-    t.draw(_g),
-    t.draw(_h),
-  );
+        t.draw(_a),
+        t.draw(_b),
+        t.draw(_c),
+        t.draw(_d),
+        t.draw(_e),
+        t.draw(_f),
+        t.draw(_g),
+        t.draw(_h),
+      );
 
   @override
   String get bounds => _joined([
-    _a.bounds,
-    _b.bounds,
-    _c.bounds,
-    _d.bounds,
-    _e.bounds,
-    _f.bounds,
-    _g.bounds,
-    _h.bounds,
-  ]);
+        _a.bounds,
+        _b.bounds,
+        _c.bounds,
+        _d.bounds,
+        _e.bounds,
+        _f.bounds,
+        _g.bounds,
+        _h.bounds,
+      ]);
 }
