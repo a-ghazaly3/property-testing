@@ -236,6 +236,24 @@ void main() {
       expect(await last(_FailAt.dispose), '  harness dispose threw');
     });
 
+    test('an async update and postcondition are awaited', () async {
+      // If update weren't awaited, the invariant would see the old count.
+      await runStateful(
+        description: 'async update',
+        behaviour: _AsyncChecks(),
+        settings: const Settings(seed: 1, runs: 5, maxSteps: 10),
+        overrides: _quiet,
+      );
+      // An async postcondition that throws fails the property at its step.
+      final failure =
+          await _fail(_AsyncChecks(failPostconditionAt: 2), seed: 1);
+      expect(_reportLines(failure.message!), [
+        '  1. inc()',
+        '  2. inc()',
+        '  postcondition of inc failed at step 2',
+      ]);
+    });
+
     test('a failure before the first step lists no steps', () async {
       final initial = await _fail(_Harnessed(failAt: _FailAt.initialInvariant));
       expect(_reportLines(initial.message!), [
@@ -836,6 +854,47 @@ final class _Harnessed extends Behaviour<_Poked, _Poked> {
   List<Invariant<_Poked, _Poked>> get properties => [
         Invariant('pokes match', (model, sut) async {
           await Future<void>.value();
+          if (model.pokes != sut.pokes) throw StateError('pokes differ');
+        }),
+      ];
+}
+
+final class _AsyncChecks extends Behaviour<_Poked, _Poked> {
+  _AsyncChecks({this.failPostconditionAt});
+
+  final int? failPostconditionAt;
+
+  @override
+  Harness<_Poked> get harness => Harness(create: _Poked.new);
+
+  @override
+  _Poked initial() => _Poked();
+
+  @override
+  List<Action<_Poked, _Poked>> get actions => [
+        action('inc',
+            run: (sut, _) => sut.pokes++,
+            update: (model, _) async {
+              // A timer, not a microtask: the runner's other awaits can't
+              // hide an update that isn't awaited.
+              await Future<void>.delayed(Duration.zero);
+              model.pokes++;
+            },
+            // Only the failing variant has a postcondition, so its await
+            // can't hide an update that wasn't awaited.
+            postcondition: failPostconditionAt == null
+                ? null
+                : (model, _, result) async {
+                    await Future<void>.value();
+                    if (model.pokes == failPostconditionAt) {
+                      throw StateError('async postcondition');
+                    }
+                  }),
+      ];
+
+  @override
+  List<Invariant<_Poked, _Poked>> get properties => [
+        Invariant('pokes match', (model, sut) {
           if (model.pokes != sut.pokes) throw StateError('pokes differ');
         }),
       ];

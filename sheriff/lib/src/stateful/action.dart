@@ -32,9 +32,9 @@ abstract final class Action<M, S> {
 /// 3. [run] runs the action on the SUT. It may be `async`. What it returns
 ///    is the result that [postcondition] checks. Values that later actions
 ///    need, such as ids, go into a [Pool] from here.
-/// 4. [update] makes the same change to the model.
+/// 4. [update] makes the same change to the model. It may be `async`.
 /// 5. [postcondition] checks the result against the updated model, failing
-///    the way a test does, by throwing.
+///    the way a test does, by throwing. It may be `async`.
 ///
 /// Then every invariant of the behaviour is checked.
 ///
@@ -64,8 +64,8 @@ Action<M, S> action<M, S, A>(
   bool Function(M model)? precondition,
   A Function(TestCase t)? args,
   required FutureOr<Object?> Function(S sut, A args) run,
-  void Function(M model, A args)? update,
-  void Function(M model, A args, Object? result)? postcondition,
+  FutureOr<void> Function(M model, A args)? update,
+  FutureOr<void> Function(M model, A args, Object? result)? postcondition,
 }) {
   if (name.trim().isEmpty) {
     misuse(
@@ -104,8 +104,8 @@ final class ActionImpl<M, S, A> extends Action<M, S> {
     required bool Function(M model)? precondition,
     required A Function(TestCase t)? args,
     required FutureOr<Object?> Function(S sut, A args) run,
-    required void Function(M model, A args)? update,
-    required void Function(M model, A args, Object? result)? postcondition,
+    required FutureOr<void> Function(M model, A args)? update,
+    required FutureOr<void> Function(M model, A args, Object? result)? postcondition,
   })  : _precondition = precondition,
         _args = args,
         _run = run,
@@ -119,8 +119,8 @@ final class ActionImpl<M, S, A> extends Action<M, S> {
   final bool Function(M model)? _precondition;
   final A Function(TestCase t)? _args;
   final FutureOr<Object?> Function(S sut, A args) _run;
-  final void Function(M model, A args)? _update;
-  final void Function(M model, A args, Object? result)? _postcondition;
+  final FutureOr<void> Function(M model, A args)? _update;
+  final FutureOr<void> Function(M model, A args, Object? result)? _postcondition;
 
   /// Whether the action may run on [model]: its precondition, or `true`.
   bool enabled(M model) => _precondition?.call(model) ?? true;
@@ -133,10 +133,11 @@ final class ActionImpl<M, S, A> extends Action<M, S> {
   FutureOr<Object?> runOn(S sut, Object? args) => _run(sut, args as A);
 
   /// Makes the action's change to [model].
-  void updateModel(M model, Object? args) => _update?.call(model, args as A);
+  FutureOr<void> updateModel(M model, Object? args) =>
+      _update?.call(model, args as A);
 
   /// Checks the postcondition, if there is one.
-  void checkPostcondition(M model, Object? args, Object? result) =>
+  FutureOr<void> checkPostcondition(M model, Object? args, Object? result) =>
       _postcondition?.call(model, args as A, result);
 
   @override

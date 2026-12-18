@@ -145,8 +145,8 @@ typedef ActionSignature = Action<M, S> Function<M, S, A>(
   bool Function(M model)? precondition,
   A Function(TestCase t)? args,
   required FutureOr<Object?> Function(S sut, A args) run,
-  void Function(M model, A args)? update,
-  void Function(M model, A args, Object? result)? postcondition,
+  FutureOr<void> Function(M model, A args)? update,
+  FutureOr<void> Function(M model, A args, Object? result)? postcondition,
 });
 
 /// Pins every signature in spec §2 that package:sheriff exports.
@@ -669,7 +669,13 @@ final class StoreBehaviour extends Behaviour<StoreModel, Store> {
                 ..add(sut.add(second));
               return null;
             },
-            update: (model, names) => model.count += 2),
+            // update and postcondition may be async.
+            update: (model, names) async {
+              await Future<void>.value();
+              model.count += 2;
+            },
+            postcondition: (model, names, result) async =>
+                expect(result, isNull)),
       ];
 
   @override
