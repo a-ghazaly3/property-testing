@@ -43,6 +43,7 @@ deputy/
     brief/                    brief builder, embedded API sheet and pattern catalogue
     agents/                   AgentAdapter; claude, print, custom
     guard.dart                diff guard
+    git.dart                  git work tree: status, ignored files, restore
     verify/                   tool runs, test-event parsing, rounds, triage, report
     prove/                    stretch (stream C)
   doc/schema/                 one JSON Schema per command's --json output (§10.2)
@@ -534,7 +535,11 @@ not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
   explicit `--ref` asks for something else, it fails with `init.agent_differs` or
   `init.sheriff_differs`, and the hint gives the command that makes the change.
 - **Preconditions.** `generate` and `verify` need a git work tree with no uncommitted changes
-  outside `test/`, so the guard can always restore a file.
+  outside `test/`, so the guard can always restore a file. Untracked files count, staged changes
+  count, and so does a repository with no commit yet. Paths the guard skips (§6.6) don't. The
+  package may sit anywhere in the repository; only its own files are checked. `generate --agent
+  print` runs no agent, so it needs no git. Errors: `git.no_work_tree` and
+  `git.uncommitted_changes` (exit 4), whose hint gives the commit to make.
 
 ### 6.2 `deputy.yaml`
 
@@ -631,25 +636,55 @@ abstract interface class AgentAdapter {
 }
 ```
 
+`AgentRun` records the `status` (`succeeded`, `failed`, or `handed-off` when no agent ran), the
+command line, the exit code, `costUsd` when the agent reports it, and the end of the agent's
+closing message (at most 2000 characters). `generate` runs the agent once per target. A failed
+run is `agent.failed` (exit 4), and a command that can't be started is `agent.not_found` (exit 4),
+both after the guard has checked the run.
+
 - **claude:** sends the brief on stdin to
   `claude -p --output-format json --permission-mode acceptEdits
   --allowedTools Read Edit Write Glob Grep "Bash(dart analyze:*)" "Bash(dart test:*)" "Bash(dart format:*)"
-  --no-session-persistence --max-budget-usd <max_budget_usd>`, run in the package root. These
-  flags were checked against the installed Claude Code CLI.
+  --no-session-persistence --max-budget-usd <max_budget_usd>`, run in the package root, plus
+  `--model <model>` when `deputy.yaml` sets one. In a Flutter package the agent gets
+  `"Bash(flutter analyze:*)" "Bash(flutter test:*)"` in place of the `dart` ones (§6.1). These
+  flags were checked against the installed Claude Code CLI. The run succeeded when claude exits 0
+  and its JSON result has `"subtype": "success"` and `"is_error": false`. Its cost is
+  `total_cost_usd`, and its closing message is `result`.
 - **print:** writes the brief and prints its path, then stops. The user runs any agent, then
   `deputy verify`.
-- **custom:** runs `command` with `{brief}` and `{project}` substituted in.
+- **custom:** runs `command` with `{brief}` and `{project}` substituted in, as absolute paths,
+  in the package root. deputy splits `command` into words like a POSIX shell (quotes and
+  backslashes work), substitutes into each word, and runs it **without a shell**, so a path is
+  always one argument and never shell syntax. Unquoted shell syntax (`|`, `&`, `;`, `<`, `>`, `(`,
+  `)`, `$`, `` ` ``, `*`, a leading `~`) and a placeholder inside quoted text with spaces (a
+  script for another program) fail with `config.invalid_value`; the hint shows
+  `command: sh -c 'my-agent --prompt-file "$1" | tee agent.log' sh {brief}`. No `command` is
+  `agent.command_missing` (exit 64).
 
 ### 6.6 Guard
 
 - Before each agent run, deputy records the SHA-256 of every file in the package, skipping
-  `.git/`, `.dart_tool/` and `build/`.
-- After the run, any change outside the allowed paths is a violation. Generation may change `test/`.
-  Triage may change only `.dart_tool/deputy/triage.json`.
-- deputy undoes each violation (`git checkout -- <path>` for tracked files, deletes new untracked
-  files), reports it, and exits with 3.
-- **Failed properties are locked** (§10.2). The guard also treats `deputy.lock` as outside the
-  allowed paths, and compile-fix rounds may not touch a file that contains a locked property.
+  `.git/` and `.dart_tool/` at any depth, the package's `build/`, and the files git ignores at
+  that moment (`ios/Pods/`, say: tool output that git couldn't restore anyway).
+- After the run, any change outside the allowed paths is a violation: a modified, new or deleted
+  file. The allowed paths are a parameter of the phase (`GuardPolicy`). Generation and compile-fix
+  rounds may change `test/`. Triage may change only `.dart_tool/deputy/triage.json`.
+- A new file that git ignores isn't a violation: `flutter test` writes
+  `.flutter-plugins-dependencies`, for example. deputy asks git only after it has undone the run's
+  changes to `.gitignore` files, and a new `.gitignore` is always a violation, since it could hide
+  other files. (Ignore rules outside the package's files, such as `.git/info/exclude`, are outside
+  the guard, like the rest of `.git/`.)
+- deputy undoes each violation, reports it, and exits with 3. A tracked file comes back with
+  `git checkout <commit> -- <path>`, from the commit `HEAD` named before the run, so an agent that
+  staged or committed its change is undone too. A file that had uncommitted changes before the
+  run, or a protected one, comes back from a copy taken then. A new file is deleted, with any
+  directory the run created for it. What deputy can't undo, the error lists with the command that
+  does. Codes: `guard.outside_test` (generation and compile-fix), `guard.outside_triage_file`
+  (triage), and `guard.protected_file` (below).
+- **Failed properties are locked** (§10.2). `deputy.lock` is protected in every phase, even when
+  git ignores it, and compile-fix rounds may not touch a file that contains a locked property
+  (`GuardPolicy.compileFix(locked: …)`). A change to a protected file is `guard.protected_file`.
 
 ### 6.7 `verify`
 

@@ -26,7 +26,7 @@ Add `--git-ref <tag>` to pin a version. Make sure `~/.pub-cache/bin` is on
 | `deputy doctor` | not implemented yet | Checks the SDKs, sheriff, git, the agent CLI and the skills |
 | `deputy scan <file\|dir>...` | works | Suggests property patterns, and the strongest verdict each could reach, for each declaration |
 | `deputy brief <file>` | not implemented yet | Prints the brief, for an agent already in a session |
-| `deputy generate <file>... [--agent <name>] [--rounds <n>]` | not implemented yet | Briefs an agent, then verifies its tests |
+| `deputy generate <file>... [--agent <name>] [--rounds <n>]` | works, without the verify step yet | Briefs an agent to write properties, and undoes anything it changes outside `test/` |
 | `deputy verify [<test file>...] [--agent <name>] [--rounds <n>] [--no-triage]` | not implemented yet | Formats, analyzes and runs the property tests, and reports |
 | `deputy approve <id>` | not implemented yet; refuses without a terminal | A person approves a change to a failed property |
 | `deputy prove <test file>...` | not yet available (stretch) | Proves the laws in a test file with Lean |
@@ -109,6 +109,55 @@ deputy scan lib/ --json
   `analysisErrors` count in the JSON. A file that doesn't parse fails the scan
   with `target.syntax_error`.
 
+### `deputy generate`
+
+Briefs an agent to write sheriff properties for each target, one agent run per
+file. Run it from the package root:
+
+```sh
+deputy generate lib/cart.dart                # the agent from deputy.yaml
+deputy generate lib/cart.dart --agent print  # write the brief and stop
+deputy generate lib/ --agent custom --json
+```
+
+- It writes the brief to `.dart_tool/deputy/briefs/<target>.md`. (For now
+  the brief has the task, the rules, the target source and the conventions;
+  the full brief comes with the API sheet and the pattern catalogue.)
+- **Agents** (`agent` in `deputy.yaml`, or `--agent`):
+  - `claude` sends the brief on stdin to `claude -p --output-format json
+    --permission-mode acceptEdits --allowedTools Read Edit Write Glob Grep
+    "Bash(dart analyze:*)" "Bash(dart test:*)" "Bash(dart format:*)"
+    --no-session-persistence --max-budget-usd <max_budget_usd>`, plus
+    `--model <model>` when `deputy.yaml` sets one. In a Flutter package the
+    agent may run `flutter analyze` and `flutter test` instead. The result
+    reports what the run cost.
+  - `print` writes the brief, prints its path, and stops. Give it to any
+    agent, then run `deputy verify`.
+  - `custom` runs `command` from `deputy.yaml`, with `{brief}` and
+    `{project}` replaced by the brief's path and the package root. deputy
+    splits `command` into words like a shell would (quotes work) but runs it
+    **without a shell**, so a path is always one argument and never shell
+    syntax. For pipes and redirects, run a shell yourself and pass the paths
+    as arguments: `command: sh -c 'my-agent --prompt-file "$1" | tee
+    agent.log' sh {brief}`.
+- **The guard.** Before each run, deputy records the SHA-256 of every file
+  in the package, except `.git/` and `.dart_tool/` (at any depth), the
+  package's `build/`, and files git ignores. After the run, any change
+  outside `test/` is undone: a modified or deleted file comes back from git,
+  and a new file is deleted. deputy then reports each change and exits with
+  3 (`guard.outside_test`). `deputy.lock` may never change
+  (`guard.protected_file`). A new file git ignores, like
+  `.flutter-plugins-dependencies` after `flutter test`, is tool output and
+  may stay, but a new `.gitignore` may not.
+- **Before it runs an agent,** the package must be in a git work tree with no
+  uncommitted changes outside `test/`, so the guard can restore any file.
+  Otherwise it fails with `git.no_work_tree` or `git.uncommitted_changes`,
+  and the hint gives the commit to make. `--agent print` runs nothing, so it
+  doesn't need git.
+- With `--json`, stdout gets a `deputy.generate/1` document: each target's
+  brief, the agent run (command, exit code, cost, the end of its closing
+  message) and the files it changed under `test/`, plus the next command.
+
 ## Output
 
 Without `--json`, results go to stdout, and logs and errors go to stderr. An
@@ -124,7 +173,7 @@ logs go to stderr. Each document starts with its schema id:
 
 | Schema id | When | JSON Schema |
 |---|---|---|
-| `deputy.<command>/1` | the command ran to the end | `doc/schema/<command>-1.schema.json` (`init` and `scan` so far) |
+| `deputy.<command>/1` | the command ran to the end | `doc/schema/<command>-1.schema.json` (`init`, `scan` and `generate` so far) |
 | `deputy.error/1` | the command failed | [`doc/schema/error-1.schema.json`](doc/schema/error-1.schema.json) |
 | `deputy.help/1` | `--help` was given | [`doc/schema/help-1.schema.json`](doc/schema/help-1.schema.json) |
 
@@ -162,7 +211,7 @@ Codes are stable: agents match on them, and they are never renamed.
 | `config.invalid_yaml` | 64 | `deputy.yaml` isn't valid YAML. |
 | `config.unknown_key` | 64 | `deputy.yaml` has a key deputy doesn't know. The hint suggests the closest key. |
 | `config.wrong_type` | 64 | A `deputy.yaml` value has the wrong type, e.g. `rounds: "3"`. |
-| `config.invalid_value` | 64 | A `deputy.yaml` value isn't allowed, e.g. `agent: gpt` or `tests` outside `test/`. |
+| `config.invalid_value` | 64 | A `deputy.yaml` value isn't allowed, e.g. `agent: gpt`, `tests` outside `test/`, or a `command` that needs a shell. |
 | `init.agent_differs` | 64 | `init --agent` asks for a different agent than `deputy.yaml` sets. |
 | `init.sheriff_differs` | 64 | `init --ref` asks for a different sheriff than the package depends on. |
 | `target.not_found` | 64 | A path given to `scan` doesn't exist. |
@@ -172,8 +221,16 @@ Codes are stable: agents match on them, and they are never renamed.
 | `target.syntax_error` | 4 | A Dart file given to `scan` doesn't parse. The message gives the first error's line and column. |
 | `package.not_found` | 4 | There's no `pubspec.yaml` in the working directory. |
 | `package.invalid_pubspec` | 4 | `pubspec.yaml` can't be read as a package's pubspec. |
-| `tool.not_found` | 4 | A tool deputy runs, `dart` or `flutter`, isn't on `PATH`. |
+| `tool.not_found` | 4 | A tool deputy runs, `dart`, `flutter` or `git`, isn't on `PATH`. |
 | `tool.failed` | 4 | A tool deputy ran failed. The message shows what it printed. |
+| `git.no_work_tree` | 4 | `generate` would run an agent, and the package isn't in a git work tree. |
+| `git.uncommitted_changes` | 4 | `generate` would run an agent, and the package has uncommitted changes outside `test/`, or no commit yet. The message lists them. |
+| `agent.command_missing` | 64 | The `custom` agent is chosen, and `deputy.yaml` sets no `command`. |
+| `agent.not_found` | 4 | The agent's command, e.g. `claude`, isn't on `PATH`. |
+| `agent.failed` | 4 | The agent reported an error or exited with one. The message shows what it said. |
+| `guard.outside_test` | 3 | While writing tests, the agent changed files outside `test/`. deputy undid the changes, and the message lists them. |
+| `guard.outside_triage_file` | 3 | During triage, the agent changed a file other than `.dart_tool/deputy/triage.json`. deputy undid the changes. |
+| `guard.protected_file` | 3 | The agent changed `deputy.lock`, or a test file with a locked property. deputy undid the changes. |
 | `internal.error` | 70 | A bug in deputy. |
 
 ## `deputy.yaml`
