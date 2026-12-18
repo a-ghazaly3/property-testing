@@ -4,12 +4,15 @@ Property-based testing for Dart. You write the law, and sheriff checks the code
 against it.
 
 What works today: `property` and `forAll1`–`forAll4`, the generators of spec §2.4,
-shrinking, reproduce strings, `SHERIFF_REPORT=json` records, and the filter and
-too-large health checks. A property that passes gets the **tested** verdict.
+stateful testing with `stateful`, `Behaviour`, `Harness`, `action`, `Invariant`
+and `Pool` (spec §2.5), shrinking, reproduce strings, `SHERIFF_REPORT=json`
+records, and the filter and too-large health checks. A property that passes gets
+the **tested** verdict.
 
 The rest of spec §2 isn't exported until the ticket that builds it lands (D33):
-`note`, `collect`, `classify` and `cover` (A10), stateful testing (A11), exhaustive
-mode and its verdict (A12), and `law1`–`law4` with the top-level `assume` (A13).
+`note`, `collect`, `classify` and `cover` (A10), exhaustive mode and its verdict
+(A12), `law1`–`law4` with the top-level `assume` (A13), and stateful exhaustive
+(A14).
 See the [v0.1 plan](../docs/PLAN.md). [`docs/SPEC.md`](../docs/SPEC.md) gives the
 API, and [`docs/DESIGN.md`](../docs/DESIGN.md) describes the design.
 
