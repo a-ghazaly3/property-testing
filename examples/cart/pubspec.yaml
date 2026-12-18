@@ -1,6 +1,7 @@
 name: cart
 description: >-
-  A small package with planted bugs, used to try sheriff and deputy end to end.
+  Shopping cart helpers for a small shop: carts and promotions, discounts, a
+  compact codec for lists of numbers, and a counter.
 version: 0.1.0-dev
 publish_to: none
 
@@ -11,4 +12,6 @@ environment:
 
 dev_dependencies:
   lints: ^6.0.0
+  sheriff:
+    path: ../../sheriff
   test: ^1.25.6
