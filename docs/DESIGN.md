@@ -366,11 +366,7 @@ void main() {
   and `run: (sut, by) => sut.add(by)` wouldn't compile (D25).
 - **Shrinking:** steps are spans, so deleting spans removes steps and the normal passes simplify
   arguments.
-- **Action weights:** each case draws a weight for every action, so some cases lean on one action
-  and some on another (D36). Only the chosen action is recorded, so replay doesn't depend on the
-  weights.
-- **Swarm testing:** each run disables a random subset of actions. This differs from the weights
-  above: a disabled action never runs in that case, while a low-weight action still can.
+- **Swarm testing:** each run disables a random subset of actions.
 - **Exhaustive:** with `exhaustive:` bounds, every action sequence up to `maxSteps` is checked
   (§3.5).
 - **Later:** concurrent steps that interleave at `await` points.
