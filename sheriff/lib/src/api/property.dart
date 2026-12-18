@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:meta/meta.dart';
-import 'package:test_api/scaffolding.dart' show Timeout;
+import 'package:test_api/scaffolding.dart' show Timeout, test;
 
 import '../core/test_case.dart';
 import '../gen/generator.dart';
+import '../gen/misuse.dart';
+import '../runner/runner.dart';
 import 'failures.dart';
 import 'settings.dart';
 
@@ -41,16 +43,32 @@ import 'settings.dart';
 /// property's body is an error. `setUp` and `tearDown` run once per
 /// property, not once per case.
 @isTest
-void property(String description, FutureOr<void> Function(TestCase t) body,
-        {Settings? settings,
-        Exhaustive? exhaustive,
-        String? reproduce,
-        String? testOn,
-        Timeout? timeout,
-        Object? skip,
-        Object? tags,
-        Map<String, dynamic>? onPlatform}) =>
-    throw UnimplementedError('property');
+void property(
+  String description,
+  FutureOr<void> Function(TestCase t) body, {
+  Settings? settings,
+  Exhaustive? exhaustive,
+  String? reproduce,
+  String? testOn,
+  Timeout? timeout,
+  Object? skip,
+  Object? tags,
+  Map<String, dynamic>? onPlatform,
+}) {
+  _declare(
+    'property',
+    description,
+    body,
+    settings: settings,
+    exhaustive: exhaustive,
+    reproduce: reproduce,
+    testOn: testOn,
+    timeout: timeout,
+    skip: skip,
+    tags: tags,
+    onPlatform: onPlatform,
+  );
+}
 
 /// Declares a property with one generated input, drawn from [a] and passed
 /// to [body].
@@ -69,17 +87,37 @@ void property(String description, FutureOr<void> Function(TestCase t) body,
 /// `forAll2` to `forAll4` take one generator per input.
 @isTest
 void forAll1<A>(
-        String description, Generator<A> a, FutureOr<void> Function(A a) body,
-        {List<String>? labels,
-        Settings? settings,
-        Exhaustive? exhaustive,
-        String? reproduce,
-        String? testOn,
-        Timeout? timeout,
-        Object? skip,
-        Object? tags,
-        Map<String, dynamic>? onPlatform}) =>
-    throw UnimplementedError('forAll1');
+  String description,
+  Generator<A> a,
+  FutureOr<void> Function(A a) body, {
+  List<String>? labels,
+  Settings? settings,
+  Exhaustive? exhaustive,
+  String? reproduce,
+  String? testOn,
+  Timeout? timeout,
+  Object? skip,
+  Object? tags,
+  Map<String, dynamic>? onPlatform,
+}) {
+  _checkLabels('forAll1', labels, 1);
+  _declare(
+    'forAll1',
+    description,
+    (t) async {
+      final first = t.draw(a, label: _labelAt(labels, 0));
+      await body(first);
+    },
+    settings: settings,
+    exhaustive: exhaustive,
+    reproduce: reproduce,
+    testOn: testOn,
+    timeout: timeout,
+    skip: skip,
+    tags: tags,
+    onPlatform: onPlatform,
+  );
+}
 
 /// Declares a property with two generated inputs, drawn from [a] and [b]
 /// and passed to [body] in that order.
@@ -93,18 +131,40 @@ void forAll1<A>(
 /// The inputs are labelled `arg1` and `arg2`, unless [labels] names them.
 /// See [forAll1].
 @isTest
-void forAll2<A, B>(String description, Generator<A> a, Generator<B> b,
-        FutureOr<void> Function(A a, B b) body,
-        {List<String>? labels,
-        Settings? settings,
-        Exhaustive? exhaustive,
-        String? reproduce,
-        String? testOn,
-        Timeout? timeout,
-        Object? skip,
-        Object? tags,
-        Map<String, dynamic>? onPlatform}) =>
-    throw UnimplementedError('forAll2');
+void forAll2<A, B>(
+  String description,
+  Generator<A> a,
+  Generator<B> b,
+  FutureOr<void> Function(A a, B b) body, {
+  List<String>? labels,
+  Settings? settings,
+  Exhaustive? exhaustive,
+  String? reproduce,
+  String? testOn,
+  Timeout? timeout,
+  Object? skip,
+  Object? tags,
+  Map<String, dynamic>? onPlatform,
+}) {
+  _checkLabels('forAll2', labels, 2);
+  _declare(
+    'forAll2',
+    description,
+    (t) async {
+      final first = t.draw(a, label: _labelAt(labels, 0));
+      final second = t.draw(b, label: _labelAt(labels, 1));
+      await body(first, second);
+    },
+    settings: settings,
+    exhaustive: exhaustive,
+    reproduce: reproduce,
+    testOn: testOn,
+    timeout: timeout,
+    skip: skip,
+    tags: tags,
+    onPlatform: onPlatform,
+  );
+}
 
 /// Declares a property with three generated inputs, drawn from [a], [b] and
 /// [c] and passed to [body] in that order.
@@ -112,18 +172,42 @@ void forAll2<A, B>(String description, Generator<A> a, Generator<B> b,
 /// The inputs are labelled `arg1`, `arg2` and `arg3`, unless [labels] names
 /// them. See [forAll1].
 @isTest
-void forAll3<A, B, C>(String description, Generator<A> a, Generator<B> b,
-        Generator<C> c, FutureOr<void> Function(A a, B b, C c) body,
-        {List<String>? labels,
-        Settings? settings,
-        Exhaustive? exhaustive,
-        String? reproduce,
-        String? testOn,
-        Timeout? timeout,
-        Object? skip,
-        Object? tags,
-        Map<String, dynamic>? onPlatform}) =>
-    throw UnimplementedError('forAll3');
+void forAll3<A, B, C>(
+  String description,
+  Generator<A> a,
+  Generator<B> b,
+  Generator<C> c,
+  FutureOr<void> Function(A a, B b, C c) body, {
+  List<String>? labels,
+  Settings? settings,
+  Exhaustive? exhaustive,
+  String? reproduce,
+  String? testOn,
+  Timeout? timeout,
+  Object? skip,
+  Object? tags,
+  Map<String, dynamic>? onPlatform,
+}) {
+  _checkLabels('forAll3', labels, 3);
+  _declare(
+    'forAll3',
+    description,
+    (t) async {
+      final first = t.draw(a, label: _labelAt(labels, 0));
+      final second = t.draw(b, label: _labelAt(labels, 1));
+      final third = t.draw(c, label: _labelAt(labels, 2));
+      await body(first, second, third);
+    },
+    settings: settings,
+    exhaustive: exhaustive,
+    reproduce: reproduce,
+    testOn: testOn,
+    timeout: timeout,
+    skip: skip,
+    tags: tags,
+    onPlatform: onPlatform,
+  );
+}
 
 /// Declares a property with four generated inputs, drawn from [a], [b], [c]
 /// and [d] and passed to [body] in that order.
@@ -132,22 +216,43 @@ void forAll3<A, B, C>(String description, Generator<A> a, Generator<B> b,
 /// See [forAll1].
 @isTest
 void forAll4<A, B, C, D>(
-        String description,
-        Generator<A> a,
-        Generator<B> b,
-        Generator<C> c,
-        Generator<D> d,
-        FutureOr<void> Function(A a, B b, C c, D d) body,
-        {List<String>? labels,
-        Settings? settings,
-        Exhaustive? exhaustive,
-        String? reproduce,
-        String? testOn,
-        Timeout? timeout,
-        Object? skip,
-        Object? tags,
-        Map<String, dynamic>? onPlatform}) =>
-    throw UnimplementedError('forAll4');
+  String description,
+  Generator<A> a,
+  Generator<B> b,
+  Generator<C> c,
+  Generator<D> d,
+  FutureOr<void> Function(A a, B b, C c, D d) body, {
+  List<String>? labels,
+  Settings? settings,
+  Exhaustive? exhaustive,
+  String? reproduce,
+  String? testOn,
+  Timeout? timeout,
+  Object? skip,
+  Object? tags,
+  Map<String, dynamic>? onPlatform,
+}) {
+  _checkLabels('forAll4', labels, 4);
+  _declare(
+    'forAll4',
+    description,
+    (t) async {
+      final first = t.draw(a, label: _labelAt(labels, 0));
+      final second = t.draw(b, label: _labelAt(labels, 1));
+      final third = t.draw(c, label: _labelAt(labels, 2));
+      final fourth = t.draw(d, label: _labelAt(labels, 3));
+      await body(first, second, third, fourth);
+    },
+    settings: settings,
+    exhaustive: exhaustive,
+    reproduce: reproduce,
+    testOn: testOn,
+    timeout: timeout,
+    skip: skip,
+    tags: tags,
+    onPlatform: onPlatform,
+  );
+}
 
 /// Declares a law with one input: a property whose [body] returns its
 /// condition.
@@ -178,16 +283,20 @@ void forAll4<A, B, C, D>(
 /// arguments are as for [property]. `law2` to `law4` take one generator per
 /// input.
 @isTest
-void law1<A>(String description, Generator<A> a, bool Function(A a) body,
-        {List<String>? labels,
-        Settings? settings,
-        Exhaustive? exhaustive,
-        String? reproduce,
-        String? testOn,
-        Timeout? timeout,
-        Object? skip,
-        Object? tags,
-        Map<String, dynamic>? onPlatform}) =>
+void law1<A>(
+  String description,
+  Generator<A> a,
+  bool Function(A a) body, {
+  List<String>? labels,
+  Settings? settings,
+  Exhaustive? exhaustive,
+  String? reproduce,
+  String? testOn,
+  Timeout? timeout,
+  Object? skip,
+  Object? tags,
+  Map<String, dynamic>? onPlatform,
+}) =>
     throw UnimplementedError('law1');
 
 /// Declares a law with two inputs, drawn from [a] and [b] and passed to
@@ -206,17 +315,21 @@ void law1<A>(String description, Generator<A> a, bool Function(A a) body,
 /// The inputs are labelled `arg1` and `arg2`, unless [labels] names them.
 /// See [law1].
 @isTest
-void law2<A, B>(String description, Generator<A> a, Generator<B> b,
-        bool Function(A a, B b) body,
-        {List<String>? labels,
-        Settings? settings,
-        Exhaustive? exhaustive,
-        String? reproduce,
-        String? testOn,
-        Timeout? timeout,
-        Object? skip,
-        Object? tags,
-        Map<String, dynamic>? onPlatform}) =>
+void law2<A, B>(
+  String description,
+  Generator<A> a,
+  Generator<B> b,
+  bool Function(A a, B b) body, {
+  List<String>? labels,
+  Settings? settings,
+  Exhaustive? exhaustive,
+  String? reproduce,
+  String? testOn,
+  Timeout? timeout,
+  Object? skip,
+  Object? tags,
+  Map<String, dynamic>? onPlatform,
+}) =>
     throw UnimplementedError('law2');
 
 /// Declares a law with three inputs, drawn from [a], [b] and [c] and
@@ -225,17 +338,22 @@ void law2<A, B>(String description, Generator<A> a, Generator<B> b,
 /// The inputs are labelled `arg1`, `arg2` and `arg3`, unless [labels] names
 /// them. See [law1].
 @isTest
-void law3<A, B, C>(String description, Generator<A> a, Generator<B> b,
-        Generator<C> c, bool Function(A a, B b, C c) body,
-        {List<String>? labels,
-        Settings? settings,
-        Exhaustive? exhaustive,
-        String? reproduce,
-        String? testOn,
-        Timeout? timeout,
-        Object? skip,
-        Object? tags,
-        Map<String, dynamic>? onPlatform}) =>
+void law3<A, B, C>(
+  String description,
+  Generator<A> a,
+  Generator<B> b,
+  Generator<C> c,
+  bool Function(A a, B b, C c) body, {
+  List<String>? labels,
+  Settings? settings,
+  Exhaustive? exhaustive,
+  String? reproduce,
+  String? testOn,
+  Timeout? timeout,
+  Object? skip,
+  Object? tags,
+  Map<String, dynamic>? onPlatform,
+}) =>
     throw UnimplementedError('law3');
 
 /// Declares a law with four inputs, drawn from [a], [b], [c] and [d] and
@@ -244,17 +362,23 @@ void law3<A, B, C>(String description, Generator<A> a, Generator<B> b,
 /// The inputs are labelled `arg1` to `arg4`, unless [labels] names them.
 /// See [law1].
 @isTest
-void law4<A, B, C, D>(String description, Generator<A> a, Generator<B> b,
-        Generator<C> c, Generator<D> d, bool Function(A a, B b, C c, D d) body,
-        {List<String>? labels,
-        Settings? settings,
-        Exhaustive? exhaustive,
-        String? reproduce,
-        String? testOn,
-        Timeout? timeout,
-        Object? skip,
-        Object? tags,
-        Map<String, dynamic>? onPlatform}) =>
+void law4<A, B, C, D>(
+  String description,
+  Generator<A> a,
+  Generator<B> b,
+  Generator<C> c,
+  Generator<D> d,
+  bool Function(A a, B b, C c, D d) body, {
+  List<String>? labels,
+  Settings? settings,
+  Exhaustive? exhaustive,
+  String? reproduce,
+  String? testOn,
+  Timeout? timeout,
+  Object? skip,
+  Object? tags,
+  Map<String, dynamic>? onPlatform,
+}) =>
     throw UnimplementedError('law4');
 
 /// Rejects the current case when [condition] is false.
@@ -275,3 +399,54 @@ void law4<A, B, C, D>(String description, Generator<A> a, Generator<B> b,
 ///
 /// Throws a [StateError] when called outside a property.
 void assume(bool condition) => throw UnimplementedError('assume');
+
+void _declare(
+  String declarer,
+  String description,
+  FutureOr<void> Function(TestCase t) body, {
+  Settings? settings,
+  Exhaustive? exhaustive,
+  String? reproduce,
+  String? testOn,
+  Timeout? timeout,
+  Object? skip,
+  Object? tags,
+  Map<String, dynamic>? onPlatform,
+}) {
+  guardNotNested();
+  test(
+    description,
+    () => runProperty(
+      description: description,
+      declarer: declarer,
+      body: body,
+      settings: settings,
+      exhaustive: exhaustive,
+      reproduce: reproduce,
+    ),
+    testOn: testOn,
+    timeout: timeout,
+    skip: skip,
+    tags: tags,
+    onPlatform: onPlatform,
+  );
+}
+
+void _checkLabels(String name, List<String>? labels, int count) {
+  if (labels == null) return;
+  final shown = [for (var i = 1; i <= count; i++) "'arg$i'"].join(', ');
+  if (labels.length != count) {
+    final word = labels.length == 1 ? 'label' : 'labels';
+    final inputs = count == 1 ? 'input' : 'inputs';
+    misuse(
+      '$name has $count $inputs, and labels has ${labels.length} $word.',
+      'labels: [$shown]',
+    );
+  }
+  if (labels.any((label) => label.isEmpty)) {
+    misuse('$name was given an empty label.', 'labels: [$shown]');
+  }
+}
+
+String _labelAt(List<String>? labels, int index) =>
+    labels == null ? 'arg${index + 1}' : labels[index];

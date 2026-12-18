@@ -1,5 +1,6 @@
 import 'package:meta/meta.dart';
 
+import '../core/case.dart';
 import '../core/test_case.dart';
 import 'composite.dart';
 
@@ -44,8 +45,7 @@ abstract class Generator<T> {
   /// ```dart
   /// final evens = integers(min: 0, max: 50).map((n) => n * 2);
   /// ```
-  Generator<R> map<R>(R Function(T value) convert) =>
-      throw UnimplementedError('Generator.map');
+  Generator<R> map<R>(R Function(T value) convert) => _Mapped(this, convert);
 
   /// A generator that draws a value from this one, then draws the result from
   /// the generator that [next] returns for it.
@@ -58,7 +58,7 @@ abstract class Generator<T> {
   ///         integers(min: 0, max: n - 1)));
   /// ```
   Generator<R> flatMap<R>(Generator<R> Function(T value) next) =>
-      throw UnimplementedError('Generator.flatMap');
+      _FlatMapped(this, next);
 
   /// A generator of the values from this one that pass [test].
   ///
@@ -70,6 +70,50 @@ abstract class Generator<T> {
   /// ```dart
   /// final odd = integers(min: 0, max: 99).where((n) => n.isOdd);
   /// ```
-  Generator<T> where(bool Function(T value) test) =>
-      throw UnimplementedError('Generator.where');
+  Generator<T> where(bool Function(T value) test) => _Where(this, test);
+}
+
+final class _Mapped<T, R> extends Generator<R> {
+  _Mapped(this._source, this._convert);
+
+  final Generator<T> _source;
+  final R Function(T value) _convert;
+
+  @override
+  R generate(TestCase t) => _convert(_source.generate(t));
+
+  @override
+  String get bounds => _source.bounds;
+}
+
+final class _FlatMapped<T, R> extends Generator<R> {
+  _FlatMapped(this._source, this._next);
+
+  final Generator<T> _source;
+  final Generator<R> Function(T value) _next;
+
+  @override
+  R generate(TestCase t) => _next(_source.generate(t)).generate(t);
+
+  @override
+  String get bounds => 'flatMap(${_source.bounds})';
+}
+
+final class _Where<T> extends Generator<T> {
+  _Where(this._source, this._test);
+
+  final Generator<T> _source;
+  final bool Function(T value) _test;
+
+  @override
+  T generate(TestCase t) {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      final value = _source.generate(t);
+      if (_test(value)) return value;
+    }
+    ConcreteTestCase.of(t).reject();
+  }
+
+  @override
+  String get bounds => _source.bounds;
 }
