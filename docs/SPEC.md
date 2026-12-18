@@ -479,10 +479,14 @@ not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
   `init.sheriff_differs`, and the hint gives the command that makes the change.
 - **Preconditions.** `generate` and `verify` need a git work tree with no uncommitted changes
   outside `test/`, so the guard can always restore a file. Untracked files count, staged changes
-  count, and so does a repository with no commit yet. Paths the guard skips (§6.6) don't. The
-  package may sit anywhere in the repository; only its own files are checked. `generate --agent
-  print` runs no agent, so it needs no git. Errors: `git.no_work_tree` and
-  `git.uncommitted_changes` (exit 4), whose hint gives the commit to make.
+  count (a staged rename counts its source path too), and so does a repository with no commit
+  yet. Paths the guard skips (§6.6) and `deputy.lock` don't. The package may sit anywhere in the
+  repository; only its own files are checked. `generate --agent print` runs no agent, so it needs
+  no git. Errors: `git.no_work_tree` and `git.uncommitted_changes` (exit 4). The hint says to
+  review the changes with `git status` and `git diff`, commit only one's own, and drop what an
+  earlier agent run left; it never suggests committing or stashing everything. Files outside
+  `test/` that git's index marks skip-worktree or assume-unchanged (`git ls-files -v`) are
+  `git.index_flags` (exit 4), since git hides their changes; the hint clears the flags.
 
 ### 6.2 `deputy.yaml`
 
@@ -601,33 +605,78 @@ both after the guard has checked the run.
   backslashes work), substitutes into each word, and runs it **without a shell**, so a path is
   always one argument and never shell syntax. Unquoted shell syntax (`|`, `&`, `;`, `<`, `>`, `(`,
   `)`, `$`, `` ` ``, `*`, a leading `~`) and a placeholder inside quoted text with spaces (a
-  script for another program) fail with `config.invalid_value`; the hint shows
+  script for another program; an escaped space such as `cat\ {brief}` counts) fail with
+  `config.invalid_value`; the hint shows
   `command: sh -c 'my-agent --prompt-file "$1" | tee agent.log' sh {brief}`. No `command` is
-  `agent.command_missing` (exit 64).
+  `agent.command_missing` (exit 64). Both placeholders are replaced in one pass, so a path that
+  holds `{project}` stays as it is.
+- **Windows:** no process runs through a shell, except a `.bat` or `.cmd` file (found through
+  `PATH` and `PATHEXT`), such as `flutter.bat`, which only `cmd.exe` can start. `cmd.exe` reads
+  `%` and `^` in its arguments, so a `custom` command that is a batch file should not get paths
+  with those characters.
 
 ### 6.6 Guard
 
-- Before each agent run, deputy records the SHA-256 of every file in the package, skipping
-  `.git/` and `.dart_tool/` at any depth, the package's `build/`, and the files git ignores at
-  that moment (`ios/Pods/`, say: tool output that git couldn't restore anyway).
-- After the run, any change outside the allowed paths is a violation: a modified, new or deleted
-  file. The allowed paths are a parameter of the phase (`GuardPolicy`). Generation and compile-fix
-  rounds may change `test/`. Triage may change only `.dart_tool/deputy/triage.json`.
-- A new file that git ignores isn't a violation: `flutter test` writes
-  `.flutter-plugins-dependencies`, for example. deputy asks git only after it has undone the run's
-  changes to `.gitignore` files, and a new `.gitignore` is always a violation, since it could hide
-  other files. (Ignore rules outside the package's files, such as `.git/info/exclude`, are outside
-  the guard, like the rest of `.git/`.)
-- deputy undoes each violation, reports it, and exits with 3. A tracked file comes back with
-  `git checkout <commit> -- <path>`, from the commit `HEAD` named before the run, so an agent that
-  staged or committed its change is undone too. A file that had uncommitted changes before the
-  run, or a protected one, comes back from a copy taken then. A new file is deleted, with any
-  directory the run created for it. What deputy can't undo, the error lists with the command that
-  does. Codes: `guard.outside_test` (generation and compile-fix), `guard.outside_triage_file`
-  (triage), and `guard.protected_file` (below).
+Every agent run goes through `runGuarded`, which takes the snapshot, runs the agent, checks, and
+returns `({AgentRun run, GuardReport report})`. Every error it throws is a `GuardedRunException`
+that carries the `run` and the `report` when they exist, so `verify` and the report (§6.7) still
+get the agent's cost and the violations.
+
+- **Snapshot.** Before each agent run, deputy records:
+  - where `HEAD` points (`git symbolic-ref -q HEAD`) and its commit;
+  - the package's entries in git's index (`git ls-files -s`);
+  - a copy of git's hooks directory (`.git/hooks`, or wherever `core.hooksPath` points), `config`
+    and `info/` (`exclude`, `attributes`);
+  - the SHA-256 and executable bit of every file in the package, and the target of every link,
+    skipping `.git/` and `.dart_tool/` at any depth and the package's `build/`. Anything that is
+    neither a file nor a link (a pipe, a socket) is recorded by its type and never opened, and a
+    directory deputy can't read is recorded as unreadable.
+- **Files git ignores.** In `lib/`, `bin/` and `hook/`, and in the root files `pubspec.yaml`,
+  `pubspec_overrides.yaml`, `analysis_options.yaml`, `dart_test.yaml` and `build.yaml`, an ignored
+  file is watched like any other: a changed one comes back from a copy deputy took before the run,
+  and a new one is deleted. Everywhere else, a new or changed ignored file may stay: `flutter test`
+  writes `.flutter-plugins-dependencies`, for example. Each one kept is listed on stderr and in
+  the JSON output (`ignored` per target in `deputy.generate/1`). A new file counts as ignored only
+  by the ignore rules from before the run: deputy asks git after it has put `.gitignore` files
+  and `.git/info/exclude` back, and a new `.gitignore` is always a violation.
+- **Violations.** After the run, any change outside the allowed paths is a violation: a modified,
+  new or deleted file, a changed executable bit, a link under the allowed paths that points
+  outside them, an index entry that differs (a change staged, or committed and put back), a moved
+  `HEAD` or branch, and any change to git's hooks, config or `info/` files. The allowed paths are
+  a parameter of the phase (`GuardPolicy`). Generation and compile-fix rounds may change `test/`.
+  Triage may change only `.dart_tool/deputy/triage.json`.
+- **Undo, in this order:**
+  1. git's hooks, config and `info/` files, from the copy;
+  2. `HEAD` and its branch (`git symbolic-ref`, then `git update-ref`);
+  3. `.gitignore` and `.gitattributes` files;
+  4. new paths are deleted, never recursively: a directory goes only once it is empty, and
+     directories the run created go with the files in them;
+  5. changed and deleted files come back: from a copy taken before the run when the file had
+     uncommitted changes, is protected or is a watched ignored file, otherwise with
+     `git checkout <commit> -- <path>` from the commit `HEAD` named before the run;
+  6. the index entries outside the allowed paths (`git update-index --index-info`).
+- **Check again.** deputy then takes a new snapshot and compares everything outside the allowed
+  paths with the first one (files, index, `HEAD`, git's files). Anything still different, and
+  anything deputy couldn't undo, is `guard.not_undone`, and the hint gives the commands that
+  finish the job. So is a guard that fails while checking: its hint is
+  `git checkout <commit> -- .`.
+- **git runs with hooks and the file-system monitor off** (`-c core.hooksPath=<empty> -c
+  core.fsmonitor=false`) and with literal pathspecs, so restoring a file never runs code an agent
+  planted, and no path is read as a glob.
+- **Codes** (all exit 3): `guard.outside_test` (generation and compile-fix),
+  `guard.outside_triage_file` (triage), `guard.protected_file` (below), `guard.git_changed` when
+  the only violations are to git's state, and `guard.not_undone`, which wins over the others.
+- **Ctrl-C.** On SIGINT (and SIGTERM, where there is one) while an agent runs, deputy waits for the
+  agent to exit, runs the check and the undo, and only then exits: with the guard's error, or
+  `agent.failed` ("it was interrupted").
 - **Failed properties are locked** (§10.2). `deputy.lock` is protected in every phase, even when
   git ignores it, and compile-fix rounds may not touch a file that contains a locked property
-  (`GuardPolicy.compileFix(locked: …)`). A change to a protected file is `guard.protected_file`.
+  (`GuardPolicy.compileFix(locked: …)`, paths normalised to `test/x_test.dart`). A change to a
+  protected file is `guard.protected_file`.
+- **Outside the guard:** anything outside the package root, such as sibling packages in a
+  workspace, path dependencies, a `.gitattributes` higher up in the repository, and files outside
+  the repository. The check after the undo catches a file inside the package that such a change
+  makes come back different, but not the change itself.
 
 ### 6.7 `verify`
 
