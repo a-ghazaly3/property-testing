@@ -366,7 +366,11 @@ void main() {
   and `run: (sut, by) => sut.add(by)` wouldn't compile (D25).
 - **Shrinking:** steps are spans, so deleting spans removes steps and the normal passes simplify
   arguments.
-- **Swarm testing:** each run disables a random subset of actions.
+- **Action weights:** each case draws a weight for every action, so some cases lean on one action
+  and some on another (D36). Only the chosen action is recorded, so replay doesn't depend on the
+  weights.
+- **Swarm testing:** each run disables a random subset of actions. This differs from the weights
+  above: a disabled action never runs in that case, while a low-weight action still can.
 - **Exhaustive:** with `exhaustive:` bounds, every action sequence up to `maxSteps` is checked
   (§3.5).
 - **Later:** concurrent steps that interleave at `await` points.
@@ -820,6 +824,7 @@ awaiting sign-off.
 | D33 | `package:sheriff` exports a name only once it works. The rest of the API stays in `lib/src`, as stubs with the spec's signatures, and joins the exports with the ticket that builds it, so no exported call throws `UnimplementedError` or is silently ignored. | agreed | `SPEC.md` §2 |
 | D34 | Flutter apps on Android and iOS are the main target, and when they compete with web for time or design, they come first. Web (JS and wasm) is not required for v0.1: the `web` CI job still runs, but it doesn't block a merge or the release. The engine stays pure Dart (D1), so web can come back after v0.1 without a redesign. | agreed | `PLAN.md`, `SPEC.md` §5, `CLAUDE.md` |
 | D35 | Unbounded integer draws stay within ±2^53 on JS, the range a dart2js int holds exactly. Native Dart (the VM, and AOT on Android and iOS) and wasm draw the full 64-bit range. The report records the platform. Proofs model native 64-bit ints, so a proven verdict covers the VM, Android and iOS, and covers JS only when the proof also shows values stay within ±2^53 (§8.5). | agreed | `SPEC.md` §3.2 |
+| D36 | Each stateful case draws a weight for every action once, from the case's own PRNG, and the generate phase picks enabled actions by those weights. Only the chosen action index is recorded, so replay, shrinking and reproduce strings don't depend on the weights, the same way `sampled` and `oneOf` use weights. Without them, the counter bug in `examples/cart` turned up in about 1 of 200 runs; with them, in 200 of 200. This is not swarm testing (A15): a low weight still lets a rare action such as `reset` run, while swarm testing turns actions off entirely. | proposed | §5 |
 
 ## 11. Open questions
 
