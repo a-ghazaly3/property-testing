@@ -1,29 +1,41 @@
+import 'dart:async';
+
 import 'package:meta/meta.dart';
-import 'package:test_api/scaffolding.dart' show Timeout;
+import 'package:test_api/scaffolding.dart' show Timeout, test;
 
 import '../api/property.dart';
 import '../api/settings.dart';
+import '../core/case.dart';
+import '../gen/misuse.dart';
+import '../gen/weights.dart';
+import '../platform/overrides.dart';
+import '../random/prng.dart';
+import '../report/format.dart';
+import '../runner/runner.dart';
+import 'action.dart';
 import 'behaviour.dart';
+import 'pool.dart';
 
 /// Declares a stateful property: a test that runs random sequences of
 /// actions on the system under test and on a model of it, and checks that
 /// the two agree.
 ///
 /// Each case creates a fresh system under test through the behaviour's
-/// harness and a fresh model, then repeats up to `Settings.maxSteps` times:
+/// harness and a fresh model, checks every invariant in
+/// [Behaviour.properties], then repeats up to [Settings.maxSteps] times:
 /// pick an enabled action, draw its arguments, run it on the system under
 /// test, update the model, check the action's postcondition, then check
-/// every invariant in [Behaviour.properties]. The system under test is
-/// disposed of when the case ends, whether it passed or failed.
+/// every invariant. The system under test is disposed of when the case
+/// ends, whether it passed or failed.
 ///
 /// A failing case is shrunk to a shorter sequence with simpler arguments,
-/// and the failure report lists its steps:
+/// and the failure report lists its steps and how the last one failed:
 ///
 /// ```text
 /// Falsified after 12 cases, shrunk 40 times.
 ///   1. increment(by: 10)
 ///   2. reset()
-///   invariant 'value matches model' failed
+///   invariant 'value matches model' failed after step 2
 /// ```
 ///
 /// ```dart
@@ -32,16 +44,287 @@ import 'behaviour.dart';
 /// }
 /// ```
 ///
-/// With [exhaustive], every action sequence up to [Exhaustive.maxSteps]
-/// steps is checked. The other named arguments are as for [property].
+/// A passing stateful property prints nothing. The other named arguments
+/// are as for [property].
 @isTest
-void stateful<M, S>(String description, Behaviour<M, S> behaviour,
-        {Settings? settings,
-        Exhaustive? exhaustive,
-        String? reproduce,
-        String? testOn,
-        Timeout? timeout,
-        Object? skip,
-        Object? tags,
-        Map<String, dynamic>? onPlatform}) =>
-    throw UnimplementedError('stateful');
+void stateful<M, S>(
+  String description,
+  Behaviour<M, S> behaviour, {
+  Settings? settings,
+  String? reproduce,
+  String? testOn,
+  Timeout? timeout,
+  Object? skip,
+  Object? tags,
+  Map<String, dynamic>? onPlatform,
+}) {
+  guardNotNested();
+  test(
+    description,
+    () => runStateful(
+      description: description,
+      behaviour: behaviour,
+      settings: settings,
+      reproduce: reproduce,
+    ),
+    testOn: testOn,
+    timeout: timeout,
+    skip: skip,
+    tags: tags,
+    onPlatform: onPlatform,
+  );
+}
+
+/// Runs one stateful property through [runProperty], so it gets the same
+/// seeds, phases, reproduce strings, records and shrinking as [property].
+///
+/// [overrides] is as for [runProperty].
+Future<void> runStateful<M, S>({
+  required String description,
+  required Behaviour<M, S> behaviour,
+  Settings? settings,
+  String? reproduce,
+  SheriffOverrides? overrides,
+}) {
+  final maxSteps = (settings ?? const Settings()).maxSteps;
+  return runProperty(
+    description: description,
+    declarer: 'stateful',
+    body: (t) => _runCase(ConcreteTestCase.of(t), behaviour, maxSteps),
+    settings: settings,
+    reproduce: reproduce,
+    overrides: overrides,
+    stepsOf: (t) => _records[t]?.report(),
+  );
+}
+
+/// The chance of drawing "another step?" as `false` in the generate phase.
+///
+/// It's small, so a random case nearly always runs [Settings.maxSteps]
+/// steps: long sequences reach more states. `false` is still the simplest
+/// value, so the shrinker can end a sequence early.
+const double _stopChance = 1 / 65536;
+
+/// The weight of an action in one generated case is `1 / 2^k`, with `k`
+/// drawn uniformly from `0` to this (spec §2.5).
+const int _maxWeightShift = 8;
+
+final Expando<_CaseRecord> _records = Expando('stateful case');
+
+Future<void> _runCase<M, S>(
+  ConcreteTestCase t,
+  Behaviour<M, S> behaviour,
+  int maxSteps,
+) {
+  final record = _CaseRecord();
+  _records[t] = record;
+  return runZoned(
+    () => _steps(t, behaviour, maxSteps, record),
+    zoneValues: {poolScopeKey: record.scope},
+  );
+}
+
+Future<void> _steps<M, S>(
+  ConcreteTestCase t,
+  Behaviour<M, S> behaviour,
+  int maxSteps,
+  _CaseRecord record,
+) async {
+  final actions = [
+    // Every Action is an ActionImpl. The upcast to Object? type arguments
+    // always succeeds, and each call still checks its arguments' types.
+    for (final action in behaviour.actions)
+      action as ActionImpl<Object?, Object?, Object?>,
+  ];
+  if (actions.isEmpty) {
+    misuse(
+      'The behaviour ${behaviour.runtimeType} has no actions, so there is '
+          'nothing to run. Give it at least one:',
+      'List<Action<M, S>> get actions => [\n'
+          "      action('increment', run: (sut, _) => sut.increment()),\n"
+          '    ];',
+    );
+  }
+  final invariants = behaviour.properties;
+  for (final pool in behaviour.pools) {
+    resetPool(pool, record.scope);
+  }
+  final harness = behaviour.harness;
+
+  record.at(_Phase.create);
+  final sut = await harness.create();
+  var failed = true;
+  try {
+    record.at(_Phase.initial);
+    final model = behaviour.initial();
+    await _checkInvariants(model, sut, invariants, record);
+
+    List<double>? weights;
+    for (var step = 1; step <= maxSteps; step++) {
+      record.step = step;
+      t.startSpan('step');
+      try {
+        final enabled = <int>[];
+        for (var i = 0; i < actions.length; i++) {
+          record.at(_Phase.precondition, actions[i].name);
+          if (actions[i].enabled(model)) enabled.add(i);
+        }
+        if (enabled.isEmpty) _noneEnabled(model, step, actions);
+
+        record.at(_Phase.between);
+        if (!t.drawBoolean(p: 1 - _stopChance)) break;
+
+        final pick = t.drawInteger(
+          min: 0,
+          max: enabled.length - 1,
+          choose: (Prng prng) {
+            final all = weights ??= [
+              for (var i = 0; i < actions.length; i++)
+                1 / (1 << uniformBelow(prng, _maxWeightShift + 1)),
+            ];
+            return weightedIndex(prng, [for (final i in enabled) all[i]]);
+          },
+        );
+        final action = actions[enabled[pick]];
+
+        record
+          ..at(_Phase.args, action.name)
+          ..scope.action = action.name;
+        final firstDraw = t.drawn.length;
+        final Object? args;
+        try {
+          args = action.drawArgs(t);
+        } finally {
+          record.scope.action = null;
+          record.steps.add(_stepView(action.name, t, firstDraw));
+        }
+
+        record.at(_Phase.run, action.name);
+        final result = await action.runOn(sut, args);
+        record.at(_Phase.update, action.name);
+        action.updateModel(model, args);
+        record.at(_Phase.postcondition, action.name);
+        action.checkPostcondition(model, args, result);
+        await _checkInvariants(model, sut, invariants, record);
+      } finally {
+        if (!t.isFinished) t.stopSpan();
+      }
+    }
+    failed = false;
+  } finally {
+    final dispose = harness.dispose;
+    if (dispose != null) {
+      if (failed) {
+        // The case already failed, or stopped. That error is the one to
+        // report, so an error from dispose is dropped.
+        try {
+          await dispose(sut);
+        } catch (_) {}
+      } else {
+        record.at(_Phase.dispose);
+        await dispose(sut);
+      }
+    }
+  }
+}
+
+Future<void> _checkInvariants<M, S>(
+  M model,
+  S sut,
+  List<Invariant<M, S>> invariants,
+  _CaseRecord record,
+) async {
+  for (final invariant in invariants) {
+    record.at(_Phase.invariant, invariant.name);
+    await invariant.check(model, sut);
+  }
+}
+
+Never _noneEnabled(
+  Object? model,
+  int step,
+  List<ActionImpl<Object?, Object?, Object?>> actions,
+) {
+  final names = actions.map((a) => "'${a.name}'").join(', ');
+  misuse(
+    'No action is enabled at step $step: the precondition of every action '
+        '($names) is false for the model ${_cut('$model')}. A precondition '
+        'is too strict, or the behaviour is missing an action that is '
+        'always enabled, such as one with no precondition:',
+    "action('check', run: (sut, _) => null)",
+  );
+}
+
+/// The step that drew its arguments with the draws from [firstDraw] on.
+StepView _stepView(String name, ConcreteTestCase t, int firstDraw) {
+  final drawn = t.drawn;
+  return StepView(name, [
+    for (var i = firstDraw; i < drawn.length; i++)
+      if (drawn[i].depth == 0)
+        (
+          label: drawn[i].labelled ? drawn[i].label : null,
+          value: '${drawn[i].value}',
+        ),
+  ]);
+}
+
+String _cut(String text) =>
+    text.length <= 200 ? text : '${text.substring(0, 200)}…';
+
+/// Where in a case the code that's running belongs, so a failure can say
+/// how it failed.
+enum _Phase {
+  create,
+  initial,
+  precondition,
+  between,
+  args,
+  run,
+  update,
+  postcondition,
+  invariant,
+  dispose,
+}
+
+/// What one stateful case did: its steps, and where it was when it last
+/// called user code.
+final class _CaseRecord {
+  final PoolScope scope = PoolScope();
+  final List<StepView> steps = [];
+
+  /// The step running, from 1, or 0 before the first step.
+  int step = 0;
+
+  _Phase _phase = _Phase.create;
+  String? _name;
+
+  void at(_Phase phase, [String? name]) {
+    _phase = phase;
+    _name = name;
+  }
+
+  CaseSteps report() => CaseSteps(
+        steps: List.unmodifiable(steps),
+        failure: _failureText(),
+        failureKey: '${_phase.name}:${_name ?? ''}',
+      );
+
+  String _failureText() {
+    final at = step == 0 ? '' : ' at step $step';
+    final name = _name ?? '';
+    return switch (_phase) {
+      _Phase.create => 'harness create threw',
+      _Phase.initial => 'initial() threw',
+      _Phase.precondition => 'precondition of $name threw$at',
+      _Phase.between => 'step $step failed',
+      _Phase.args => 'args of $name threw$at',
+      _Phase.run => '$name threw$at',
+      _Phase.update => 'update of $name threw$at',
+      _Phase.postcondition => 'postcondition of $name failed$at',
+      _Phase.invariant => step == 0
+          ? "invariant '$name' failed before any step"
+          : "invariant '$name' failed after step $step",
+      _Phase.dispose => 'harness dispose threw',
+    };
+  }
+}

@@ -112,11 +112,14 @@ final class Span {
 /// a label. Unlabelled nested draws, such as a list's elements, are only
 /// spans.
 final class DrawnValue {
-  DrawnValue._(this.label, this.value, this.depth, this.span);
+  DrawnValue._(this.label, this.value, this.depth, this.span, this.labelled);
 
   /// The draw's label, or `draw N` for the Nth top-level draw when it had
   /// none.
   final String label;
+
+  /// Whether the draw was given a label, rather than numbered `draw N`.
+  final bool labelled;
 
   /// The value the generator returned.
   final Object? value;
@@ -507,7 +510,7 @@ final class ConcreteTestCase implements TestCase {
       // ignore: invalid_use_of_protected_member
       final value = generator.generate(this);
       if (depth == 0 || label != null) {
-        _drawn.add(DrawnValue._(name, value, depth, span));
+        _drawn.add(DrawnValue._(name, value, depth, span, label != null));
       }
       return value;
     } finally {
