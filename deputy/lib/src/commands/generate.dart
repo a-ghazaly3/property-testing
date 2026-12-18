@@ -1,9 +1,28 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+import '../agents/agent.dart';
+import '../agents/guarded_run.dart';
+import '../agents/print.dart';
 import '../config.dart';
+import '../errors.dart';
+import '../git.dart';
+import '../guard.dart';
+import '../output.dart';
+import '../package.dart';
+import '../scan/targets.dart';
 import 'deputy_command.dart';
 
-/// `deputy generate`: briefs an agent, then verifies what it wrote
-/// (spec §6.4, §6.5). Tickets B4 and B5 build it.
-class GenerateCommand extends PlannedCommand {
+/// `deputy generate`: briefs an agent to write sheriff properties for each
+/// target, and checks what it changed (spec §6.4–§6.6).
+///
+/// For each target it writes the brief, takes the guard's snapshot, runs the
+/// agent, and undoes any change outside `test/` (exit 3). The `print` agent
+/// runs nothing: generate writes the briefs and stops.
+///
+/// Ticket B6 adds the verify step after the agent runs.
+class GenerateCommand extends DeputyCommand {
   GenerateCommand(super.session) {
     argParser
       ..addOption(
@@ -26,13 +45,283 @@ class GenerateCommand extends PlannedCommand {
   @override
   String get description =>
       'Brief an agent to write sheriff properties for the given files, then '
-      'verify its tests.\n\n'
-      'The agent may write only under test/. deputy undoes any other change '
-      'and exits with 3.';
+      'check what it changed.\n\n'
+      'Run it from the package root, in a git work tree with no uncommitted '
+      'changes outside test/. The agent may write only under test/: deputy '
+      'undoes any other change and exits with 3. `--agent print` writes the '
+      'briefs and stops.';
 
   @override
   String get arguments => '<file>...';
 
   @override
-  List<String> get examples => ['deputy generate lib/cart.dart --agent claude'];
+  List<String> get examples => [
+    'deputy generate lib/cart.dart --agent claude',
+    'deputy generate lib/cart.dart --agent print --json',
+  ];
+
+  @override
+  Future<CommandResult> execute() async {
+    final args = argResults!.rest;
+    if (args.isEmpty) {
+      throw DeputyException(
+        ErrorCode.usageInvalid,
+        '`deputy generate` needs at least one Dart file.',
+        hint:
+            'Name the code to write properties for, e.g. '
+            '`deputy generate lib/cart.dart`.',
+      );
+    }
+    // Check everything before running anything.
+    final package = DartPackage.read(host.workingDirectory);
+    final config = DeputyConfig.read(package.root) ?? const DeputyConfig();
+    roundsOption(config); // B6 sends compile errors back for this many rounds.
+    final targets = [
+      for (final path in resolveTargets(package.root, args, command: name))
+        p.relative(path, from: package.root).replaceAll(r'\', '/'),
+    ];
+    final agentName = argResults!.option('agent');
+    final agent = agentAdapter(
+      agentName == null ? config.agent : AgentName.byName(agentName)!,
+      config: config,
+      package: package,
+      processes: host.processes,
+    );
+    final rerun = [
+      'deputy generate',
+      ...targets.map(_quote),
+      if (agentName != null) '--agent $agentName',
+    ].join(' ');
+    // The print agent runs nothing, so there's nothing to guard.
+    final git = agent is PrintAdapter
+        ? null
+        : await requireCleanWorkTree(
+            host.processes,
+            package.root,
+            rerun: rerun,
+          );
+
+    final results = <TargetResult>[];
+    for (final target in targets) {
+      final brief = briefPath(target);
+      final briefFile = File(p.join(package.root, brief));
+      briefFile.parent.createSync(recursive: true);
+      briefFile.writeAsStringSync(
+        buildBrief(package: package, config: config, target: target),
+      );
+      output.log('deputy: wrote the brief for $target: $brief');
+      if (git == null) {
+        results.add(
+          TargetResult(
+            target: target,
+            brief: brief,
+            run: await agent.run(
+              briefPath: briefFile.path,
+              packageRoot: package.root,
+            ),
+          ),
+        );
+        continue;
+      }
+
+      output.log(
+        'deputy: running the ${agent.name} agent on $target. This can take '
+        'several minutes.',
+      );
+      final (:run, :report) = await runGuarded(
+        agent: agent,
+        git: git,
+        policy: GuardPolicy.generation(),
+        briefPath: briefFile.path,
+        target: target,
+        rerun: rerun,
+        log: output.log,
+      );
+      results.add(
+        TargetResult(
+          target: target,
+          brief: brief,
+          run: run,
+          changes: report.allowed,
+        ),
+      );
+    }
+    return GenerateResult(
+      package: package,
+      agent: agent.name,
+      targets: results,
+    );
+  }
 }
+
+/// Where the brief for [target] goes, relative to the package root:
+/// `.dart_tool/deputy/briefs/<target>.md` (spec §6.4).
+String briefPath(String target) => p.posix.join(
+  '.dart_tool',
+  'deputy',
+  'briefs',
+  '${p.posix.basenameWithoutExtension(target)}.md',
+);
+
+/// The brief for [target], a path relative to the package root.
+///
+/// **Placeholder, to be replaced by ticket B4.** This is the one seam where
+/// the brief builder (spec §6.4: task, rules, target source, scan result, API
+/// sheet, pattern catalogue, conventions, when done) plugs in. It writes
+/// only the task, the rules, the target source and the conventions.
+String buildBrief({
+  required DartPackage package,
+  required DeputyConfig config,
+  required String target,
+}) {
+  final source = File(p.join(package.root, target)).readAsStringSync();
+  final testFile =
+      '${config.tests}/${p.posix.basenameWithoutExtension(target)}_test.dart';
+  return '''
+# Write sheriff properties for `$target`
+
+## Task
+
+Write sheriff properties for the public declarations in `$target`. Use
+behaviours for classes whose methods change their state.
+
+## Rules
+
+- Write only under `test/`. Never touch `lib/` or any other file: deputy
+  undoes every change outside `test/` and fails the run.
+- Never edit `deputy.lock`.
+- Give every draw a label.
+- Don't weaken a property to make it pass. When the code looks wrong, leave
+  the failing property in place.
+
+## Target source
+
+```dart
+$source```
+
+## Conventions
+
+Put the properties in `$testFile`, one `group` per declaration. Check them
+with `${package.tool} analyze` and `${package.tool} test`.
+
+## When done
+
+Print a one-paragraph summary.
+''';
+}
+
+/// What generate did for one target.
+class TargetResult {
+  TargetResult({
+    required this.target,
+    required this.brief,
+    required this.run,
+    this.changes,
+  });
+
+  /// The target, relative to the package root.
+  final String target;
+
+  /// The brief's path, relative to the package root.
+  final String brief;
+
+  final AgentRun run;
+
+  /// The changes the agent made under `test/`, or null when no agent ran.
+  final List<FileChange>? changes;
+
+  Map<String, Object?> toJson() => {
+    'target': target,
+    'brief': brief,
+    'run': run.toJson(),
+    'changes': changes == null ? null : [for (final c in changes!) c.toJson()],
+  };
+}
+
+/// The result of `deputy generate` (`deputy.generate/1`).
+class GenerateResult implements CommandResult {
+  GenerateResult({
+    required this.package,
+    required this.agent,
+    required this.targets,
+  });
+
+  final DartPackage package;
+  final String agent;
+  final List<TargetResult> targets;
+
+  /// The total cost of the runs that report one, or null when none does.
+  num? get costUsd {
+    final costs = [
+      for (final t in targets)
+        if (t.run.costUsd case final num cost) cost,
+    ];
+    return costs.isEmpty ? null : costs.reduce((a, b) => a + b);
+  }
+
+  bool get handedOff => targets.every((t) => !t.run.ranAgent);
+
+  /// The test files the agent added or changed.
+  List<String> get testFiles => [
+    for (final t in targets)
+      for (final c in t.changes ?? const <FileChange>[])
+        if (c.kind != ChangeKind.deleted && c.path.endsWith('_test.dart'))
+          c.path,
+  ];
+
+  /// The command to run next.
+  String get next => ['deputy verify', ...testFiles.map(_quote)].join(' ');
+
+  @override
+  String get command => 'generate';
+
+  @override
+  int get exitCode => ExitCodes.ok;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'package': {
+      'name': package.name,
+      'root': package.root,
+      'flutter': package.isFlutter,
+    },
+    'agent': agent,
+    'targets': [for (final t in targets) t.toJson()],
+    'costUsd': costUsd,
+    'next': next,
+  };
+
+  @override
+  List<String> toLines(Style style) {
+    final lines = <String>[];
+    for (final t in targets) {
+      if (!t.run.ranAgent) {
+        lines.add('${style.bold(t.target)}: wrote the brief ${t.brief}');
+        continue;
+      }
+      final changes = t.changes ?? const <FileChange>[];
+      lines.add(
+        '${style.bold(t.target)}: the $agent agent '
+        '${style.green('finished')}'
+        '${changes.isEmpty ? ', and changed nothing under test/' : ''}',
+      );
+      for (final c in changes) {
+        lines.add('  ${c.kind.name} ${c.path}');
+      }
+    }
+    if (costUsd case final num cost) {
+      lines.add('Cost: \$${cost.toStringAsFixed(2)}');
+    }
+    lines.add(
+      handedOff
+          ? 'Next: give each brief to your agent. It may write only under '
+                'test/. Then run `$next`.'
+          : 'Next: `$next`.',
+    );
+    return lines;
+  }
+}
+
+String _quote(String arg) => RegExp(r'^[A-Za-z0-9_./:=@+-]+$').hasMatch(arg)
+    ? arg
+    : "'${arg.replaceAll("'", r"'\''")}'";

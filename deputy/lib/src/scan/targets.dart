@@ -7,15 +7,19 @@ import '../errors.dart';
 /// Generated files a directory scan skips. Naming one explicitly scans it.
 const generatedSuffixes = ['.g.dart', '.freezed.dart', '.mocks.dart'];
 
-/// Turns `deputy scan` arguments into the Dart files to scan: absolute,
-/// normalized, without duplicates, sorted.
+/// Turns the arguments of `deputy scan` (or [command]) into the Dart files
+/// they name: absolute, normalized, without duplicates, sorted.
 ///
 /// Paths are relative to [packageRoot], the directory deputy runs in. Each
 /// must exist and be inside that package, not in a package nested in it. A
 /// file must end in `.dart`, and a directory must hold at least one Dart
 /// file. Directories are walked recursively, skipping hidden directories,
 /// `build/`, nested packages and generated files.
-List<String> resolveTargets(String packageRoot, List<String> arguments) {
+List<String> resolveTargets(
+  String packageRoot,
+  List<String> arguments, {
+  String command = 'scan',
+}) {
   final root = p.normalize(p.absolute(packageRoot));
   final files = <String>{};
   for (final argument in arguments) {
@@ -27,10 +31,10 @@ List<String> resolveTargets(String packageRoot, List<String> arguments) {
         '`$argument` does not exist in $root.',
         hint:
             'Pass Dart files or directories, relative to the package root, '
-            'e.g. `deputy scan lib/`.',
+            'e.g. `deputy $command lib/`.',
       );
     }
-    _checkInPackage(root, path, argument);
+    _checkInPackage(root, path, argument, command);
     if (type == FileSystemEntityType.directory) {
       final found = _dartFiles(root, path);
       if (found.isEmpty) {
@@ -39,7 +43,7 @@ List<String> resolveTargets(String packageRoot, List<String> arguments) {
           '`$argument` has no Dart files to scan. Directory scans skip '
           'hidden directories, build/, nested packages and generated files '
           '(${generatedSuffixes.join(', ')}).',
-          hint: 'Pass a directory with Dart code, e.g. `deputy scan lib/`.',
+          hint: 'Pass a directory with Dart code, e.g. `deputy $command lib/`.',
         );
       }
       files.addAll(found);
@@ -48,8 +52,8 @@ List<String> resolveTargets(String packageRoot, List<String> arguments) {
         ErrorCode.targetNotDart,
         '`$argument` is not a Dart file.',
         hint:
-            'Pass .dart files or directories, e.g. `deputy scan lib/` or '
-            '`deputy scan lib/cart.dart`.',
+            'Pass .dart files or directories, e.g. `deputy $command lib/` or '
+            '`deputy $command lib/cart.dart`.',
       );
     } else {
       files.add(path);
@@ -60,7 +64,12 @@ List<String> resolveTargets(String packageRoot, List<String> arguments) {
 
 /// Throws `target.outside_package` unless [path] belongs to the package at
 /// [root]: inside it, and not inside a package nested in it.
-void _checkInPackage(String root, String path, String argument) {
+void _checkInPackage(
+  String root,
+  String path,
+  String argument,
+  String command,
+) {
   final owner = _packageOf(path);
   if (owner == root) return;
   final String where;
@@ -76,11 +85,13 @@ void _checkInPackage(String root, String path, String argument) {
         : 'outside the package at $root, in the package at $owner';
     hint =
         'Run deputy from that package: '
-        '`cd ${_quote(cd)} && deputy scan ${_quote(rel == '.' ? 'lib/' : rel)}`.';
+        '`cd ${_quote(cd)} && deputy $command '
+        '${_quote(rel == '.' ? 'lib/' : rel)}`.';
   }
   throw DeputyException(
     ErrorCode.targetOutsidePackage,
-    '`$argument` is $where. deputy scans the package it runs in.',
+    '`$argument` is $where. deputy ${command == 'scan' ? 'scans' : 'works '
+              'on'} the package it runs in.',
     hint: hint,
   );
 }

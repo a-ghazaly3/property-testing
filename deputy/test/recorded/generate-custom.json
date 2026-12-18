@@ -1,0 +1,35 @@
+{
+  "schema": "deputy.generate/1",
+  "package": {
+    "name": "my_app",
+    "root": "/home/me/my_app",
+    "flutter": false
+  },
+  "agent": "custom",
+  "targets": [
+    {
+      "target": "lib/cart.dart",
+      "brief": ".dart_tool/deputy/briefs/cart.md",
+      "run": {
+        "status": "succeeded",
+        "command": [
+          "fake-agent",
+          "/home/me/my_app/.dart_tool/deputy/briefs/cart.md",
+          "/home/me/my_app"
+        ],
+        "exitCode": 0,
+        "costUsd": null,
+        "summary": "Wrote the properties.",
+        "error": null
+      },
+      "changes": [
+        {
+          "path": "test/sheriff/cart_test.dart",
+          "change": "added"
+        }
+      ]
+    }
+  ],
+  "costUsd": null,
+  "next": "deputy verify test/sheriff/cart_test.dart"
+}

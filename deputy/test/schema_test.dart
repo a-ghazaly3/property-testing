@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:deputy/src/errors.dart';
+import 'package:deputy/src/host.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -87,7 +88,70 @@ final _scenarios = <String, Future<Run> Function()>{
     );
   },
   'help-scan': () => deputy(['scan', '--help', '--json']),
+  'generate-custom': () async {
+    final dir = _cartRepo();
+    return _normalized(
+      await deputy(
+        ['generate', 'lib/cart.dart', '--json'],
+        directory: dir.path,
+        processes: _fakeAgent({
+          'test/sheriff/cart_test.dart': 'void main() {}\n',
+        }),
+      ),
+      dir,
+    );
+  },
+  'generate-print': () async {
+    final dir = _cartRepo();
+    return _normalized(
+      await deputy([
+        'generate',
+        'lib/cart.dart',
+        '--agent',
+        'print',
+        '--json',
+      ], directory: dir.path),
+      dir,
+    );
+  },
+  'error-guard-outside-test': () async {
+    final dir = _cartRepo();
+    return _normalized(
+      await deputy(
+        ['generate', 'lib/cart.dart', '--json'],
+        directory: dir.path,
+        processes: _fakeAgent({'lib/cart.dart': 'int total() => 0;\n'}),
+      ),
+      dir,
+    );
+  },
+  'error-git-uncommitted-changes': () async {
+    final dir = _cartRepo();
+    writeFiles(dir, {'lib/cart.dart': '// not committed\n'});
+    return _normalized(
+      await deputy(
+        ['generate', 'lib/cart.dart', '--json'],
+        directory: dir.path,
+        processes: _fakeAgent({}),
+      ),
+      dir,
+    );
+  },
+  'help-generate': () => deputy(['generate', '--help', '--json']),
 };
+
+/// A committed package with `lib/cart.dart`, set up for the custom agent.
+Directory _cartRepo() => gitPackage({
+  'lib/cart.dart': 'int total() => 1;\n',
+  '.gitignore': '.dart_tool/\n',
+}, deputyYaml: 'agent: custom\ncommand: fake-agent {brief} {project}\n');
+
+/// A custom agent that writes [files] into the package, and real git.
+FakeProcessRunner _fakeAgent(Map<String, String> files) =>
+    FakeProcessRunner.withGit((call) async {
+      writeFiles(Directory(call.arguments.last), files);
+      return const ProcessOutput(0, stdout: 'Wrote the properties.\n');
+    });
 
 /// [run] with the temporary package root replaced by [_root].
 Run _normalized(Run run, Directory dir) => Run(
@@ -145,6 +209,7 @@ void main() {
         'deputy.help/1',
         'deputy.init/1',
         'deputy.scan/1',
+        'deputy.generate/1',
       ]) {
         final schema = schemaFor(id);
         expect(schema.title, id);
@@ -231,6 +296,45 @@ void main() {
             (firstFile(document)['candidates']! as List).first
                 as Map<String, Object?>;
         candidate['pattern'] = 'oracle';
+        expect(valid(document), isFalse);
+      });
+    });
+
+    group('reject a generate result', () {
+      Map<String, Object?> recorded(String name) =>
+          jsonDecode(
+                File(p.join(_recorded.path, '$name.json')).readAsStringSync(),
+              )
+              as Map<String, Object?>;
+      Map<String, Object?> firstTarget(Map<String, Object?> document) =>
+          (document['targets']! as List).first as Map<String, Object?>;
+      bool valid(Map<String, Object?> document) =>
+          schemaFor('deputy.generate/1').validate(document).isValid;
+
+      test('that is recorded as valid', () {
+        expect(valid(recorded('generate-custom')), isTrue);
+        expect(valid(recorded('generate-print')), isTrue);
+      });
+
+      test('with a change outside test/', () {
+        final document = recorded('generate-custom');
+        firstTarget(document)['changes'] = [
+          {'path': 'lib/cart.dart', 'change': 'modified'},
+        ];
+        expect(valid(document), isFalse);
+      });
+
+      test('that handed off but lists changes', () {
+        final document = recorded('generate-print');
+        firstTarget(document)['changes'] = [];
+        expect(valid(document), isFalse);
+      });
+
+      test('with a failed run', () {
+        final document = recorded('generate-custom');
+        final run = firstTarget(document)['run']! as Map<String, Object?>;
+        run['status'] = 'failed';
+        run['error'] = 'boom';
         expect(valid(document), isFalse);
       });
     });
