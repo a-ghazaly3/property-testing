@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/generate-1.schema.json",
+  "title": "deputy.generate/1",
+  "description": "What `deputy generate --json` prints on stdout when every agent run finished and the guard found nothing to undo. A guard violation is a deputy.error/1 document instead (guard.outside_test or guard.protected_file, exit 3), and so is a failed agent (agent.failed, exit 4).",
+  "type": "object",
+  "required": ["schema", "package", "agent", "targets", "costUsd", "next"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "deputy.generate/1" },
+    "package": {
+      "type": "object",
+      "required": ["name", "root", "flutter"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "root": {
+          "description": "The package root, as an absolute path.",
+          "type": "string",
+          "minLength": 1
+        },
+        "flutter": {
+          "description": "Whether the pubspec depends on the flutter SDK, so the agent runs `flutter analyze` and `flutter test`.",
+          "type": "boolean"
+        }
+      }
+    },
+    "agent": { "enum": ["claude", "print", "custom"] },
+    "targets": {
+      "description": "One entry per target file, in the order they ran.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/target" }
+    },
+    "costUsd": {
+      "description": "The total cost of the agent runs that report one (claude does), in US dollars, or null when none does.",
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "next": {
+      "description": "The command to run next, e.g. `deputy verify test/sheriff/cart_test.dart`.",
+      "type": "string",
+      "pattern": "^deputy "
+    }
+  },
+  "$defs": {
+    "target": {
+      "type": "object",
+      "required": ["target", "brief", "run", "changes"],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "description": "The file the properties are for, relative to the package root.",
+          "type": "string",
+          "minLength": 1
+        },
+        "brief": {
+          "description": "The brief deputy wrote, relative to the package root.",
+          "type": "string",
+          "pattern": "^\\.dart_tool/deputy/briefs/.+\\.md$"
+        },
+        "run": { "$ref": "#/$defs/run" },
+        "changes": {
+          "description": "The files the agent changed under test/, or null when no agent ran (print).",
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/change" }
+        }
+      },
+      "if": {
+        "properties": { "run": { "properties": { "status": { "const": "handed-off" } } } }
+      },
+      "then": { "properties": { "changes": { "type": "null" } } },
+      "else": { "properties": { "changes": { "type": "array" } } }
+    },
+    "run": {
+      "description": "One agent run.",
+      "type": "object",
+      "required": ["status", "command", "exitCode", "costUsd", "summary", "error"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "description": "succeeded: the agent finished without an error. handed-off: no agent ran (print); deputy wrote the brief for a person to give to one.",
+          "enum": ["succeeded", "handed-off"]
+        },
+        "command": {
+          "description": "The command line deputy ran, or null when it ran none.",
+          "type": ["array", "null"],
+          "items": { "type": "string" },
+          "minItems": 1
+        },
+        "exitCode": { "type": ["integer", "null"] },
+        "costUsd": {
+          "description": "What the run cost in US dollars, when the agent reports it.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "summary": {
+          "description": "The end of the agent's closing message, at most 2000 characters.",
+          "type": ["string", "null"],
+          "maxLength": 2000
+        },
+        "error": {
+          "description": "Always null here: a failed run is reported as an agent.failed error.",
+          "type": "null"
+        }
+      },
+      "if": { "properties": { "status": { "const": "handed-off" } } },
+      "then": {
+        "properties": {
+          "command": { "type": "null" },
+          "exitCode": { "type": "null" },
+          "costUsd": { "type": "null" },
+          "summary": { "type": "null" }
+        }
+      },
+      "else": {
+        "properties": {
+          "command": { "type": "array" },
+          "exitCode": { "type": "integer" }
+        }
+      }
+    },
+    "change": {
+      "type": "object",
+      "required": ["path", "change"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Relative to the package root, with / separators. Always under test/.",
+          "type": "string",
+          "pattern": "^test/"
+        },
+        "change": { "enum": ["added", "modified", "deleted"] }
+      }
+    }
+  }
+}

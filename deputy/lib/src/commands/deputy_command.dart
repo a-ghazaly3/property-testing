@@ -1,6 +1,7 @@
 import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 
+import '../config.dart';
 import '../errors.dart';
 import '../host.dart';
 import '../output.dart';
@@ -63,6 +64,20 @@ abstract class DeputyCommand extends Command<int> {
 
   /// Does the command's work. Throws [DeputyException] to report an error.
   Future<CommandResult> execute();
+
+  /// The `--rounds` option, or `rounds` from [config] without it.
+  int roundsOption(DeputyConfig config) {
+    final text = argResults!.option('rounds');
+    if (text == null) return config.rounds;
+    final rounds = int.tryParse(text);
+    if (rounds == null || rounds < 0) {
+      throw usageError(
+        '--rounds must be a whole number, 0 or more, e.g. `--rounds 3`, but '
+        'it is "$text".',
+      );
+    }
+    return rounds;
+  }
 
   /// A `usage.invalid` error for this command.
   DeputyException usageError(String message) => DeputyException(
