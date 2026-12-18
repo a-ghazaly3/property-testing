@@ -69,7 +69,7 @@ final class Receipt {
   /// The cart's subtotal.
   final int subtotal;
 
-  /// How much the promotion took off.
+  /// How much came off the [subtotal].
   final int discount;
 
   /// The amount to pay.
@@ -95,5 +95,5 @@ Receipt applyPromo(Cart cart, Promo promo) {
   if (!cart.isEmpty && total < minimumCharge) {
     total = minimumCharge;
   }
-  return Receipt(subtotal: subtotal, discount: discount, total: total);
+  return Receipt(subtotal: subtotal, discount: subtotal - total, total: total);
 }
