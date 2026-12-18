@@ -109,7 +109,7 @@ class TypeRules {
   /// final and qualify.
   Culprit? _class(ClassElement element, Culprit? Function(DartType) check) {
     if (element.isSealed) {
-      for (final subtype in element.directSubtypesOfSealed ?? const []) {
+      for (final subtype in directSubtypes(element)) {
         final culprit = check(subtype.thisType);
         if (culprit != null) return culprit;
       }
@@ -127,6 +127,31 @@ class TypeRules {
     final changed = changedInPlace[element];
     if (changed != null) return (type: name, detail: changed);
     return null;
+  }
+
+  /// The classes, enums and mixins in [sealed]'s library that name it as a
+  /// direct supertype (classes, then enums, then mixins): the cases a switch
+  /// over it has to cover.
+  ///
+  /// analyzer 14.8 has this as `ClassElement.directSubtypesOfSealed`, but it
+  /// needs Dart 3.13, and deputy supports Dart 3.11 (D32).
+  static List<InterfaceElement> directSubtypes(ClassElement sealed) {
+    final library = sealed.library;
+    bool names(InterfaceType? type) => type?.element == sealed;
+    return [
+      for (final candidate in <InterfaceElement>[
+        ...library.classes,
+        ...library.enums,
+        ...library.mixins,
+      ])
+        if (candidate != sealed &&
+            (names(candidate.supertype) ||
+                candidate.interfaces.any(names) ||
+                candidate.mixins.any(names) ||
+                (candidate is MixinElement &&
+                    candidate.superclassConstraints.any(names))))
+          candidate,
+    ];
   }
 
   /// The instance fields [element] declares or inherits from the package's

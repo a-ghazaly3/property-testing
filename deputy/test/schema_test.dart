@@ -78,8 +78,9 @@ final _scenarios = <String, Future<Run> Function()>{
   'error-target-syntax-error': () async {
     final dir = package('name: broken\n');
     Directory(p.join(dir.path, 'lib')).createSync();
-    File(p.join(dir.path, 'lib', 'broken.dart'))
-        .writeAsStringSync('int f( => 1;\n');
+    File(
+      p.join(dir.path, 'lib', 'broken.dart'),
+    ).writeAsStringSync('int f( => 1;\n');
     return _normalized(
       await deputy(['scan', 'lib', '--json'], directory: dir.path),
       dir,
@@ -169,17 +170,25 @@ void main() {
     });
 
     test('reject an init result that says added but ran no command', () {
-      final document = jsonDecode(
-        File(p.join(_recorded.path, 'init-created.json')).readAsStringSync(),
-      ) as Map<String, Object?>;
+      final document =
+          jsonDecode(
+                File(
+                  p.join(_recorded.path, 'init-created.json'),
+                ).readAsStringSync(),
+              )
+              as Map<String, Object?>;
       (document['sheriff'] as Map<String, Object?>)['command'] = null;
       expect(schemaFor('deputy.init/1').validate(document).isValid, isFalse);
     });
 
     group('reject a scan result', () {
-      Map<String, Object?> recorded() => jsonDecode(
-        File(p.join(_recorded.path, 'scan-cart.json')).readAsStringSync(),
-      ) as Map<String, Object?>;
+      Map<String, Object?> recorded() =>
+          jsonDecode(
+                File(
+                  p.join(_recorded.path, 'scan-cart.json'),
+                ).readAsStringSync(),
+              )
+              as Map<String, Object?>;
       Map<String, Object?> firstFile(Map<String, Object?> document) =>
           (document['files']! as List).first as Map<String, Object?>;
       bool valid(Map<String, Object?> document) =>
@@ -227,9 +236,13 @@ void main() {
     });
 
     test('reject unknown fields', () {
-      final document = jsonDecode(
-        File(p.join(_recorded.path, 'init-unchanged.json')).readAsStringSync(),
-      ) as Map<String, Object?>;
+      final document =
+          jsonDecode(
+                File(
+                  p.join(_recorded.path, 'init-unchanged.json'),
+                ).readAsStringSync(),
+              )
+              as Map<String, Object?>;
       document['extra'] = true;
       expect(schemaFor('deputy.init/1').validate(document).isValid, isFalse);
     });

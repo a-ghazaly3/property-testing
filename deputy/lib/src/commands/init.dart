@@ -143,8 +143,9 @@ class InitCommand extends DeputyCommand {
     final AgentName configAgent;
     if (existingConfig == null) {
       configAgent = agent ?? AgentName.claude;
-      File(configPath)
-          .writeAsStringSync(DeputyConfig.template(agent: configAgent));
+      File(
+        configPath,
+      ).writeAsStringSync(DeputyConfig.template(agent: configAgent));
       if (configAgent == AgentName.custom) {
         output.log(
           'deputy: set `command` in ${DeputyConfig.fileName} to the command '

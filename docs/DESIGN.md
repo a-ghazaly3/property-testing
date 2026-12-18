@@ -814,8 +814,9 @@ awaiting sign-off.
 | D27 | Agent skills ship inside the sheriff package (`sheriff/skills/`, named `sheriff-…`), are installed with `dart run skills@ get`, and are checked with `skills_lint`. Both skills live in sheriff, so one dependency carries them. | agreed | §7.4, `SPEC.md` §10.3 |
 | D28 | Once a property has failed, its fingerprint goes into `deputy.lock`. Changing it fails `deputy verify` until a person runs `deputy approve`, which only runs in an interactive terminal. | agreed | §7.3, `SPEC.md` §10.2 |
 | D29 | deputy is installed globally (`dart pub global activate`), not added to the app, so its `analyzer` dependency can't clash with the app's dependencies | agreed | §2, `SPEC.md` §6.1 |
-| D30 | sheriff supports Dart 3.5 and later (Flutter 3.24 and later), the lowest SDK a pub workspace member can declare. A CI job tests on 3.5.0. deputy's floor follows its `analyzer` version. | agreed | `SPEC.md` §5 |
+| D30 | sheriff supports Dart 3.5 and later (Flutter 3.24 and later), the lowest SDK a pub workspace member can declare. A CI job tests on 3.5.0. deputy's floor is in D32. | agreed | `SPEC.md` §5 |
 | D31 | v0.1 ships the property-testing core (random and stateful), deputy, and the agent skills. Exhaust, laws, proofs, `sheriff_flutter` and app integration wait until after that package, so the engine stays a base others can build on. | agreed | §9, `PLAN.md` |
+| D32 | The workspace, deputy and `examples/cart` need Dart 3.11 or later, the Dart in Flutter 3.41, so the repo builds with the SDK a Flutter 3.41 developer already has. deputy stays on `analyzer` 14.5, the newest release that supports 3.11, and CI pins Dart 3.11.0. sheriff's own floor stays at 3.5 (D30). | agreed | `SPEC.md` §5 |
 
 ## 11. Open questions
 

@@ -408,7 +408,8 @@ format bumps the version to `sheriff2:`.
 
 ## 5. CI
 
-`.github/workflows/ci.yaml` runs on every PR and on `main`:
+`.github/workflows/ci.yaml` runs on every PR and on `main`. Every job except min-sdk uses Dart 3.11.0,
+the workspace's floor (D32).
 
 | Job | Steps |
 |---|---|

@@ -233,6 +233,7 @@ void main() {
         'invariant year: tested-only',
         'invariant unbox: tested-only',
         'invariant speak: tested-only',
+        'invariant isCash: tested-only',
       ]);
       String why(String name) =>
           _candidate('reach_tested.dart', 'invariant', name)['why']! as String;
@@ -246,6 +247,11 @@ void main() {
       );
       expect(why('unbox'), endsWith('`Box` in `box` (mutable field `value`).'));
       expect(why('speak'), endsWith('`Animal` in `animal` (abstract).'));
+      // The sealed class's own subtypes decide: Voucher implements Payment.
+      expect(
+        why('isCash'),
+        endsWith('Neither enumerable nor provable: `double` in `payment`.'),
+      );
     });
 
     test('impure or async code is never provable', () {
@@ -635,8 +641,9 @@ int smallest() {
       );
       expect(run.error['hint'], contains('`deputy scan lib/`'));
       expect(
-        File(p.join(dir.path, '.dart_tool', 'deputy', 'scan.json'))
-            .existsSync(),
+        File(
+          p.join(dir.path, '.dart_tool', 'deputy', 'scan.json'),
+        ).existsSync(),
         isFalse,
       );
     });

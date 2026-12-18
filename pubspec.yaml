@@ -2,7 +2,7 @@ name: _workspace
 publish_to: none
 
 environment:
-  sdk: ^3.13.7
+  sdk: ^3.11.0
 
 workspace:
   - sheriff

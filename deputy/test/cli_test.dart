@@ -226,27 +226,35 @@ void main() {
           environment: {'NO_COLOR': ''},
         );
 
-    test('--json error: one document on stdout, exit 4', () async {
-      final empty = Directory.systemTemp.createTempSync('deputy_bin_');
-      addTearDown(() => empty.deleteSync(recursive: true));
-      final result = await runBin(['init', '--json'], empty.path);
-      expect(result.exitCode, 4);
-      expect(result.stderr, isEmpty);
-      final run = Run(result.exitCode, result.stdout as String, '', []);
-      expectMatchesSchema(run.json);
-      expect(run.error['code'], 'package.not_found');
-    }, timeout: const Timeout(Duration(minutes: 2)));
+    test(
+      '--json error: one document on stdout, exit 4',
+      () async {
+        final empty = Directory.systemTemp.createTempSync('deputy_bin_');
+        addTearDown(() => empty.deleteSync(recursive: true));
+        final result = await runBin(['init', '--json'], empty.path);
+        expect(result.exitCode, 4);
+        expect(result.stderr, isEmpty);
+        final run = Run(result.exitCode, result.stdout as String, '', []);
+        expectMatchesSchema(run.json);
+        expect(run.error['code'], 'package.not_found');
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
 
-    test('human error: on stderr, no colour, exit 64', () async {
-      final result = await runBin([
-        'brief',
-        'lib/cart.dart',
-      ], Directory.current.path);
-      expect(result.exitCode, 64);
-      expect(result.stdout, isEmpty);
-      expect(result.stderr, startsWith('error[command.not_implemented]: '));
-      expect(result.stderr, isNot(contains('\x1B[')));
-    }, timeout: const Timeout(Duration(minutes: 2)));
+    test(
+      'human error: on stderr, no colour, exit 64',
+      () async {
+        final result = await runBin([
+          'brief',
+          'lib/cart.dart',
+        ], Directory.current.path);
+        expect(result.exitCode, 64);
+        expect(result.stdout, isEmpty);
+        expect(result.stderr, startsWith('error[command.not_implemented]: '));
+        expect(result.stderr, isNot(contains('\x1B[')));
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
   });
 
   test('Host.io reads the real process', () {

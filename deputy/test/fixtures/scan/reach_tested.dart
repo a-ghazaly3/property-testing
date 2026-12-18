@@ -28,3 +28,23 @@ abstract class Animal {
 }
 
 String speak(Animal animal) => animal.sound;
+
+/// A payment is cash or a voucher. A voucher's rate is a double, so a
+/// payment can't be enumerated, even though cash can.
+sealed class Payment {
+  const Payment();
+}
+
+class Cash extends Payment {
+  const Cash(this.cents);
+
+  final int cents;
+}
+
+class Voucher implements Payment {
+  const Voucher(this.rate);
+
+  final double rate;
+}
+
+bool isCash(Payment payment) => payment is Cash;

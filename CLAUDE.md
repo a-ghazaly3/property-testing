@@ -20,7 +20,7 @@ before changing a contract between streams.
 
 ## Layout
 
-A pub workspace (root `pubspec.yaml`, Dart SDK `^3.13.7`):
+A pub workspace (root `pubspec.yaml`, Dart SDK `^3.11.0`, the Dart in Flutter 3.41; D32):
 
 | Directory | Package | Today |
 |---|---|---|
