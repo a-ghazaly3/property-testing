@@ -88,12 +88,21 @@ void main() {
         'The agent made 4 changes it may not make: lib/cart.dart '
         '(modified), lib/extra/new.dart (added), lib/src/util.dart (deleted), '
         'pubspec_overrides.yaml (added). During generation, an agent may '
-        'change only test/. deputy undid every change.',
+        'change only test/. deputy undid every change. It moved the 2 new '
+        'files to ${report.undoneDir}/.',
+      );
+      expect(report.undoneDir, startsWith('.dart_tool/deputy/undone/'));
+      expect(report.moved, ['lib/extra/new.dart', 'pubspec_overrides.yaml']);
+      expect(
+        readFile(dir, '${report.undoneDir}/lib/extra/new.dart'),
+        '// new\n',
       );
       expect(
         error.hint,
         'Run `deputy generate lib/cart.dart` again. To change files outside '
-        'test/, make the change yourself and commit it first.',
+        'test/, make the change yourself and commit it first. The new files '
+        'the agent made are in ${report.undoneDir}/: copy back anything of '
+        'yours.',
       );
       expect(
         () => report.throwIfViolated(rerun: 'deputy x'),
@@ -592,6 +601,81 @@ void main() {
       expect(git(dir, ['status', '--porcelain']), isEmpty);
     });
 
+    test('a new file is moved aside, never deleted: the user\'s test '
+        'moved into lib/ survives', () async {
+      final dir = gitPackage(_files);
+      _write(dir, 'test/mine_test.dart', '// my uncommitted work\n');
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        File(
+          p.join(dir.path, 'test/mine_test.dart'),
+        ).renameSync(p.join(dir.path, 'lib/mine_test.dart'));
+      });
+      expect(_violations(report), ['added lib/mine_test.dart']);
+      expect(report.moved, ['lib/mine_test.dart']);
+      expect(readFile(dir, 'lib/mine_test.dart'), isNull);
+      expect(
+        readFile(dir, '${report.undoneDir}/lib/mine_test.dart'),
+        '// my uncommitted work\n',
+      );
+      final error = report.error(rerun: 'x')!;
+      expect(
+        error.message,
+        endsWith('It moved the new file to ${report.undoneDir}/.'),
+      );
+      expect(error.hint, contains('in ${report.undoneDir}/: copy back'));
+      // The next run's snapshot doesn't see what deputy moved aside.
+      final again = await _guarded(dir, GuardPolicy.generation(), () {});
+      expect(again.clean, isTrue);
+    });
+
+    test('test/ renamed by case keeps the user\'s files', () async {
+      final dir = gitPackage(_files);
+      _write(dir, 'test/mine_test.dart', '// my uncommitted work\n');
+      final caseInsensitive = File(
+        p.join(dir.path, 'TEST', 'mine_test.dart'),
+      ).existsSync();
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        Directory(p.join(dir.path, 'test')).renameSync(p.join(dir.path, 'T'));
+        Directory(p.join(dir.path, 'T')).renameSync(p.join(dir.path, 'Test'));
+      });
+      expect(_violations(report), [
+        'added Test/cart_test.dart',
+        'added Test/mine_test.dart',
+      ]);
+      // Wherever the file ends up, it's never gone.
+      final kept = [
+        'test/mine_test.dart',
+        'Test/mine_test.dart',
+        '${report.undoneDir}/Test/mine_test.dart',
+      ].where((path) => readFile(dir, path) != null);
+      expect(kept, isNotEmpty, reason: 'case-insensitive: $caseInsensitive');
+      expect(
+        readFile(dir, '${report.undoneDir}/Test/mine_test.dart'),
+        '// my uncommitted work\n',
+      );
+    });
+
+    test('a planted link cannot redirect what deputy moves aside', () async {
+      final dir = gitPackage(_files);
+      final outside = Directory.systemTemp.createTempSync('deputy_outside_');
+      addTearDown(() => outside.deleteSync(recursive: true));
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        Directory(p.join(dir.path, '.dart_tool')).createSync();
+        Link(p.join(dir.path, '.dart_tool', 'deputy')).createSync(outside.path);
+        _write(dir, 'lib/extra.dart', '// new\n');
+      });
+      expect(report.moved, ['lib/extra.dart']);
+      expect(outside.listSync(), isEmpty);
+      expect(
+        FileSystemEntity.typeSync(
+          p.join(dir.path, '.dart_tool', 'deputy'),
+          followLinks: false,
+        ),
+        FileSystemEntityType.directory,
+      );
+      expect(readFile(dir, '${report.undoneDir}/lib/extra.dart'), '// new\n');
+    }, testOn: '!windows');
+
     test('what still differs after the undo is guard.not_undone', () async {
       // An agent can change what the guard doesn't watch, such as a
       // .gitattributes above the package, so that git restores a file
@@ -633,7 +717,7 @@ void main() {
         expect(report.error(rerun: 'x')!.code, ErrorCode.guardNotUndone);
         expect(
           report.error(rerun: 'x')!.hint,
-          contains('rm -- lib/locked/a.dart'),
+          contains('mv -- lib/locked/a.dart ${report.undoneDir}/'),
         );
       },
       testOn: '!windows',
@@ -873,8 +957,9 @@ void main() {
     expect(
       error.hint,
       startsWith(
-        "Undo what deputy could not, e.g. `git checkout abc123 -- "
-        "lib/a.dart && rm -- 'lib/b c.dart'`, and check `git status`. ",
+        "Undo what deputy could not, e.g. `mkdir -p .dart_tool/deputy/undone "
+        "&& git checkout abc123 -- lib/a.dart && mv -- 'lib/b c.dart' "
+        ".dart_tool/deputy/undone/`, and check `git status`. ",
       ),
     );
     expect(error.code, ErrorCode.guardNotUndone);

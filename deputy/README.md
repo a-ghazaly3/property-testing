@@ -145,8 +145,9 @@ deputy generate lib/ --agent custom --json
   (and executable bit) of every file in the package, except `.git/` and
   `.dart_tool/` (at any depth) and the package's `build/`. After the run,
   any change outside `test/` is undone: git's files and `HEAD` go back
-  first, then `.gitignore` files, then new files are deleted (never a whole
-  directory), and changed or deleted files come back. A change the agent
+  first, then `.gitignore` files, then new files are moved to
+  `.dart_tool/deputy/undone/<run>/` (never deleted, in case one is your own
+  work the agent moved), and changed or deleted files come back. A change the agent
   staged or committed is taken out of the index too, and a ref it created or
   moved is deleted or moved back. deputy then checks
   again, reports each change, and exits with 3: `guard.outside_test`,

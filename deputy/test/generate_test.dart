@@ -38,6 +38,15 @@ FakeProcessRunner _agent(
   return ProcessOutput(exitCode, stdout: '$say\n', stderr: 'agent failed\n');
 });
 
+/// The one folder deputy moved new files into, relative to [dir].
+String _undone(Directory dir) {
+  final runs = Directory(
+    p.join(dir.path, '.dart_tool', 'deputy', 'undone'),
+  ).listSync();
+  expect(runs, hasLength(1));
+  return p.posix.join('.dart_tool/deputy/undone', p.basename(runs.single.path));
+}
+
 void main() {
   group('a fake agent that edits lib/', () {
     test('is undone, and deputy exits with 3', () async {
@@ -59,13 +68,17 @@ void main() {
         run.error['message'],
         'The agent made 2 changes it may not make: lib/cart.dart '
         '(modified), lib/helper.dart (added). During generation, an agent may '
-        'change only test/. deputy undid every change.',
+        'change only test/. deputy undid every change. It moved the new file '
+        'to ${_undone(dir)}/.',
       );
       expect(
         run.error['hint'],
         'Run `deputy generate lib/cart.dart --agent custom` again. To change '
-        'files outside test/, make the change yourself and commit it first.',
+        'files outside test/, make the change yourself and commit it first. '
+        'The new file the agent made is in ${_undone(dir)}/: copy back '
+        'anything of yours.',
       );
+      expect(readFile(dir, '${_undone(dir)}/lib/helper.dart'), '// new\n');
       expect(readFile(dir, 'lib/cart.dart'), _cart);
       expect(readFile(dir, 'lib/helper.dart'), isNull);
       expect(readFile(dir, 'test/sheriff/cart_test.dart'), isNotNull);

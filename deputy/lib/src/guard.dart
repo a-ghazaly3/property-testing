@@ -209,6 +209,8 @@ class GuardReport {
     this.restored = const [],
     this.cleared = const [],
     this.violations = const [],
+    this.undoneDir = '.dart_tool/deputy/undone',
+    this.moved = const [],
   });
 
   final GuardPolicy policy;
@@ -235,6 +237,15 @@ class GuardReport {
 
   /// The changes the policy doesn't allow. deputy undid each one it could.
   final List<GuardViolation> violations;
+
+  /// Where deputy moves the new files it undoes, relative to the package
+  /// root: `.dart_tool/deputy/undone/<run>`. It never deletes them, since a
+  /// "new" file may be the user's own work the agent moved, e.g. from
+  /// `test/` into `lib/`.
+  final String undoneDir;
+
+  /// The paths deputy moved into [undoneDir].
+  final List<String> moved;
 
   bool get clean => violations.isEmpty;
 
@@ -284,13 +295,27 @@ class GuardReport {
         '${left.map((v) => '${v.change.path} (${v.notUndone})').join(', ')}.',
       );
     }
+    final keep = moved.isEmpty
+        ? ''
+        : ' The new ${moved.length == 1 ? 'file the agent made is' : 'files '
+                        'the agent made are'} in $undoneDir/: copy back anything '
+              'of yours.';
+    if (moved.isNotEmpty) {
+      message.write(
+        ' It moved ${moved.length == 1 ? 'the new file' : 'the '
+                  '${moved.length} new files'} to $undoneDir/.',
+      );
+    }
 
+    final aside = _quote(undoneDir);
     final restore = [
+      if (left.any((v) => v.fix == null && v.change.kind == ChangeKind.added))
+        'mkdir -p $aside',
       for (final v in left)
         if (v.fix != null)
           v.fix!
         else if (v.change.kind == ChangeKind.added)
-          'rm -- ${_quote(v.change.path)}'
+          'mv -- ${_quote(v.change.path)} $aside/'
         else
           'git checkout $head -- ${_quote(v.change.path)}',
     ];
@@ -304,16 +329,17 @@ class GuardReport {
     final hint = switch (code) {
       ErrorCode.guardNotUndone =>
         'Undo what deputy could not, e.g. `${restore.join(' && ')}`, and '
-            'check `git status`. Then run `$rerun` again.',
+            'check `git status`.$keep Then run `$rerun` again.',
       ErrorCode.guardProtectedFile =>
         '${_join(policy.protected.toList()..sort())} change only through '
-            '`deputy verify` and `deputy approve`. Run `$rerun` again.',
+            '`deputy verify` and `deputy approve`.$keep Run `$rerun` again.',
       ErrorCode.guardGitChanged =>
-        'Agents only write files; git is up to you. Run `$rerun` again.',
+        'Agents only write files; git is up to you.$keep Run `$rerun` '
+            'again.',
       _ =>
         'Run `$rerun` again. To change files outside '
             '${policy.allowedText}, make the change yourself and commit it '
-            'first.',
+            'first.$keep',
     };
     return DeputyException(code, message.toString(), hint: hint);
   }
@@ -348,6 +374,8 @@ class GuardReport {
 
   Map<String, Object?> toJson() => {
     'phase': policy.phase,
+    'undoneDir': undoneDir,
+    'moved': moved,
     'allowed': [for (final c in allowed) c.toJson()],
     'ignored': [for (final c in ignored) c.toJson()],
     'restored': [for (final c in restored) c.toJson()],
@@ -440,6 +468,22 @@ class Guard {
   final Map<String, String> _index;
   final _GitFiles _gitFiles;
   final Map<String, String> _refs;
+
+  /// Where new files go, relative to the package root.
+  late final String _undoneDir = () {
+    final now = DateTime.now().toUtc();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final stamp =
+        '${now.year}${two(now.month)}${two(now.day)}-'
+        '${two(now.hour)}${two(now.minute)}${two(now.second)}-'
+        '${now.millisecond.toString().padLeft(3, '0')}';
+    var dir = '.dart_tool/deputy/undone/$stamp';
+    for (var n = 2; Directory(p.join(_root, dir)).existsSync(); n++) {
+      dir = '.dart_tool/deputy/undone/$stamp-$n';
+    }
+    return dir;
+  }();
+  final _moved = <String>[];
 
   String get _root => git.root;
 
@@ -578,7 +622,7 @@ class Guard {
       (ignoredNow.contains(change.path) ? kept : delete).add(change);
     }
     for (final change in delete) {
-      add(violation(change, _delete(change.path)));
+      add(violation(change, _moveAside(change.path)));
     }
     for (final change in cleared) {
       final reason = _delete(change.path);
@@ -587,6 +631,29 @@ class Guard {
     _removeNewEmptyDirectories([
       for (final c in [...delete, ...cleared]) c.path,
     ]);
+    // An unreadable directory deputy couldn't move needs a chmod first.
+    for (final change in delete) {
+      final v = violations[change.path];
+      if (v != null &&
+          !v.undone &&
+          (now.files[change.path]?.fingerprint.startsWith(
+                unreadableDirectory,
+              ) ??
+              false)) {
+        final path = _quote(change.path);
+        add(
+          GuardViolation(
+            v.change,
+            rule: v.rule,
+            notUndone: v.notUndone,
+            detail: v.detail,
+            fix:
+                'chmod -R u+rwx -- $path && mkdir -p ${_quote(_undoneDir)} '
+                '&& mv -- $path ${_quote(_undoneDir)}/',
+          ),
+        );
+      }
+    }
     // 3c. Then bring back what was changed or deleted.
     final others = [
       for (final c in restore)
@@ -598,7 +665,11 @@ class Guard {
       add(violation(change, reason));
     }
     for (final change in toolConfigs) {
-      final reason = _restoreCopy(change.path, _copies[change.path]);
+      final reason = _restoreCopy(
+        change.path,
+        _copies[change.path],
+        aside: false,
+      );
       if (reason != null) add(violation(change, reason));
     }
 
@@ -667,6 +738,8 @@ class Guard {
       cleared: cleared..sort(byPath),
       violations: violations.values.toList()
         ..sort((a, b) => byPath(a.change, b.change)),
+      undoneDir: _undoneDir,
+      moved: _moved..sort(),
     );
   }
 
@@ -710,6 +783,67 @@ class Guard {
     );
   }
 
+  /// Moves [path] into [_undoneDir], keeping its place in the package
+  /// (`lib/x.dart` goes to `<undone>/lib/x.dart`). An empty directory is
+  /// just removed. Returns why it failed, or null.
+  String? _moveAside(String path) {
+    final source = p.join(_root, path);
+    final type = FileSystemEntity.typeSync(source, followLinks: false);
+    if (type == FileSystemEntityType.notFound) return null;
+    if (type == FileSystemEntityType.directory) {
+      try {
+        Directory(source).deleteSync(); // only when it's empty
+        return null;
+      } on FileSystemException {
+        // Not empty, or unreadable: move it whole.
+      }
+    }
+    final problem = _makeUndoneDir();
+    if (problem != null) return problem;
+    final target = p.join(_root, _undoneDir, path);
+    try {
+      Directory(p.dirname(target)).createSync(recursive: true);
+      switch (type) {
+        case FileSystemEntityType.directory:
+          Directory(source).renameSync(target);
+        case FileSystemEntityType.link:
+          Link(source).renameSync(target);
+        default:
+          File(source).renameSync(target);
+      }
+      _moved.add(path);
+      return null;
+    } on FileSystemException catch (e) {
+      return e.osError?.message ?? e.message;
+    }
+  }
+
+  /// Creates [_undoneDir], making sure no part of it is a link an agent
+  /// planted to send the files elsewhere. Returns why it failed, or null.
+  String? _makeUndoneDir() {
+    var dir = '';
+    for (final part in p.posix.split(_undoneDir)) {
+      dir = dir.isEmpty ? part : '$dir/$part';
+      final path = p.join(_root, dir);
+      try {
+        switch (FileSystemEntity.typeSync(path, followLinks: false)) {
+          case FileSystemEntityType.directory:
+            continue;
+          case FileSystemEntityType.link:
+            Link(path).deleteSync();
+            Directory(path).createSync();
+          case FileSystemEntityType.notFound:
+            Directory(path).createSync();
+          default:
+            return '$dir is in the way of $_undoneDir';
+        }
+      } on FileSystemException catch (e) {
+        return e.osError?.message ?? e.message;
+      }
+    }
+    return null;
+  }
+
   /// Restores each of [changes]: from a copy when deputy took one, otherwise
   /// from git. Returns each change with why it failed, or null.
   Future<Map<FileChange, String?>> _restoreAll(List<FileChange> changes) async {
@@ -731,15 +865,17 @@ class Guard {
     return results;
   }
 
-  /// Puts [path] back as it was: [copy], or absent when null. Returns why it
+  /// Puts [path] back as it was: [copy], or absent when null (what's there
+  /// now is moved aside, or deleted with [aside] false). Returns why it
   /// failed, or null.
-  String? _restoreCopy(String path, _Copy? copy) {
-    if (copy == null) return _delete(path);
+  String? _restoreCopy(String path, _Copy? copy, {bool aside = true}) {
+    String? clear() => aside ? _moveAside(path) : _delete(path);
+    if (copy == null) return clear();
     final target = p.join(_root, path);
     final type = FileSystemEntity.typeSync(target, followLinks: false);
     if (type != FileSystemEntityType.notFound &&
         type != FileSystemEntityType.file) {
-      final reason = _delete(path);
+      final reason = clear();
       if (reason != null) return reason;
     }
     return copy.write(target);

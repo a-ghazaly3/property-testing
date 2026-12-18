@@ -721,8 +721,11 @@ get the agent's cost and the violations.
   2. `HEAD` (`git symbolic-ref`), then every ref that changed (`git update-ref`, or
      `git update-ref -d` for a new one);
   3. `.gitignore` and `.gitattributes` files;
-  4. new paths are deleted, never recursively: a directory goes only once it is empty, and
-     directories the run created go with the files in them;
+  4. new paths are moved to `.dart_tool/deputy/undone/<run>/`, keeping their place in the package
+     (`lib/x.dart` goes to `<run>/lib/x.dart`), never deleted: a "new" file may be the user's own
+     uncommitted work that the agent moved, e.g. from `test/` into `lib/`. An empty directory the
+     run created is removed. The message and the hint name the folder. No part of that folder may
+     be a link (a planted one is replaced by a directory);
   5. changed and deleted files come back: from a copy taken before the run when the file had
      uncommitted changes, is protected or is a watched ignored file, otherwise with
      `git checkout <commit> -- <path>` from the commit `HEAD` named before the run;
