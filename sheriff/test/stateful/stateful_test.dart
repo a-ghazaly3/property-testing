@@ -110,6 +110,21 @@ void main() {
       expect(behaviour.ran, ['push(5)', 'pop']);
     });
 
+    test('a misuse in a shrink candidate rejects it, and keeps the failure',
+        () async {
+      // Once the first failure is found, every case that leaves its steps
+      // gets stuck with no enabled action. Shrink candidates do, and their
+      // misuse must not replace the failure the generated case found.
+      final behaviour = _StuckWhenShrunk();
+      final failure = await _fail(behaviour, seed: 1);
+      expect(behaviour.original, isNotNull);
+      expect(behaviour.stuck, greaterThan(0));
+      expect(
+        _reportLines(failure.message!).last,
+        startsWith("  invariant 'small' failed after step "),
+      );
+    });
+
     test('no enabled action is a misuse that shows the model', () async {
       await expectLater(
         runStateful(
@@ -676,6 +691,58 @@ final class _StackBehaviour extends Behaviour<_StackModel, _Stack> {
 
   @override
   List<Invariant<_StackModel, _Stack>> get properties => [];
+}
+
+class _History {
+  int total = 0;
+  final List<int> by = [];
+}
+
+final class _StuckWhenShrunk extends Behaviour<_History, _History> {
+  /// The `by` values of the first failing case.
+  List<int>? original;
+  int stuck = 0;
+
+  bool _onOriginalPath(_History model) {
+    final first = original;
+    if (first == null) return true;
+    for (var i = 0; i < model.by.length; i++) {
+      if (i >= first.length || model.by[i] != first[i]) {
+        stuck++;
+        return false;
+      }
+    }
+    return true;
+  }
+
+  @override
+  Harness<_History> get harness => Harness(create: _History.new);
+
+  @override
+  _History initial() => _History();
+
+  @override
+  List<Action<_History, _History>> get actions => [
+        action('inc',
+            precondition: _onOriginalPath,
+            args: (t) => t.draw(integers(min: 1, max: 10), label: 'by'),
+            run: (sut, by) => sut.total += by,
+            update: (model, by) {
+              model
+                ..total += by
+                ..by.add(by);
+            }),
+      ];
+
+  @override
+  List<Invariant<_History, _History>> get properties => [
+        Invariant('small', (model, sut) {
+          if (model.total > 20) {
+            original ??= List.of(model.by);
+            throw StateError('big');
+          }
+        }),
+      ];
 }
 
 final class _StuckBehaviour extends Behaviour<_Items, List<int>> {

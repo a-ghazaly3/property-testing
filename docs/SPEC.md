@@ -308,7 +308,11 @@ sealed class Choice { }  // IntegerChoice(min, max, value, unbounded)
   than 8,192 choices stops as an *overrun* and counts as invalid.
 - **Failure.** A body that throws, or a law that returns false, makes the case *interesting*.
   During shrinking, a candidate counts only if it fails with the same exception type as the
-  original. This stops the shrinker from sliding onto a different bug.
+  original, and, in a stateful property, in the same check (§2.5). This stops the shrinker from
+  sliding onto a different bug.
+- **Misuse.** A misuse error (§10.1) fails the test at once during generation, and when replaying a
+  reproduce string. During shrinking, a candidate that hits one is rejected instead, so the
+  failure the generated case found is the one reported.
 - **Reporting a failure.** sheriff runs the shrunk case once more to get a fresh error and stack
   trace. It then throws a `PropertyFailure` whose message is the original error followed by the
   §4.1 report, using `Error.throwWithStackTrace` with the original stack.
