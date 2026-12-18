@@ -210,8 +210,8 @@ final class _Shrink {
       if (now is! IntegerChoice) return true;
       best = now.value;
     }
-    while (_budget && (best - other).abs() > 1) {
-      final mid = other + (best - other) ~/ 2;
+    while (_budget && _moreThanOneApart(best, other)) {
+      final mid = _between(other, best);
       if (mid == best || mid == other) break;
       final current = choices.elementAtOrNull(index);
       if (current is! IntegerChoice) return accepted;
@@ -515,4 +515,24 @@ int _room(IntegerChoice target, int amount) {
 bool _sumIsExact(int a, int b) {
   final sum = a + b;
   return sum - a == b && sum - b == a;
+}
+
+/// Whether [a] and [b] are more than 1 apart.
+///
+/// `(a - b).abs()` overflows when the two have opposite signs and a large gap,
+/// such as the smallest `int` and 0, so that case doesn't subtract. Values of
+/// the same sign subtract without overflow.
+bool _moreThanOneApart(int a, int b) {
+  if ((a < 0) == (b < 0)) return (a - b).abs() > 1;
+  // Opposite signs: the gap is at least 1, and exactly 1 only for -1 and 0.
+  return !(a == -1 && b == 0 || a == 0 && b == -1);
+}
+
+/// A value between [from] and [to], rounded toward [from], without overflow.
+///
+/// Values of opposite sign add without overflow, and values of the same sign
+/// subtract without it.
+int _between(int from, int to) {
+  if ((from < 0) == (to < 0)) return from + (to - from) ~/ 2;
+  return (from + to) ~/ 2;
 }

@@ -103,6 +103,30 @@ void main() {
     expect(failure.message, contains('shrunk 0 times.'));
     expect(failure.message, isNot(contains('  n = 0')));
   });
+
+  // Edge bias often starts a failing case at the smallest int. Measuring the
+  // gap to the simplest value (0) as `best - other` overflows there, so the
+  // search must not subtract values of opposite sign. Seed 9 starts at the
+  // smallest int.
+  test('an integer that starts at the smallest int still shrinks', () async {
+    for (var seed = 1; seed <= 40; seed++) {
+      final failure = await _fail(
+        'below a large negative bound',
+        (t) {
+          final x = t.draw(integers(), label: 'x');
+          if (x > -1000000) return;
+          throw StateError('too small');
+        },
+        runs: 200,
+        seed: seed,
+      );
+      expect(
+        failure.message,
+        contains('  x = -1000000\n'),
+        reason: 'seed $seed',
+      );
+    }
+  });
 }
 
 Future<PropertyFailure> _fail(
