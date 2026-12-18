@@ -52,11 +52,15 @@ class CustomAdapter implements AgentAdapter {
     required String briefPath,
     required String packageRoot,
   }) => [
+    // One pass, so a path that holds `{project}` isn't substituted again.
     for (final word in words)
-      word
-          .replaceAll('{brief}', briefPath)
-          .replaceAll('{project}', packageRoot),
+      word.replaceAllMapped(
+        _placeholder,
+        (m) => m[0] == '{brief}' ? briefPath : packageRoot,
+      ),
   ];
+
+  static final _placeholder = RegExp(r'\{brief\}|\{project\}');
 
   @override
   Future<AgentRun> run({
@@ -177,7 +181,11 @@ List<String> splitCommand(String command) {
       if (!closed) throw _unclosed(command, '"');
     } else if (c == r'\') {
       inWord = true;
-      if (i + 1 < command.length) word.write(command[i + 1]);
+      if (i + 1 < command.length) {
+        // `cat\ {brief}` is one word with a space in it: a script.
+        hasSpace |= RegExp(r'\s').hasMatch(command[i + 1]);
+        word.write(command[i + 1]);
+      }
       i += 2;
     } else if (special.contains(c) || (c == '~' && !inWord)) {
       throw _needsShell(command, c);

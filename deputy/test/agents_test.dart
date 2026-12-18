@@ -259,6 +259,20 @@ void main() {
       expect(run.costUsd, isNull);
     });
 
+    test('substitutes in one pass: a path may hold {project}', () async {
+      final processes = FakeProcessRunner(
+        onRun: (_) async => const ProcessOutput(0),
+      );
+      await CustomAdapter.fromConfig(
+        processes,
+        'my-agent {brief} {project}',
+      ).run(briefPath: '/x/{project}/b.md', packageRoot: '/pkg/{brief}');
+      expect(processes.calls.single.arguments, [
+        '/x/{project}/b.md',
+        '/pkg/{brief}',
+      ]);
+    });
+
     test('a non-zero exit fails with what the agent printed', () async {
       final adapter = CustomAdapter.fromConfig(
         FakeProcessRunner(
@@ -345,6 +359,8 @@ void main() {
         '   ': 'is empty',
         "sh -c 'agent {brief}'": 'puts {brief} inside the quoted text',
         'sh -c "agent --dir {project}"': 'puts {project} inside',
+        r'sh -c cat\ {brief}': 'puts {brief} inside the quoted text',
+        'sh -c agent\\\t{brief}': 'puts {brief} inside the quoted text',
       };
       invalid.forEach((command, problem) {
         test('rejects $command', () {
