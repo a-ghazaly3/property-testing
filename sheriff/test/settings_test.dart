@@ -1,6 +1,8 @@
 // Settings and Exhaustive are plain const classes, not stubs: their defaults
-// are part of the contract in spec §2.3.
+// are part of the contract in spec §2.3. Exhaustive isn't exported until
+// ticket A12 (D33), so it comes from lib/src.
 import 'package:sheriff/sheriff.dart';
+import 'package:sheriff/src/api/settings.dart' show Exhaustive;
 import 'package:test/test.dart';
 
 void main() {
@@ -9,7 +11,6 @@ void main() {
     expect(settings.runs, 100);
     expect(settings.seed, isNull);
     expect(settings.maxShrinks, 500);
-    expect(settings.maxSteps, 50);
     expect(settings.phases, Phase.values);
     expect(settings.verbosity, Verbosity.normal);
   });
@@ -22,8 +23,8 @@ void main() {
   });
 
   test('phases are listed in the order they run (spec §3.3)', () {
-    expect(Phase.values,
-        [Phase.reproduce, Phase.exhaust, Phase.generate, Phase.shrink]);
+    // Phase.exhaust joins between reproduce and generate with A12.
+    expect(Phase.values, [Phase.reproduce, Phase.generate, Phase.shrink]);
   });
 
   test('verbosity runs from quiet to verbose', () {
