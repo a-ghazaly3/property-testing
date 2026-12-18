@@ -79,7 +79,7 @@ void main() {
       '"evidence":{"cases":36,"invalid":0,"seed":"4f2a9c11","platform":"js",'
       '"exhaustive":null},"failure":{"error":"Expected: <= 5 Actual: 6",'
       '"errorType":"String","counterexample":[{"label":"xs","value":"[0, -1]"}],'
-      '"steps":null,"notes":[],"casesBeforeFailure":37,"shrinks":112,'
+      '"steps":null,"stepFailure":null,"notes":[],"casesBeforeFailure":37,"shrinks":112,'
       '"reproduce":"sheriff1:AAEC"},"statistics":{"collect":{},"classify":{},'
       '"cover":[]},"healthCheck":null}',
     );
@@ -129,6 +129,7 @@ void main() {
         {'label': 'n', 'value': '0'},
       ],
       'steps': null,
+      'stepFailure': null,
       'notes': <Object?>[],
       'casesBeforeFailure': 1,
       'shrinks': 0,
