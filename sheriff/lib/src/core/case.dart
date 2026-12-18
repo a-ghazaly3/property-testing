@@ -165,22 +165,41 @@ final class ConcreteTestCase implements TestCase {
   ///
   /// [edgeBias] is the chance that a random integer or float draw picks an
   /// edge value: [earlyEdgeBias] in the first 10% of a run's cases, and
-  /// [lateEdgeBias] after (spec §3.2). [prefix] must not change while the
-  /// case runs.
-  ConcreteTestCase(
-      {List<Choice<Object>> prefix = const [], Prng? prng, this.edgeBias = 0})
-      : _prefix = prefix,
+  /// [lateEdgeBias] after (spec §3.2). [collectionMean] is the target mean
+  /// length for lists, sets, maps and strings: 2 for the first 10% of cases,
+  /// then growing to 20. [prefix] must not change while the case runs.
+  ConcreteTestCase({
+    List<Choice<Object>> prefix = const [],
+    Prng? prng,
+    this.edgeBias = 0,
+    this.collectionMean = 2,
+  })  : _prefix = prefix,
         _prng = prng {
     if (!(edgeBias >= 0 && edgeBias <= 1)) {
       throw ArgumentError.value(
-          edgeBias, 'edgeBias', 'must be from 0 to 1, e.g. lateEdgeBias');
+        edgeBias,
+        'edgeBias',
+        'must be from 0 to 1, e.g. lateEdgeBias',
+      );
+    }
+    if (!(collectionMean >= 0 && collectionMean.isFinite)) {
+      throw ArgumentError.value(
+        collectionMean,
+        'collectionMean',
+        'must be zero or greater and finite, e.g. 2',
+      );
     }
   }
 
   /// A case for the generate phase: every choice comes from [prng], and an
   /// integer or float draw picks an edge value with probability [edgeBias].
-  ConcreteTestCase.generate(Prng prng, {required double edgeBias})
-      : this(prng: prng, edgeBias: edgeBias);
+  ///
+  /// [collectionMean] is the target mean length for collections (spec §3.2).
+  ConcreteTestCase.generate(
+    Prng prng, {
+    required double edgeBias,
+    double collectionMean = 2,
+  }) : this(prng: prng, edgeBias: edgeBias, collectionMean: collectionMean);
 
   /// A case that replays [prefix], clamping values that no longer fit, and
   /// takes the simplest value for every choice past its end.
@@ -198,15 +217,23 @@ final class ConcreteTestCase implements TestCase {
   static ConcreteTestCase of(TestCase t) {
     if (t is ConcreteTestCase) return t;
     throw ArgumentError.value(
-        t,
-        't',
-        'is not a test case sheriff made. Draw through the test case that '
-            'sheriff passes to the property body, with '
-            "`t.draw(generator, label: 'x')`, and don't implement TestCase.");
+      t,
+      't',
+      'is not a test case sheriff made. Draw through the test case that '
+          'sheriff passes to the property body, with '
+          "`t.draw(generator, label: 'x')`, and don't implement TestCase.",
+    );
   }
 
   /// The chance that a random integer or float draw picks an edge value.
   final double edgeBias;
+
+  /// The target mean length for lists, sets, maps and strings (spec §3.2).
+  ///
+  /// Generators read it when they draw the "continue?" boolean. The runner
+  /// sets it to 2 for the first 10% of cases and then grows it linearly to
+  /// 20. It does not change the choices of a case that has already started.
+  final double collectionMean;
 
   final List<Choice<Object>> _prefix;
   final Prng? _prng;
@@ -220,6 +247,7 @@ final class ConcreteTestCase implements TestCase {
   final List<({String label, Object? value})> _collected = [];
   final Map<String, bool> _classified = {};
   final Map<String, ({double percent, bool hit})> _covered = {};
+  final List<({String label, String hint})> _unbounded = [];
 
   CaseStatus _status = CaseStatus.valid;
   bool _finished = false;
@@ -260,6 +288,15 @@ final class ConcreteTestCase implements TestCase {
   /// How the case ended, or [CaseStatus.valid] while it runs.
   CaseStatus get status => _status;
 
+  /// Draws that can't be exhausted, in the order they were made.
+  ///
+  /// Each entry is the open span's label and a hint naming the bound to
+  /// add, such as `give maxLength`. The exhaust phase (spec §3.4, §3.6)
+  /// reads this. A generator calls [noteUnboundedDraw] while its span is
+  /// open.
+  List<({String label, String hint})> get unboundedDraws =>
+      UnmodifiableListView(_unbounded);
+
   /// Whether [finish] has been called.
   bool get isFinished => _finished;
 
@@ -275,10 +312,17 @@ final class ConcreteTestCase implements TestCase {
   ///
   /// Throws an [ArgumentError] when [min] is greater than [max]. Generators
   /// check their bounds first, with a message for the user.
-  int drawInteger({int? min, int? max}) {
+  ///
+  /// [choose], when given, picks the value in generate mode instead of the
+  /// edge-biased draw. Replay and the simplest-value fill ignore it, and the
+  /// result is still clamped into range. `sampled` and `oneOf` use it so a
+  /// weighted or uniform index is recorded as an integer choice.
+  int drawInteger({int? min, int? max, int Function(Prng prng)? choose}) {
     if (min != null && max != null && min > max) {
-      throw ArgumentError('drawInteger: min ($min) is greater than max ($max). '
-          'Check the bounds before drawing.');
+      throw ArgumentError(
+        'drawInteger: min ($min) is greater than max ($max). '
+        'Check the bounds before drawing.',
+      );
     }
     _beforeChoice();
     final template = IntegerChoice(0, min: min, max: max);
@@ -290,7 +334,9 @@ final class ConcreteTestCase implements TestCase {
           ? template.clamp(previous.value)
           : template.simplest;
     } else if (prng != null) {
-      value = randomInteger(prng, template, edgeBias);
+      value = choose == null
+          ? randomInteger(prng, template, edgeBias)
+          : template.clamp(choose(prng));
     } else {
       value = template.simplest;
     }
@@ -340,20 +386,28 @@ final class ConcreteTestCase implements TestCase {
   ///
   /// Throws an [ArgumentError] when a bound is NaN, or when [min] is greater
   /// than [max].
-  double drawFloat(
-      {double? min,
-      double? max,
-      bool allowNaN = false,
-      bool allowInfinity = false}) {
+  double drawFloat({
+    double? min,
+    double? max,
+    bool allowNaN = false,
+    bool allowInfinity = false,
+  }) {
     if ((min?.isNaN ?? false) || (max?.isNaN ?? false)) {
       throw ArgumentError('drawFloat: a bound is NaN (min: $min, max: $max).');
     }
-    final template = FloatChoice(0.0,
-        min: min, max: max, allowNaN: allowNaN, allowInfinity: allowInfinity);
+    final template = FloatChoice(
+      0.0,
+      min: min,
+      max: max,
+      allowNaN: allowNaN,
+      allowInfinity: allowInfinity,
+    );
     if (template.lower.compareTo(template.upper) > 0) {
-      throw ArgumentError('drawFloat: min ($min) is greater than max ($max), '
-          'or the range holds no value allowInfinity: $allowInfinity permits. '
-          'Check the bounds before drawing.');
+      throw ArgumentError(
+        'drawFloat: min ($min) is greater than max ($max), '
+        'or the range holds no value allowInfinity: $allowInfinity permits. '
+        'Check the bounds before drawing.',
+      );
     }
     _beforeChoice();
     final previous = _replayed();
@@ -391,6 +445,17 @@ final class ConcreteTestCase implements TestCase {
       throw StateError('stopSpan() without a matching startSpan(label).');
     }
     _openSpans.removeLast()._end = _choices.length;
+  }
+
+  /// Records that the draw whose span is open can't be exhausted.
+  ///
+  /// [hint] names the bound to add, for example `give maxLength`. The label
+  /// is the innermost open span, or `draw` when none is open. Call it from
+  /// [Generator.generate], which runs inside the draw's span.
+  void noteUnboundedDraw(String hint) {
+    _checkNotFinished();
+    final label = _openSpans.isEmpty ? 'draw' : _openSpans.last.label;
+    _unbounded.add((label: label, hint: hint));
   }
 
   /// Rejects this case: marks it [CaseStatus.invalid] and throws [StopCase].
@@ -470,8 +535,10 @@ final class ConcreteTestCase implements TestCase {
   @override
   void cover(double percent, bool condition, String label) {
     final previous = _covered[label];
-    _covered[label] =
-        (percent: percent, hit: (previous?.hit ?? false) || condition);
+    _covered[label] = (
+      percent: percent,
+      hit: (previous?.hit ?? false) || condition,
+    );
   }
 
   // ---------------------------------------------------------------------
@@ -500,11 +567,13 @@ final class ConcreteTestCase implements TestCase {
 
   void _checkNotFinished() {
     if (_finished) {
-      throw StateError('A test case was used after it ended: a draw or '
-          'assume ran after the property body returned. Await everything '
-          'inside the property body, so it all runs before the body '
-          'returns:\n'
-          '    await later(t);   // not: later(t);');
+      throw StateError(
+        'A test case was used after it ended: a draw or '
+        'assume ran after the property body returned. Await everything '
+        'inside the property body, so it all runs before the body '
+        'returns:\n'
+        '    await later(t);   // not: later(t);',
+      );
     }
   }
 

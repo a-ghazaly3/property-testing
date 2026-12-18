@@ -1,4 +1,9 @@
+import '../core/case.dart';
+import '../core/test_case.dart';
+import '../random/prng.dart';
 import 'generator.dart';
+import 'misuse.dart';
+import 'weights.dart';
 
 /// A generator that always produces [value].
 ///
@@ -9,7 +14,7 @@ import 'generator.dart';
 /// final xs = t.draw(oneOf([just(<int>[]), lists(integers(), minLength: 1)]),
 ///     label: 'xs');
 /// ```
-Generator<T> just<T>(T value) => throw UnimplementedError('just');
+Generator<T> just<T>(T value) => _Just(value);
 
 /// A generator that picks one of [values].
 ///
@@ -26,8 +31,16 @@ Generator<T> just<T>(T value) => throw UnimplementedError('just');
 ///
 /// Throws an [ArgumentError] when [values] is empty, or when [weights] has a
 /// different length from [values].
-Generator<T> sampled<T>(List<T> values, {List<double>? weights}) =>
-    throw UnimplementedError('sampled');
+Generator<T> sampled<T>(List<T> values, {List<double>? weights}) {
+  if (values.isEmpty) {
+    misuse('sampled([]) has no values to pick from.', 'sampled([0, 1])');
+  }
+  checkWeights('sampled', values.length, weights);
+  return _Sampled(
+    List<T>.of(values),
+    weights == null ? null : List<double>.of(weights),
+  );
+}
 
 /// A generator that picks one of an enum's [values], usually `E.values`.
 ///
@@ -40,8 +53,12 @@ Generator<T> sampled<T>(List<T> values, {List<double>? weights}) =>
 /// ```
 ///
 /// Throws an [ArgumentError] when [values] is empty.
-Generator<E> enums<E extends Enum>(List<E> values) =>
-    throw UnimplementedError('enums');
+Generator<E> enums<E extends Enum>(List<E> values) {
+  if (values.isEmpty) {
+    misuse('enums([]) has no values to pick from.', 'enums(Promo.values)');
+  }
+  return _Enums(List<E>.of(values));
+}
 
 /// A generator that picks one of [generators], then draws from it.
 ///
@@ -58,8 +75,19 @@ Generator<E> enums<E extends Enum>(List<E> values) =>
 ///
 /// Throws an [ArgumentError] when [generators] is empty, or when [weights]
 /// has a different length from [generators].
-Generator<T> oneOf<T>(List<Generator<T>> generators, {List<double>? weights}) =>
-    throw UnimplementedError('oneOf');
+Generator<T> oneOf<T>(List<Generator<T>> generators, {List<double>? weights}) {
+  if (generators.isEmpty) {
+    misuse(
+      'oneOf([]) has no generators to pick from.',
+      'oneOf([integers(min: 0, max: 1)])',
+    );
+  }
+  checkWeights('oneOf', generators.length, weights);
+  return _OneOf(
+    List<Generator<T>>.of(generators),
+    weights == null ? null : List<double>.of(weights),
+  );
+}
 
 /// A generator that produces either `null` or a value drawn from
 /// [generator].
@@ -70,5 +98,95 @@ Generator<T> oneOf<T>(List<Generator<T>> generators, {List<double>? weights}) =>
 /// ```dart
 /// final nickname = t.draw(nullable(strings(maxLength: 8)), label: 'nickname');
 /// ```
-Generator<T?> nullable<T>(Generator<T> generator) =>
-    throw UnimplementedError('nullable');
+Generator<T?> nullable<T>(Generator<T> generator) => _Nullable(generator);
+
+int _pickIndex(Prng prng, int count, List<double>? weights) =>
+    weights == null ? uniformBelow(prng, count) : weightedIndex(prng, weights);
+
+final class _Just<T> extends Generator<T> {
+  const _Just(this._value);
+
+  final T _value;
+
+  @override
+  T generate(TestCase t) => _value;
+
+  @override
+  String get bounds => 'just $_value';
+}
+
+final class _Sampled<T> extends Generator<T> {
+  _Sampled(this._values, this._weights);
+
+  final List<T> _values;
+  final List<double>? _weights;
+
+  @override
+  T generate(TestCase t) {
+    final index = ConcreteTestCase.of(t).drawInteger(
+      min: 0,
+      max: _values.length - 1,
+      choose: (prng) => _pickIndex(prng, _values.length, _weights),
+    );
+    return _values[index];
+  }
+
+  @override
+  String get bounds => 'one of {${_values.join(', ')}}';
+}
+
+final class _Enums<E extends Enum> extends Generator<E> {
+  _Enums(this._values);
+
+  final List<E> _values;
+
+  @override
+  E generate(TestCase t) {
+    final index = ConcreteTestCase.of(t).drawInteger(
+      min: 0,
+      max: _values.length - 1,
+      choose: (prng) => uniformBelow(prng, _values.length),
+    );
+    return _values[index];
+  }
+
+  @override
+  String get bounds => 'every ${_values.first.runtimeType}';
+}
+
+final class _OneOf<T> extends Generator<T> {
+  _OneOf(this._generators, this._weights);
+
+  final List<Generator<T>> _generators;
+  final List<double>? _weights;
+
+  @override
+  T generate(TestCase t) {
+    final index = ConcreteTestCase.of(t).drawInteger(
+      min: 0,
+      max: _generators.length - 1,
+      choose: (prng) => _pickIndex(prng, _generators.length, _weights),
+    );
+    return t.draw(_generators[index]);
+  }
+
+  @override
+  String get bounds =>
+      'one of (${_generators.map((g) => g.bounds).join(', ')})';
+}
+
+final class _Nullable<T> extends Generator<T?> {
+  _Nullable(this._generator);
+
+  final Generator<T> _generator;
+
+  @override
+  T? generate(TestCase t) {
+    // The simplest boolean is false, and nullable shrinks toward null.
+    if (!ConcreteTestCase.of(t).drawBoolean()) return null;
+    return t.draw(_generator);
+  }
+
+  @override
+  String get bounds => 'null or ${_generator.bounds}';
+}

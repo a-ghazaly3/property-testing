@@ -2,9 +2,8 @@
 // and the examples in design §4, §5 and §8.1 compile as written, with the
 // types inferred that the examples rely on.
 //
-// Compiling this file is the check. The engine is stubbed (every body throws
-// UnimplementedError), so the functions below are never called: `main` only
-// counts them. A wrong signature, or an inference that falls back to
+// Compiling this file is the check. `main` never calls the functions below:
+// it only counts them. A wrong signature, or an inference that falls back to
 // `dynamic` or to the wrong type, is a compile error here.
 //
 // How the type checks work: `expectType<T>(x.exactType)` compiles only when
@@ -19,7 +18,7 @@ import 'package:test/test.dart';
 
 void main() {
   test('the API compiles in the shapes the spec and design use', () {
-    // Never called: the stubs throw. Compiling them is what this test checks.
+    // Never called. Compiling them is what this test checks.
     expect(shapes, hasLength(12));
   });
 }

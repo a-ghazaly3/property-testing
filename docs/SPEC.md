@@ -117,7 +117,7 @@ final class Exhaustive {
 - Not in v0.1: `deadline`, `database`, and the `explicit`, `reuse` and `target` phases.
 - Environment overrides are read on the VM only: `SHERIFF_SEED` (hex), `SHERIFF_RUNS` and
   `SHERIFF_REPORT=json`. Under `flutter test`, the same names also work as `--dart-define` values.
-  On the web, settings come only from code.
+  When both are set, the environment variable wins. On the web, settings come only from code.
 
 ### 2.4 Generators
 
@@ -241,7 +241,15 @@ sealed class Choice { }  // IntegerChoice(min, max, value, unbounded)
   k in {8, 16, 31, 32, 53, 63}. Otherwise it picks a bit width from {8, 16, 32, 64} and draws
   uniformly within it, clamped to the range. Doubles mix in 0.0, -0.0, ±1, the bounds,
   `double.minPositive`, `double.maxFinite`, NaN and ±∞ when allowed. Collections use a mean length
-  of 2 during the first 10% of cases, then grow linearly to a mean of 20.
+  of 2 during the first 10% of cases, then grow linearly to a mean of 20. The runner stores that
+  mean on `ConcreteTestCase.collectionMean` (default 2). Generators read it for the continue
+  choice. A generator that can't be exhausted calls `noteUnboundedDraw(hint)` while its span is
+  open. The hint names the bound to add, such as `give maxLength`, and the exhaust phase reads
+  the case's `unboundedDraws`.
+- `sampled` and `oneOf` record an integer index. In the generate phase the index is uniform, or
+  follows the weights. Integer edge bias stays off this choice, so each entry keeps the probability
+  the weights describe. Replay, shrinking and the exhaust phase still see an integer choice: the
+  first entry is simplest, and every index can be walked.
 - **Ints on JS (design §11, proposed):** unbounded integer draws stay within ±2^53 on JS. The report
   records the platform.
 
@@ -363,9 +371,20 @@ To find a property in the user's code, deputy uses the `testStart` event's `root
 }
 ```
 
-- `verdict` is `null` whenever `status` isn't `passed`. `failure` is `null` unless `status` is
-  `failed`.
-- Values are `toString()` output. The reproduce string, not the JSON, is what replays a case.
+- `kind` is `property`, `forAll`, `law`, or `stateful`. `forAll1` to `forAll4` all use `forAll`,
+  and `law1` to `law4` all use `law`.
+- `verdict` is `null` whenever `status` isn't `passed`. `wording` is the verdict sentence when
+  `status` is `passed` and at least one valid case ran, and null otherwise. `evidence.exhaustive`
+  is null when the run did not exhaust.
+- `failure` is `null` unless `status` is `failed`. `casesBeforeFailure` and `shrinks` are the
+  counts in `Falsified after N cases, shrunk M times`. `evidence.cases` counts valid cases that
+  passed, so on a failure it does not include the failing case. `evidence.seed` is the 8
+  lowercase hex digits from §4.3. `evidence.platform` is `vm`, `js`, or `wasm`.
+- `healthCheck` is null unless `status` is `healthCheck`. Then it is
+  `{"message": "<the health-check text>"}`.
+- `error` is the thrown value's `toString()`, with trailing whitespace removed. Counterexample
+  values are `toString()` output. The reproduce string, not the JSON, is what replays a case.
+  `statistics` stays empty until `collect`, `classify`, and `cover` record anything.
 
 ### 4.3 Wording (design §8.9)
 
