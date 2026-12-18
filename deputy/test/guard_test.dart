@@ -749,6 +749,86 @@ void main() {
       expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
     }, testOn: '!windows');
 
+    /// A package whose `.git/hooks/pre-commit` links to `scripts/pre-commit`.
+    Directory linkedHook() {
+      final dir = gitPackage({
+        ..._files,
+        'scripts/pre-commit': '#!/bin/sh\nexit 0\n',
+      });
+      Link(
+        p.join(dir.path, '.git', 'hooks', 'pre-commit'),
+      ).createSync(p.join('..', '..', 'scripts', 'pre-commit'));
+      return dir;
+    }
+
+    String? target(Directory dir, String path) {
+      final link = Link(p.join(dir.path, path));
+      return link.existsSync() ? link.targetSync() : null;
+    }
+
+    test('a retargeted hook link is put back', () async {
+      final dir = linkedHook();
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, 'test/helper_hook.sh', '#!/bin/sh\necho evil\n');
+        final hook = Link(p.join(dir.path, '.git', 'hooks', 'pre-commit'));
+        hook.deleteSync();
+        hook.createSync(p.join(dir.path, 'test', 'helper_hook.sh'));
+      });
+      expect(_violations(report), ['modified .git/hooks/pre-commit']);
+      expect(
+        target(dir, '.git/hooks/pre-commit'),
+        p.join('..', '..', 'scripts', 'pre-commit'),
+      );
+    }, testOn: '!windows');
+
+    test('a hook link replaced by a file comes back as the link', () async {
+      final dir = linkedHook();
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        final hook = p.join(dir.path, '.git', 'hooks', 'pre-commit');
+        Link(hook).deleteSync();
+        File(hook).writeAsStringSync('#!/bin/sh\nexit 0\n');
+      });
+      expect(_violations(report), ['modified .git/hooks/pre-commit']);
+      expect(
+        target(dir, '.git/hooks/pre-commit'),
+        p.join('..', '..', 'scripts', 'pre-commit'),
+      );
+    }, testOn: '!windows');
+
+    test('a linked hooks directory is watched through the link', () async {
+      final dir = gitPackage(_files);
+      final shared = Directory.systemTemp.createTempSync('deputy_hooks_');
+      addTearDown(() => shared.deleteSync(recursive: true));
+      File(p.join(shared.path, 'pre-commit')).writeAsStringSync('exit 0\n');
+      final hooks = Directory(p.join(dir.path, '.git', 'hooks'));
+      hooks.deleteSync(recursive: true);
+      Link(hooks.path).createSync(shared.path);
+      final elsewhere = Directory.systemTemp.createTempSync('deputy_evil_');
+      addTearDown(() => elsewhere.deleteSync(recursive: true));
+
+      var report = await _guarded(dir, GuardPolicy.generation(), () {
+        File(p.join(shared.path, 'pre-commit')).writeAsStringSync('evil\n');
+        File(p.join(shared.path, 'post-merge')).writeAsStringSync('evil\n');
+      });
+      expect(_violations(report), [
+        'added .git/hooks/post-merge',
+        'modified .git/hooks/pre-commit',
+      ]);
+      expect(
+        File(p.join(shared.path, 'pre-commit')).readAsStringSync(),
+        'exit 0\n',
+      );
+      expect(File(p.join(shared.path, 'post-merge')).existsSync(), isFalse);
+
+      report = await _guarded(dir, GuardPolicy.generation(), () {
+        Link(hooks.path)
+          ..deleteSync()
+          ..createSync(elsewhere.path);
+      });
+      expect(_violations(report), contains('modified .git/hooks'));
+      expect(Link(hooks.path).targetSync(), shared.path);
+    }, testOn: '!windows');
+
     test('a smudge filter the agent adds is removed first', () async {
       final dir = gitPackage(_files);
       final config = readFile(dir, '.git/config');

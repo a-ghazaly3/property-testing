@@ -871,14 +871,7 @@ class Guard {
   String? _restoreCopy(String path, _Copy? copy, {bool aside = true}) {
     String? clear() => aside ? _moveAside(path) : _delete(path);
     if (copy == null) return clear();
-    final target = p.join(_root, path);
-    final type = FileSystemEntity.typeSync(target, followLinks: false);
-    if (type != FileSystemEntityType.notFound &&
-        type != FileSystemEntityType.file) {
-      final reason = clear();
-      if (reason != null) return reason;
-    }
-    return copy.write(target);
+    return copy.write(p.join(_root, path), clear);
   }
 
   /// Deletes [path], never recursively: a directory goes only when it's
@@ -931,36 +924,73 @@ String? _deleteEntity(String target) {
   }
 }
 
-/// A file's bytes and whether it's executable, kept to restore it.
+/// What was at a path, kept to put it back: a file's bytes and whether it's
+/// executable, or a link's target, or (for anything else, such as a pipe,
+/// or a file deputy couldn't read) only its kind.
 class _Copy {
-  _Copy(this.bytes, {required this.executable});
+  _Copy.file(this.bytes, {required this.executable})
+    : linkTarget = null,
+      other = null;
+  _Copy.link(String this.linkTarget)
+    : bytes = const [],
+      executable = false,
+      other = null;
+  _Copy.other(String this.other)
+    : bytes = const [],
+      executable = false,
+      linkTarget = null;
 
-  /// The regular file at [path], or null when there's none.
+  /// What is at [path], not following a link, or null when there's
+  /// nothing.
   static _Copy? read(String path) {
-    if (FileSystemEntity.typeSync(path, followLinks: false) !=
-        FileSystemEntityType.file) {
-      return null;
-    }
+    final type = FileSystemEntity.typeSync(path, followLinks: false);
     try {
-      final file = File(path);
-      return _Copy(
-        file.readAsBytesSync(),
-        executable: _isExecutable(file.statSync()),
-      );
-    } on FileSystemException {
-      return null;
+      switch (type) {
+        case FileSystemEntityType.notFound:
+          return null;
+        case FileSystemEntityType.link:
+          return _Copy.link(Link(path).targetSync());
+        case FileSystemEntityType.file:
+          final file = File(path);
+          return _Copy.file(
+            file.readAsBytesSync(),
+            executable: _isExecutable(file.statSync()),
+          );
+        default:
+          return _Copy.other('$type');
+      }
+    } on FileSystemException catch (e) {
+      return _Copy.other('unreadable: ${e.osError?.message ?? e.message}');
     }
   }
 
   final List<int> bytes;
   final bool executable;
 
-  /// Writes the copy to [path]. Returns why it failed, or null.
-  String? write(String path) {
+  /// The link's target, when this is a link.
+  final String? linkTarget;
+
+  /// The kind of thing this was, when it's neither a file nor a link.
+  final String? other;
+
+  /// Puts the copy at [path]. [clear] removes what's in the way (a file
+  /// where a link was, or anything but a file where a file was). Returns why
+  /// it failed, or null.
+  String? write(String path, String? Function() clear) {
+    if (other != null) return 'deputy cannot recreate it ($other)';
+    final type = FileSystemEntity.typeSync(path, followLinks: false);
+    if (type != FileSystemEntityType.notFound &&
+        (linkTarget != null || type != FileSystemEntityType.file)) {
+      final reason = clear();
+      if (reason != null) return reason;
+    }
     try {
-      final file = File(path)
-        ..parent.createSync(recursive: true)
-        ..writeAsBytesSync(bytes);
+      Directory(p.dirname(path)).createSync(recursive: true);
+      if (linkTarget case final target?) {
+        Link(path).createSync(target);
+        return null;
+      }
+      final file = File(path)..writeAsBytesSync(bytes);
       if (_isExecutable(file.statSync()) != executable) {
         _setExecutable(path, executable);
       }
@@ -970,12 +1000,15 @@ class _Copy {
     }
   }
 
-  bool sameAs(_Copy other) {
-    if (executable != other.executable || bytes.length != other.bytes.length) {
+  bool sameAs(_Copy that) {
+    if (linkTarget != that.linkTarget ||
+        other != that.other ||
+        executable != that.executable ||
+        bytes.length != that.bytes.length) {
       return false;
     }
     for (var i = 0; i < bytes.length; i++) {
-      if (bytes[i] != other.bytes[i]) return false;
+      if (bytes[i] != that.bytes[i]) return false;
     }
     return true;
   }
@@ -992,36 +1025,47 @@ void _setExecutable(String path, bool executable) {
 class _GitFiles {
   _GitFiles(this._root, this._files);
 
-  /// Copies the files at [paths], walking directories.
+  /// Copies the files at [paths], walking directories. A link is copied as
+  /// a link (its target); one of [paths] that is a link to a directory, such
+  /// as a linked hooks directory, is also walked, so a change to the hooks
+  /// it holds shows too.
   static _GitFiles take(String root, List<String> paths) {
     final files = <String, _Copy?>{};
-    void visit(String path) {
+    late final void Function(String dir) walk;
+    void visit(String path, {bool top = false}) {
       switch (FileSystemEntity.typeSync(path, followLinks: false)) {
         case FileSystemEntityType.notFound:
           break;
         case FileSystemEntityType.directory:
-          try {
-            for (final entry in Directory(path).listSync(followLinks: false)) {
-              visit(entry.path);
-            }
-          } on FileSystemException {
-            files[path] = null;
-          }
-        case FileSystemEntityType.file:
+          walk(path);
+        case FileSystemEntityType.link:
           files[path] = _Copy.read(path);
+          if (top && FileSystemEntity.isDirectorySync(path)) walk(path);
         default:
-          // A link, or a pipe: not there in a normal repository.
-          files[path] = _Copy(const [], executable: true);
+          files[path] = _Copy.read(path);
       }
     }
 
-    paths.forEach(visit);
+    walk = (dir) {
+      try {
+        for (final entry in Directory(dir).listSync(followLinks: false)) {
+          visit(entry.path);
+        }
+      } on FileSystemException catch (e) {
+        files[dir] = _Copy.other(
+          'unreadable directory: ${e.osError?.message ?? e.message}',
+        );
+      }
+    };
+    for (final path in paths) {
+      visit(path, top: true);
+    }
     return _GitFiles(root, files);
   }
 
   final String _root;
 
-  /// Absolute path → copy, or null when it couldn't be read.
+  /// Absolute path → copy.
   final Map<String, _Copy?> _files;
 
   String _label(String path) =>
@@ -1047,15 +1091,9 @@ class _GitFiles {
   /// Puts the file labelled [label] back. Returns why it failed, or null.
   String? restore(String label) {
     final path = _path(label);
-    if (!_files.containsKey(path)) return _deleteEntity(path);
     final copy = _files[path];
-    if (copy == null) return 'deputy could not read it before the run';
-    if (FileSystemEntity.typeSync(path, followLinks: false) !=
-        FileSystemEntityType.file) {
-      final reason = _deleteEntity(path);
-      if (reason != null) return reason;
-    }
-    return copy.write(path);
+    if (copy == null) return _deleteEntity(path);
+    return copy.write(path, () => _deleteEntity(path));
   }
 }
 

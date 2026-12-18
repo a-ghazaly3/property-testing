@@ -685,7 +685,9 @@ get the agent's cost and the violations.
     `refs/replace/`;
   - the package's entries in git's index (`git ls-files -s`);
   - a copy of git's hooks directory (`.git/hooks`, or wherever `core.hooksPath` points), `config`
-    and `info/` (`exclude`, `attributes`);
+    and `info/` (`exclude`, `attributes`). A link is copied as a link (its target) and put back
+    with its target, never as a file; a hooks directory that is itself a link is also walked
+    through the link;
   - the SHA-256 and executable bit of every file in the package, and the target of every link,
     skipping the package's own `.git`, `build/` and `.dart_tool/` (a `.git` or `.dart_tool`
     deeper down, such as `lib/.git/`, is an ordinary path). Anything that is neither a file nor a
