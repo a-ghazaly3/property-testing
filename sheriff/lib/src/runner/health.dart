@@ -30,16 +30,30 @@ String filterFailure({required int valid, required int invalid}) =>
 
 /// The too-large health-check message (spec §3.4).
 ///
-/// [label] is the largest span in the cases that overran.
+/// [label] is the largest draw in the cases that overran, or `null` when
+/// there was none. [maxSteps] is set for a stateful property, which can also
+/// make fewer choices by running fewer steps per case.
 String overrunFailure({
   required int overruns,
   required int total,
   required String? label,
+  int? maxSteps,
 }) {
-  final name = label ?? 'draw';
-  return 'Too many cases made more than $maxChoices choices: '
-      '$overruns of $total overran.\n'
-      'The largest draw is labelled `$name`. Give that generator a bound, '
-      'such as maxLength:\n'
-      "    t.draw(lists(integers(), maxLength: 3), label: '$name');";
+  final lines = [
+    'Too many cases made more than $maxChoices choices: '
+        '$overruns of $total overran.',
+  ];
+  if (label != null || maxSteps == null) {
+    final name = label ?? 'draw';
+    lines.add('The largest draw is labelled `$name`. Give that generator a '
+        'bound, such as maxLength:\n'
+        "    t.draw(lists(integers(), maxLength: 3), label: '$name');");
+  }
+  if (maxSteps != null) {
+    final fewer = maxSteps > 1 ? maxSteps ~/ 2 : 1;
+    lines.add('${label == null ? 'R' : 'Or r'}un fewer steps in each case '
+        '(now $maxSteps):\n'
+        '    Settings(maxSteps: $fewer)');
+  }
+  return lines.join('\n');
 }

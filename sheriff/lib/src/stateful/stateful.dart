@@ -166,7 +166,7 @@ Future<void> _steps<M, S>(
     List<double>? weights;
     for (var step = 1; step <= maxSteps; step++) {
       record.step = step;
-      t.startSpan('step');
+      t.startSpan(stepSpanLabel);
       try {
         final enabled = <int>[];
         for (var i = 0; i < actions.length; i++) {

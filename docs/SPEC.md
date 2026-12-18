@@ -319,7 +319,7 @@ sealed class Choice { }  // IntegerChoice(min, max, value, unbounded)
 | Check | Fails when | Message names |
 |---|---|---|
 | filter | invalid cases exceed `max(50, 10 × valid)` | the `where` or `assume` that rejected the most cases |
-| too large | more than 10% of cases overrun | the label of the largest span |
+| too large | more than 10% of cases overrun | the label of the largest draw, skipping stateful `step` spans; for a stateful property, also `Settings(maxSteps: …)` with half the steps |
 | unbounded (exhaust only) | a draw with no bounds is reached | the label, and the bound to add, e.g. "label `xs`: give `maxLength` to enable exhaustive mode" |
 
 Health checks throw `HealthCheckFailure`. "Too slow" waits for v0.2.
