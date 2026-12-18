@@ -6,7 +6,7 @@ import 'property.dart';
 /// How sheriff runs one property: how many cases, which seed, how hard to
 /// shrink, and how much to print.
 ///
-/// Pass it to [property], [forAll1]–[forAll4], [law1]–[law4] or [stateful]:
+/// Pass it to [property] or [forAll1]–[forAll4]:
 ///
 /// ```dart
 /// property('sorting twice changes nothing', (t) {
@@ -27,15 +27,13 @@ final class Settings {
     this.runs = 100,
     this.seed,
     this.maxShrinks = 500,
-    this.maxSteps = 50,
     this.phases = Phase.values,
     this.verbosity = Verbosity.normal,
   });
 
   /// How many valid cases the generate phase runs, unless one fails first.
   ///
-  /// Cases rejected by [TestCase.assume], the top-level [assume] or
-  /// [Generator.where] don't count.
+  /// Cases rejected by [TestCase.assume] or [Generator.where] don't count.
   final int runs;
 
   /// The seed for the random source, or `null` for a fresh seed on each run.
@@ -47,9 +45,6 @@ final class Settings {
   /// The most shrink steps sheriff accepts on a failing case before it
   /// reports the simplest case found so far.
   final int maxShrinks;
-
-  /// In a [stateful] test, the most actions in one random case.
-  final int maxSteps;
 
   /// Which phases run, in their fixed order. See [Phase].
   final List<Phase> phases;
@@ -64,9 +59,8 @@ enum Phase {
   /// given, nothing else runs.
   reproduce,
 
-  /// Checks every input within the generators' bounds. Runs only when the
-  /// property has `exhaustive:`. See [Exhaustive].
-  exhaust,
+  // `exhaust` goes here, between reproduce and generate, with ticket A12
+  // (D33).
 
   /// Draws random cases until [Settings.runs] valid ones pass, or one fails.
   generate,
@@ -87,6 +81,9 @@ enum Verbosity {
   /// Also reports on properties that pass.
   verbose,
 }
+
+// Not exported from package:sheriff until ticket A12 builds the exhaust phase
+// (D33). Until then nothing reads it.
 
 /// Turns on the exhaust phase: sheriff checks every input within the
 /// generators' bounds, up to a [budget] of cases.

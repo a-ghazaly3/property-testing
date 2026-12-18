@@ -1,8 +1,5 @@
 // The sketch from design §4: one property that draws its input, and one
 // typed shorthand. Run it with `dart test example/sheriff_example.dart`.
-//
-// The API is stubbed until the engine lands, so this compiles but doesn't
-// run yet.
 import 'package:sheriff/sheriff.dart';
 import 'package:test/test.dart';
 

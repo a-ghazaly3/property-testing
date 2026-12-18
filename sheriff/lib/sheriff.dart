@@ -23,17 +23,12 @@
 /// }
 /// ```
 ///
-/// - Declare properties with [property], [forAll1]–[forAll4] and
-///   [law1]–[law4], and stateful properties with [stateful] and a
-///   [Behaviour].
+/// - Declare properties with [property] and [forAll1]–[forAll4].
 /// - Draw inputs through a [TestCase] from a [Generator], such as
 ///   [integers], [lists] or [composite].
-/// - Tune a run with [Settings], and check every input within bounds with
-///   [Exhaustive].
+/// - Tune a run with [Settings].
 ///
-/// A property that passes on random cases gets the **tested** verdict. One
-/// that passes on every input within its generators' bounds, under
-/// [Exhaustive], gets the **exhaustive** verdict.
+/// A property that passes on random cases gets the **tested** verdict.
 library;
 
 // Imported only so the references in the doc comment above resolve.
@@ -44,23 +39,18 @@ import 'src/gen/collections.dart';
 import 'src/gen/composite.dart';
 import 'src/gen/generator.dart';
 import 'src/gen/numbers.dart';
-import 'src/stateful/behaviour.dart';
-import 'src/stateful/stateful.dart';
 
+// Only what works is exported (D33). The rest of spec §2 is in lib/src as
+// stubs, and joins these exports with the ticket that builds it:
+// note, collect, classify and cover on TestCase (A10); stateful, action,
+// Action, Behaviour, Harness, Invariant, Pool and Settings.maxSteps (A11);
+// Exhaustive, `exhaustive:` and Phase.exhaust (A12); law1–law4 and the
+// top-level assume (A13). test/api_shape_pending_test.dart keeps their
+// shapes until then.
 export 'src/api/failures.dart' show HealthCheckFailure, PropertyFailure;
 export 'src/api/property.dart'
-    show
-        assume,
-        forAll1,
-        forAll2,
-        forAll3,
-        forAll4,
-        law1,
-        law2,
-        law3,
-        law4,
-        property;
-export 'src/api/settings.dart' show Exhaustive, Phase, Settings, Verbosity;
+    show forAll1, forAll2, forAll3, forAll4, property;
+export 'src/api/settings.dart' show Phase, Settings, Verbosity;
 export 'src/core/test_case.dart' show TestCase;
 export 'src/gen/collections.dart' show lists, maps, sets;
 export 'src/gen/composite.dart' show composite;
@@ -71,7 +61,3 @@ export 'src/gen/selection.dart' show enums, just, nullable, oneOf, sampled;
 export 'src/gen/text.dart' show characters, strings;
 export 'src/gen/tuples.dart'
     show tuples2, tuples3, tuples4, tuples5, tuples6, tuples7, tuples8;
-export 'src/stateful/action.dart' show Action, action;
-export 'src/stateful/behaviour.dart' show Behaviour, Harness, Invariant;
-export 'src/stateful/pool.dart' show Pool;
-export 'src/stateful/stateful.dart' show stateful;

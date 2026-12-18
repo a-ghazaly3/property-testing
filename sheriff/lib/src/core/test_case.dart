@@ -43,39 +43,5 @@ abstract interface class TestCase {
   /// final xs = t.draw(lists(integers()), label: 'xs');
   /// t.assume(xs.isNotEmpty);
   /// ```
-  ///
-  /// The top-level [assume] does the same in a [law1]–[law4] body, which has
-  /// no test case.
   void assume(bool condition);
-
-  /// Adds [message] to the failure report if this case fails.
-  void note(String message);
-
-  /// Counts how often each [value] occurs, under [label].
-  ///
-  /// The counts appear in the property's statistics. They help to check that
-  /// the generators produce the inputs the property needs.
-  ///
-  /// ```dart
-  /// t.collect(xs.length, label: 'length');
-  /// ```
-  void collect(Object? value, {String label = 'collect'});
-
-  /// Counts how often [condition] holds, under [label].
-  ///
-  /// ```dart
-  /// t.classify(xs.isEmpty, 'empty');
-  /// ```
-  void classify(bool condition, String label);
-
-  /// Fails the property if [condition] holds in fewer than [percent] percent
-  /// of its cases.
-  ///
-  /// [percent] runs from 0 to 100. Use it to make sure an important kind of
-  /// input is generated often enough.
-  ///
-  /// ```dart
-  /// t.cover(10, xs.length > 5, 'long lists');
-  /// ```
-  void cover(double percent, bool condition, String label);
 }

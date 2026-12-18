@@ -10,7 +10,7 @@ import 'behaviour.dart';
 /// the two agree.
 ///
 /// Each case creates a fresh system under test through the behaviour's
-/// harness and a fresh model, then repeats up to [Settings.maxSteps] times:
+/// harness and a fresh model, then repeats up to `Settings.maxSteps` times:
 /// pick an enabled action, draw its arguments, run it on the system under
 /// test, update the model, check the action's postcondition, then check
 /// every invariant in [Behaviour.properties]. The system under test is

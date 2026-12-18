@@ -20,11 +20,11 @@ before changing a contract between streams.
 
 ## Layout
 
-A pub workspace (root `pubspec.yaml`, Dart SDK `^3.13.7`):
+A pub workspace (root `pubspec.yaml`, Dart SDK `^3.11.0`, the Dart in Flutter 3.41; D32):
 
 | Directory | Package | Today |
 |---|---|---|
-| `sheriff/` | `sheriff`: the engine | Template code only. The API comes in ticket A2. SDK floor `^3.5.0` (D30). |
+| `sheriff/` | `sheriff`: the engine | Engine through A9: generators, `property`, `forAll1`–`forAll4`, shrinking, reproduce strings, JSON records. Exports only what works (D33). SDK floor `^3.5.0` (D30). |
 | `deputy/` | `deputy`: the agent-driven CLI | B1: every command with `--json` and coded errors. `init` and `scan` (B2) work so far. |
 | `examples/cart/` | `cart`: small package with planted bugs (spec §9) | Placeholder until ticket B3 |
 | (not created yet) | `sheriff_flutter`: widget properties | |
@@ -59,6 +59,9 @@ first (for example `/usr/bin/chromium`).
 
 These are design decisions, not style preferences. Breaking one is a bug.
 
+- **Export only what works (D33).** `sheriff/lib/sheriff.dart` exports a name once its ticket builds
+  it, never as a stub. Stubs stay in `lib/src`, and `test/api_shape_pending_test.dart` pins their
+  signatures until the ticket moves them to `test/api_shape_test.dart`.
 - **The engine stays pure Dart.** `sheriff/lib` must not import `dart:io`. Code that needs files (the
   failure database) goes behind a conditional import. Everything must run on the VM, JS and wasm.
 - **Determinism.** Generators never call `Random` directly. Every random decision goes through the
