@@ -56,7 +56,7 @@ void main() {
       expect(run.error['code'], 'guard.outside_test');
       expect(
         run.error['message'],
-        'The agent changed 2 files it may not change: lib/cart.dart '
+        'The agent made 2 changes it may not make: lib/cart.dart '
         '(modified), lib/helper.dart (added). During generation, an agent may '
         'change only test/. deputy undid every change.',
       );
@@ -408,8 +408,55 @@ Next: give each brief to your agent. It may write only under test/. Then run `de
       final run = await refused(dir, ['lib/cart.dart']);
       expect(run.exitCode, 4);
       expect(run.error['code'], 'git.uncommitted_changes');
-      expect(run.error['hint'], contains('git add -A . && git commit'));
+      expect(run.error['hint'], contains('Review them with `git status`'));
       expect(readFile(dir, 'lib/cart.dart'), '// mine, not committed\n');
+    });
+
+    test('a staged rename out of lib/', () async {
+      final dir = _package();
+      // Only the destination, under test/, shows as a change in the tree.
+      Directory(p.join(dir.path, 'test')).createSync();
+      git(dir, ['mv', 'lib/cart.dart', 'test/cart.dart']);
+      final run = await refused(dir, ['test/cart.dart']);
+      expect(run.exitCode, 4);
+      expect(run.error['code'], 'git.uncommitted_changes');
+      expect(run.error['message'], contains('lib/cart.dart'));
+    });
+
+    test('skip-worktree and assume-unchanged files outside test/', () async {
+      final dir = _package();
+      writeFiles(dir, {'README.md': '# app\n', 'test/a_test.dart': ''});
+      git(dir, ['add', '.']);
+      git(dir, ['commit', '-q', '-m', 'more']);
+      git(dir, ['update-index', '--skip-worktree', 'lib/cart.dart']);
+      git(dir, ['update-index', '--assume-unchanged', 'README.md']);
+      git(dir, ['update-index', '--skip-worktree', 'test/a_test.dart']);
+      // git hides this change, so only the flags can tell.
+      writeFiles(dir, {'lib/cart.dart': '// hidden from git status\n'});
+      final run = await refused(dir, ['lib/cart.dart']);
+      expect(run.exitCode, 4);
+      expect(run.error['code'], 'git.index_flags');
+      expect(run.error['message'], contains('README.md, lib/cart.dart'));
+      expect(run.error['message'], isNot(contains('a_test.dart')));
+      expect(
+        run.error['hint'],
+        contains(
+          'git update-index --no-skip-worktree --no-assume-unchanged -- '
+          'README.md lib/cart.dart',
+        ),
+      );
+    });
+
+    test('a changed deputy.lock is not uncommitted work', () async {
+      final dir = _package();
+      writeFiles(dir, {'deputy.lock': 'locked: []\n'});
+      final run = await deputy(
+        ['generate', 'lib/cart.dart', '--json'],
+        directory: dir.path,
+        processes: _agent({'test/sheriff/cart_test.dart': 'void main() {}\n'}),
+      );
+      expect(run.exitCode, 0);
+      expect(readFile(dir, 'deputy.lock'), 'locked: []\n');
     });
 
     test('no git work tree', () async {

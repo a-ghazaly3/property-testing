@@ -93,6 +93,11 @@ enum ErrorCode {
   /// changes outside `test/` (or no commit yet).
   gitUncommittedChanges('git.uncommitted_changes', ExitCodes.blocked),
 
+  /// `generate` or `verify` runs an agent, and git's index marks files
+  /// outside `test/` skip-worktree or assume-unchanged: git hides their
+  /// changes and couldn't restore them.
+  gitIndexFlags('git.index_flags', ExitCodes.blocked),
+
   /// The `custom` agent is chosen, and `deputy.yaml` sets no `command`.
   agentCommandMissing('agent.command_missing', ExitCodes.usage),
 
@@ -113,6 +118,14 @@ enum ErrorCode {
   /// An agent changed a file no agent may change: `deputy.lock`, or a test
   /// file with a locked property. deputy undid the changes.
   guardProtectedFile('guard.protected_file', ExitCodes.violation),
+
+  /// An agent moved `HEAD` or its branch, or changed git's hooks, config or
+  /// `info/` files. deputy put them back.
+  guardGitChanged('guard.git_changed', ExitCodes.violation),
+
+  /// An agent changed what it may not, and deputy could not undo all of it,
+  /// or the guard itself failed. The hint says how to restore the package.
+  guardNotUndone('guard.not_undone', ExitCodes.violation),
 
   /// A bug in deputy.
   internalError('internal.error', ExitCodes.internal);

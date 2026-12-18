@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/generate-1.schema.json",
   "title": "deputy.generate/1",
-  "description": "What `deputy generate --json` prints on stdout when every agent run finished and the guard found nothing to undo. A guard violation is a deputy.error/1 document instead (guard.outside_test or guard.protected_file, exit 3), and so is a failed agent (agent.failed, exit 4).",
+  "description": "What `deputy generate --json` prints on stdout when every agent run finished and the guard found nothing to undo. A guard violation is a deputy.error/1 document instead (guard.outside_test, guard.protected_file, guard.git_changed or guard.not_undone, exit 3), and so is a failed agent (agent.failed, exit 4).",
   "type": "object",
   "required": ["schema", "package", "agent", "targets", "costUsd", "next"],
   "additionalProperties": false,
@@ -46,7 +46,7 @@
   "$defs": {
     "target": {
       "type": "object",
-      "required": ["target", "brief", "run", "changes"],
+      "required": ["target", "brief", "run", "changes", "ignored"],
       "additionalProperties": false,
       "properties": {
         "target": {
@@ -64,13 +64,22 @@
           "description": "The files the agent changed under test/, or null when no agent ran (print).",
           "type": ["array", "null"],
           "items": { "$ref": "#/$defs/change" }
+        },
+        "ignored": {
+          "description": "Files git ignores that the agent run added, changed or deleted outside test/ and the code the guard watches whether ignored or not (lib/, bin/, hook/ and the root config files), which deputy kept: tool output such as .flutter-plugins-dependencies. Null when no agent ran (print). Spec §6.6.",
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/ignoredChange" }
         }
       },
       "if": {
         "properties": { "run": { "properties": { "status": { "const": "handed-off" } } } }
       },
-      "then": { "properties": { "changes": { "type": "null" } } },
-      "else": { "properties": { "changes": { "type": "array" } } }
+      "then": {
+        "properties": { "changes": { "type": "null" }, "ignored": { "type": "null" } }
+      },
+      "else": {
+        "properties": { "changes": { "type": "array" }, "ignored": { "type": "array" } }
+      }
     },
     "run": {
       "description": "One agent run.",
@@ -129,6 +138,20 @@
           "description": "Relative to the package root, with / separators. Always under test/.",
           "type": "string",
           "pattern": "^test/"
+        },
+        "change": { "enum": ["added", "modified", "deleted"] }
+      }
+    },
+    "ignoredChange": {
+      "type": "object",
+      "required": ["path", "change"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Relative to the package root, with / separators. Never under test/, lib/, bin/ or hook/.",
+          "type": "string",
+          "minLength": 1,
+          "not": { "pattern": "^(test|lib|bin|hook)/" }
         },
         "change": { "enum": ["added", "modified", "deleted"] }
       }

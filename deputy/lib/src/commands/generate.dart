@@ -143,6 +143,7 @@ class GenerateCommand extends DeputyCommand {
           brief: brief,
           run: run,
           changes: report.allowed,
+          ignored: report.ignored,
         ),
       );
     }
@@ -156,6 +157,11 @@ class GenerateCommand extends DeputyCommand {
 
 /// Where the brief for [target] goes, relative to the package root:
 /// `.dart_tool/deputy/briefs/<target>.md` (spec §6.4).
+///
+/// For B4: two targets with the same basename (`lib/a/cart.dart` and
+/// `lib/b/cart.dart`) share a brief path here, and the same test file name in
+/// [buildBrief]. The second run overwrites the first one's brief, and its
+/// agent is told to write into the first one's test file.
 String briefPath(String target) => p.posix.join(
   '.dart_tool',
   'deputy',
@@ -217,6 +223,7 @@ class TargetResult {
     required this.brief,
     required this.run,
     this.changes,
+    this.ignored,
   });
 
   /// The target, relative to the package root.
@@ -230,11 +237,17 @@ class TargetResult {
   /// The changes the agent made under `test/`, or null when no agent ran.
   final List<FileChange>? changes;
 
+  /// The files git ignores that changed outside `test/` and the watched
+  /// code, which deputy kept (tool output such as
+  /// `.flutter-plugins-dependencies`), or null when no agent ran.
+  final List<FileChange>? ignored;
+
   Map<String, Object?> toJson() => {
     'target': target,
     'brief': brief,
     'run': run.toJson(),
     'changes': changes == null ? null : [for (final c in changes!) c.toJson()],
+    'ignored': ignored == null ? null : [for (final c in ignored!) c.toJson()],
   };
 }
 
