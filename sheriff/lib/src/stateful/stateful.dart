@@ -33,14 +33,14 @@ import 'pool.dart';
 ///
 /// ```text
 /// Falsified after 12 cases, shrunk 40 times.
-///   1. increment(by: 10)
-///   2. reset()
-///   invariant 'value matches model' failed after step 2
+///   1. push(x: 0)
+///   2. pop()
+///   invariant 'sizes match' failed after step 2
 /// ```
 ///
 /// ```dart
 /// void main() {
-///   stateful('counter matches its model', CounterBehaviour());
+///   stateful('stack matches its model', StackBehaviour());
 /// }
 /// ```
 ///
@@ -148,7 +148,7 @@ Future<void> _steps(
       'The behaviour ${behaviour.runtimeType} has no actions, so there is '
           'nothing to run. Give it at least one:',
       'List<Action<M, S>> get actions => [\n'
-          "      action('increment', run: (sut, _) => sut.increment()),\n"
+          "      action('pop', run: (sut, _) => sut.pop()),\n"
           '    ];',
     );
   }

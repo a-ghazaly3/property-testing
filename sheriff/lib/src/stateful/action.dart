@@ -14,7 +14,7 @@ abstract final class Action<M, S> {
   const Action._();
 
   /// The action's name, as the failure report lists it in each step, for
-  /// example `increment(by: 10)`.
+  /// example `push(x: 10)`.
   String get name;
 }
 
@@ -39,10 +39,10 @@ abstract final class Action<M, S> {
 /// Then every invariant of the behaviour is checked.
 ///
 /// ```dart
-/// action('increment',
-///     args: (t) => t.draw(integers(min: 1, max: 10), label: 'by'),
-///     run: (sut, by) => sut.add(by),
-///     update: (model, by) => model.value += by)
+/// action('push',
+///     args: (t) => t.draw(integers(), label: 'x'),
+///     run: (sut, x) => sut.push(x),
+///     update: (model, x) => model.add(x))
 /// ```
 ///
 /// An action that draws from a pool needs a precondition that the pool isn't
@@ -71,7 +71,7 @@ Action<M, S> action<M, S, A>(
     misuse(
       'action was given an empty name. The failure report names each step '
           'by its action.',
-      "action('increment', run: (sut, _) => sut.increment())",
+      "action('pop', run: (sut, _) => sut.pop())",
     );
   }
   if (args == null && null is! A) {
