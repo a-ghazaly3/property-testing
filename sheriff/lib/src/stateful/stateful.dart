@@ -90,11 +90,7 @@ Future<void> runStateful<M, S>({
   return runProperty(
     description: description,
     declarer: 'stateful',
-    body: (t) => withBehaviourTypes(
-      behaviour,
-      <M2, S2>(Behaviour<M2, S2> own) =>
-          _runCase(ConcreteTestCase.of(t), own, maxSteps),
-    ),
+    body: (t) => _runCase(ConcreteTestCase.of(t), behaviour, maxSteps),
     settings: settings,
     reproduce: reproduce,
     overrides: overrides,
@@ -115,9 +111,9 @@ const int _maxWeightShift = 8;
 
 final Expando<_CaseRecord> _records = Expando('stateful case');
 
-Future<void> _runCase<M, S>(
+Future<void> _runCase(
   ConcreteTestCase t,
-  Behaviour<M, S> behaviour,
+  Behaviour<Object?, Object?> behaviour,
   int maxSteps,
 ) {
   final record = _CaseRecord();
@@ -128,9 +124,9 @@ Future<void> _runCase<M, S>(
   );
 }
 
-Future<void> _steps<M, S>(
+Future<void> _steps(
   ConcreteTestCase t,
-  Behaviour<M, S> behaviour,
+  Behaviour<Object?, Object?> behaviour,
   int maxSteps,
   _CaseRecord record,
 ) async {
@@ -216,31 +212,30 @@ Future<void> _steps<M, S>(
     }
     failed = false;
   } finally {
-    final dispose = harness.dispose;
-    if (dispose != null) {
+    if (harnessDisposes(harness)) {
       if (failed) {
         // The case already failed, or stopped. That error is the one to
         // report, so an error from dispose is dropped.
         try {
-          await dispose(sut);
+          await disposeWith(harness, sut);
         } catch (_) {}
       } else {
         record.at(_Phase.dispose);
-        await dispose(sut);
+        await disposeWith(harness, sut);
       }
     }
   }
 }
 
-Future<void> _checkInvariants<M, S>(
-  M model,
-  S sut,
-  List<Invariant<M, S>> invariants,
+Future<void> _checkInvariants(
+  Object? model,
+  Object? sut,
+  List<Invariant<Object?, Object?>> invariants,
   _CaseRecord record,
 ) async {
   for (final invariant in invariants) {
     record.at(_Phase.invariant, invariant.name);
-    await invariant.check(model, sut);
+    await checkInvariant(invariant, model, sut);
   }
 }
 
