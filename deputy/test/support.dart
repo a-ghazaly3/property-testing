@@ -10,11 +10,19 @@ import 'package:yaml_edit/yaml_edit.dart';
 
 /// One process deputy asked to run.
 class ProcessCall {
-  ProcessCall(this.executable, this.arguments, this.workingDirectory);
+  ProcessCall(
+    this.executable,
+    this.arguments,
+    this.workingDirectory, {
+    this.stdin,
+  });
 
   final String executable;
   final List<String> arguments;
   final String workingDirectory;
+
+  /// What deputy wrote to the process's stdin, or null.
+  final String? stdin;
 
   List<String> get command => [executable, ...arguments];
 }
@@ -34,12 +42,39 @@ class FakeProcessRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required String workingDirectory,
+    String? stdin,
   }) async {
-    final call = ProcessCall(executable, arguments, workingDirectory);
+    final call = ProcessCall(
+      executable,
+      arguments,
+      workingDirectory,
+      stdin: stdin,
+    );
     calls.add(call);
     if (onRun != null) return onRun!(call);
     return simulatePubAdd(call);
   }
+
+  /// Runs [call] for real. Tests pass `git` through, on a temporary
+  /// repository.
+  static Future<ProcessOutput> real(ProcessCall call) =>
+      const IoProcessRunner().run(
+        call.executable,
+        call.arguments,
+        workingDirectory: call.workingDirectory,
+        stdin: call.stdin,
+      );
+
+  /// Runs `git` for real, and hands every other call to [agent].
+  static FakeProcessRunner withGit(
+    Future<ProcessOutput> Function(ProcessCall call) agent,
+  ) => FakeProcessRunner(
+    onRun: (call) => call.executable == 'git' ? real(call) : agent(call),
+  );
+
+  /// The calls that weren't to `git`.
+  List<ProcessCall> get agentCalls =>
+      calls.where((c) => c.executable != 'git').toList();
 
   /// Does what `<tool> pub add dev:<name>@<json descriptor>` does to the
   /// pubspec.
@@ -155,6 +190,56 @@ Directory fixturePackage([List<String>? names]) {
     }
   }
   return dir;
+}
+
+/// Runs `git` [args] in [dir], with a fixed identity and no hooks or
+/// signing from the user's own configuration. Fails the test when git fails.
+String git(Directory dir, List<String> args) {
+  final result = Process.runSync('git', [
+    '-c',
+    'user.name=deputy test',
+    '-c',
+    'user.email=deputy@example.com',
+    '-c',
+    'commit.gpgsign=false',
+    '-c',
+    'core.hooksPath=${p.join(dir.path, '.no-hooks')}',
+    ...args,
+  ], workingDirectory: dir.path);
+  if (result.exitCode != 0) {
+    fail('git ${args.join(' ')} failed: ${result.stderr}');
+  }
+  return result.stdout as String;
+}
+
+/// A package with [files] (path → content) in a fresh git repository, all
+/// committed, deleted after the test.
+Directory gitPackage(
+  Map<String, String> files, {
+  String pubspec = 'name: my_app\nenvironment:\n  sdk: ^3.5.0\n',
+  String? deputyYaml,
+}) {
+  final dir = package(pubspec, deputyYaml: deputyYaml);
+  writeFiles(dir, files);
+  git(dir, ['init', '-q']);
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'Before deputy']);
+  return dir;
+}
+
+/// Writes [files] (path → content) into [dir], creating directories.
+void writeFiles(Directory dir, Map<String, String> files) {
+  files.forEach((path, content) {
+    File(p.join(dir.path, path))
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(content);
+  });
+}
+
+/// The content of [path] in [dir], or null when there's no such file.
+String? readFile(Directory dir, String path) {
+  final file = File(p.join(dir.path, path));
+  return file.existsSync() ? file.readAsStringSync() : null;
 }
 
 const dartPubspec = '''
