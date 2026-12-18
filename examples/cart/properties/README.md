@@ -12,7 +12,7 @@ job runs plain `dart test` in `examples/cart`, which loads only `test/`.
 
 | File | Planted bug | Property | Shrunk counterexample |
 |---|---|---|---|
-| `counter_test.dart` | `reset` is ignored once the count is above 100 | stateful, `Counter add and reset match a plain running sum` | `add(by: 1)`, ten `add(by: 10)`, `reset()`, then `invariant 'count matches model' failed after step 12` |
+| `counter_test.dart` | `reset` is ignored once the count is more than 100 away from zero | stateful, `Counter add and reset match a plain running sum` | `add(by: 1)`, ten `add(by: 10)`, `reset()`, then `invariant 'count matches model' failed after step 12` |
 | `codec_test.dart` | negative numbers don't round-trip | `forAll1`, `encode and decode decode undoes encode` | `xs = [-1]` (decodes to `[0]`) |
 | `discount_test.dart` | overflow at the smallest `int` (design §8.4) | `forAll2`, `applyDiscount a discount never raises the amount to pay` | `discount = 1`, `subtotal = -9223372036854775808` (the result wraps to the largest `int`) |
 | `cart_test.dart` | a minimum charge of 5 even when it raises the total | `property`, `applyPromo a promotion never raises the total above the subtotal` | `cart = Cart([Item(0, 1)])`, `promo = Promo.none` (total 5, subtotal 0) |
@@ -50,8 +50,9 @@ every run. `SHERIFF_SEED` and `SHERIFF_RUNS` in the environment override the pin
 unset. Without the pin:
 
 - the counter and the cart shrink to the results above from every seed tried (200);
-- the codec gives `[-1]` on about 96% of seeds, and `[-9223372036854775808]` on the rest, because
-  the shrinker can't minimise an integer that starts at the smallest `int`;
+- the codec gives `[-1]` from every seed tried (300) once PR #22 is in. Before it, about 4% of
+  seeds gave `[-9223372036854775808]`, because the shrinker couldn't minimise an integer that
+  started at the smallest `int`;
 - the discount overflow is found within 100 cases on about 98% of seeds, but the shrinker moves one
   input at a time, so it can stop at another overflowing pair, such as `discount = 2`,
   `subtotal = -9223372036854775807`. That's why `discount` is drawn before `subtotal`: once a case
@@ -59,7 +60,15 @@ unset. Without the pin:
 
 Seed `0x396` was chosen because, before any shrinking, it already finds `[-1]`, the smallest-`int`
 subtotal and `Cart([Item(0, 1)])`. The pinned results therefore hold even after the shrinker
-improves.
+improves. It also means the codec and cart checks don't exercise the shrinker (0 shrinks); the
+counter and discount checks do.
+
+The pinned results also depend on each property's description and generators: sheriff seeds the
+PRNG from the seed and the description, so renaming a property or changing a generator can change
+its counterexample.
+
+**Don't copy these into sheriff.** sheriff's `lib/` (its dartdoc), `example/` and skills are on the
+trial agent's disk, so a property from here placed there would give the bug away.
 
 ## deputy's end-to-end test (B8)
 

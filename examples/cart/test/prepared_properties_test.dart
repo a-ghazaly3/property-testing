@@ -44,6 +44,7 @@ void main() {
 
   test('each file reports exactly one failed property, and exits 1', () {
     for (final MapEntry(key: file, value: run) in runs.entries) {
+      expect(run.loadErrors, isEmpty, reason: '$file failed to load');
       expect(run.exitCode, 1, reason: '$file\n${run.stderr}');
       expect(run.records, hasLength(1), reason: file);
       final record = run.records.single;
@@ -74,7 +75,9 @@ void main() {
     expect(record.failure['error'], 'Expected: <0>\n  Actual: <101>');
   });
 
-  test('codec shrinks to [-1]', () {
+  // With the pinned seed, the codec and cart cases are already minimal, so
+  // these two checks pin the report, not the shrinker.
+  test('codec reports [-1]', () {
     final record = runs['codec_test.dart']!.records.single;
     expect(record.testName, 'encode and decode decode undoes encode');
     expect(record.json['kind'], 'forAll');
@@ -124,11 +127,16 @@ Future<Directory> _packageRoot() async {
 
 /// One `dart test` run of a file in properties/.
 final class _Run {
-  _Run(this.exitCode, this.stderr, this.records);
+  _Run(this.exitCode, this.stderr, this.records, this.loadErrors);
 
   final int exitCode;
   final String stderr;
   final List<_Record> records;
+
+  /// Errors from loading the suite, such as a compile error. They arrive as
+  /// `error` events on a test named "loading …", with exit code 1: the same
+  /// exit code a failed property gives.
+  final List<String> loadErrors;
 }
 
 /// A `SHERIFF/1` record, with what the test events say about its test.
@@ -153,20 +161,29 @@ Future<_Run> _run(Directory package, String file) async {
       if (!key.startsWith('SHERIFF_')) key: value,
     'SHERIFF_REPORT': 'json',
   };
-  final result = await Process.run(
+  final process = await Process.start(
     Platform.resolvedExecutable,
     ['test', '--reporter', 'json', 'properties/$file'],
     workingDirectory: package.path,
     environment: environment,
     includeParentEnvironment: false,
-    stdoutEncoding: utf8,
-    stderrEncoding: utf8,
+  );
+  final stdout = process.stdout.transform(utf8.decoder).join();
+  final stderr = process.stderr.transform(utf8.decoder).join();
+  // The test's own timeout wouldn't stop a hung child, so kill it here.
+  final exitCode = await process.exitCode.timeout(
+    const Duration(minutes: 2),
+    onTimeout: () {
+      process.kill();
+      return -1;
+    },
   );
 
   final tests = <int, Map<String, Object?>>{};
   final results = <int, String>{};
   final printed = <(int, String)>[];
-  for (final line in LineSplitter.split(result.stdout as String)) {
+  final loadErrors = <String>[];
+  for (final line in LineSplitter.split(await stdout)) {
     if (!line.startsWith('{')) continue;
     final event = jsonDecode(line) as Map<String, Object?>;
     switch (event['type']) {
@@ -175,6 +192,11 @@ Future<_Run> _run(Directory package, String file) async {
         tests[test['id']! as int] = test;
       case 'print':
         printed.add((event['testID']! as int, event['message']! as String));
+      case 'error':
+        final name = tests[event['testID']]?['name'] as String? ?? '';
+        if (name.startsWith('loading ')) {
+          loadErrors.add(event['error']! as String);
+        }
       case 'testDone':
         results[event['testID']! as int] = event['result']! as String;
     }
@@ -187,9 +209,11 @@ Future<_Run> _run(Directory package, String file) async {
         _Record(
           jsonDecode(message.substring(prefix.length)) as Map<String, Object?>,
           tests[testId]!['name']! as String,
-          tests[testId]!['root_url']! as String,
+          // test_core sends root_url only when the first stack frame isn't
+          // already in the suite file. Otherwise url is the suite file.
+          (tests[testId]!['root_url'] ?? tests[testId]!['url'])! as String,
           results[testId],
         ),
   ];
-  return _Run(result.exitCode, result.stderr as String, records);
+  return _Run(exitCode, await stderr, records, loadErrors);
 }

@@ -777,7 +777,7 @@ write the report
 | File | Contents | Planted bug | Found by |
 |---|---|---|---|
 | `lib/cart.dart` | `Promo`, `Item`, `Cart`, `Receipt`, `applyPromo` | a minimum charge of 5 on every non-empty cart, even when it raises the total | exhaustive (A12, stretch): `cart = Cart([Item(0, 1)])`, `promo = Promo.none` |
-| `lib/counter.dart` | `Counter` with `add`, `reset` | `reset` is ignored above 100 | stateful: `add(by: 1)`, ten `add(by: 10)`, then `reset()`, and `invariant 'count matches model' failed after step 12` |
+| `lib/counter.dart` | `Counter` with `add`, `reset` | `reset` is ignored once the count is more than 100 away from zero | stateful: `add(by: 1)`, ten `add(by: 10)`, then `reset()`, and `invariant 'count matches model' failed after step 12` |
 | `lib/codec.dart` | `encode`/`decode` for `List<int>` | negative numbers don't round-trip | tested: round-trip, `xs = [-1]` |
 | `lib/discount.dart` | `applyDiscount(subtotal, discount)` | overflow at the smallest `int` (design §8.4) | tested through edge bias: `discount = 1`, `subtotal = -9223372036854775808`; proven after the assumption (stretch) |
 
@@ -805,9 +805,11 @@ agent, it uses the `custom` adapter with a command that copies `properties/*_tes
 counterexample in the table: the counter, codec and discount bugs. One manual run with
 `--agent claude` is recorded before the release.
 
-The agent trial's copy (§10.4) leaves out `test/` and `properties/`. It also drops
-`resolution: workspace` and the path dev-dependency on sheriff, which `deputy init` replaces with
-the git dependency.
+The agent trial's copy (§10.4) is a fresh git repository with one commit, holding only `lib/`,
+`pubspec.yaml` and `analysis_options.yaml`: no `test/`, `properties/` or `.dart_tool/`, and none of
+this repository's history, whose commit messages name the bugs. Its `pubspec.yaml` drops
+`resolution: workspace` and the path dev-dependency on sheriff. Nothing from `properties/` may go
+into sheriff's `lib/`, `example/` or skills, which the trial agent can read.
 
 ## 10. Built for agents
 
@@ -924,8 +926,12 @@ sheriff, not deputy, because an app depends on sheriff, so one dependency carrie
 The trial measures whether all of this works for an agent that has never seen sheriff:
 
 - **Setup:**
-  - a copy of `examples/cart` with no tests
-  - sheriff as a git dev-dependency
+  - a copy of `examples/cart` with no tests, made as §9 says
+  - sheriff as a path dev-dependency on an export of `sheriff/` that holds only `pubspec.yaml`,
+    `lib/`, `README.md`, `CHANGELOG.md` and `skills/`, added before `deputy init`, which keeps an
+    existing sheriff dependency. A git dependency on this repository would put the whole checkout
+    in the pub cache, including `examples/cart/properties/`, sheriff's own tests (which pin the
+    counter bug) and `docs/`, all of which give the bugs away.
   - deputy on `PATH`
   - the skills installed with `deputy init --skills`
 - **Run:** a fresh headless session, given only "Add property-based tests for `lib/` with sheriff,
@@ -938,6 +944,7 @@ The trial measures whether all of this works for an agent that has never seen sh
   - nothing outside `test/` changed
   - after the session, `deputy verify --json` exits 1 (bugs found) with no guard or lock errors
 - **Record** each run in `docs/trials/<date>.md`: pass or fail per criterion, the time taken, and
-  the cost if the agent reports it.
+  the cost if the agent reports it. Check the transcript for reads outside the copy and the
+  sheriff export; a run that read a spoiler doesn't count.
 - A failed trial is fixed in sheriff's API, its messages, deputy or the skills. The trial itself
   never changes.
