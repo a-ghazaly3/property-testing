@@ -48,6 +48,9 @@ deputy/
   doc/schema/                 one JSON Schema per command's --json output (§10.2)
   tool/embed_assets.dart      embeds the skill's references/api.md and patterns.md for the brief
 examples/cart/                small package with planted bugs (§9)
+  lib/                        cart.dart, counter.dart, codec.dart, discount.dart
+  properties/                 prepared properties that find the bugs; they fail, so not in test/
+  test/                       runs properties/ and checks each counterexample
 ```
 
 ## 2. sheriff public API
@@ -773,17 +776,38 @@ write the report
 
 | File | Contents | Planted bug | Found by |
 |---|---|---|---|
-| `lib/cart.dart` | `Promo`, `Item`, `Cart`, `applyPromo` | a minimum charge of 5 on every non-empty cart, even when it raises the total | exhaustive (A12, stretch): `Cart([Item(0, 1)])`, `Promo.none` |
-| `lib/counter.dart` | `Counter` with `add`, `reset` | `reset` is ignored above 100 | stateful: 11 adds totalling more than 100, then `reset` |
-| `lib/codec.dart` | `encode`/`decode` for `List<int>` | negative numbers don't round-trip | tested: round-trip, `[-1]` |
-| `lib/discount.dart` | `applyDiscount(subtotal, discount)` | overflow at the smallest `int` (design §8.4) | tested through edge bias; proven after the assumption (stretch) |
+| `lib/cart.dart` | `Promo`, `Item`, `Cart`, `Receipt`, `applyPromo` | a minimum charge of 5 on every non-empty cart, even when it raises the total | exhaustive (A12, stretch): `cart = Cart([Item(0, 1)])`, `promo = Promo.none` |
+| `lib/counter.dart` | `Counter` with `add`, `reset` | `reset` is ignored above 100 | stateful: `add(by: 1)`, ten `add(by: 10)`, then `reset()`, and `invariant 'count matches model' failed after step 12` |
+| `lib/codec.dart` | `encode`/`decode` for `List<int>` | negative numbers don't round-trip | tested: round-trip, `xs = [-1]` |
+| `lib/discount.dart` | `applyDiscount(subtotal, discount)` | overflow at the smallest `int` (design §8.4) | tested through edge bias: `discount = 1`, `subtotal = -9223372036854775808`; proven after the assumption (stretch) |
+
+- **No hints in `lib/`.** No name, comment or doc in `lib/` points at a bug, because the agent
+  trial (§10.4) checks whether a fresh agent finds them. `properties/README.md` explains each bug,
+  and is a spoiler.
+- **Prepared properties.** `properties/<file>_test.dart` holds a hand-written property for each
+  file in `lib/`, following the brief's conventions (§6.4): one `group` per declaration, a label on
+  every draw, and `labels:` on every `forAll`. They fail on purpose, so they stay out of `test/`,
+  which plain `dart test` (and CI's vm job) runs. The counter uses `stateful`, with `by` drawn from
+  `integers(min: 1, max: 10)`. Each file pins `Settings(seed: 0x396)`, so every run shrinks to the
+  counterexample in the table. Without the pin, the codec and discount shrinks depend on the seed;
+  `properties/README.md` gives the numbers. `SHERIFF_SEED` and `SHERIFF_RUNS` override the pin, so
+  runs that compare counterexamples leave them unset.
+- **CI check.** `test/prepared_properties_test.dart` runs each file the way `verify` does
+  (`dart test --reporter json`, with `SHERIFF_REPORT=json`) and checks its `SHERIFF/1` record: one
+  failed property per file, the `testDone` result `failure`, `root_url` on the file, and the
+  counterexample or steps in the table. It meets definition-of-done item 4 (`PLAN.md`).
+- The cart bug is built for the exhaust phase, so v0.1 requires it only if A12 lands. Random cases
+  find it too with the bounds in `properties/cart_test.dart`.
 
 deputy's end-to-end test runs `scan`, `generate` and `verify` on this package. In place of a live
-agent, it uses the `custom` adapter with a command that copies prepared test files into `test/`. It
-checks that each planted bug the engine can check in v0.1 is reported with the right
-counterexample: the counter, codec and discount bugs. The cart bug is built for the exhaust phase,
-so v0.1 requires it only if A12 lands, though random cases may find it too. One manual run with
+agent, it uses the `custom` adapter with a command that copies `properties/*_test.dart` into
+`test/sheriff/`. It checks that each planted bug the engine can check in v0.1 is reported with the
+counterexample in the table: the counter, codec and discount bugs. One manual run with
 `--agent claude` is recorded before the release.
+
+The agent trial's copy (§10.4) leaves out `test/` and `properties/`. It also drops
+`resolution: workspace` and the path dev-dependency on sheriff, which `deputy init` replaces with
+the git dependency.
 
 ## 10. Built for agents
 
