@@ -26,7 +26,7 @@ A pub workspace (root `pubspec.yaml`, Dart SDK `^3.11.0`, the Dart in Flutter 3.
 |---|---|---|
 | `sheriff/` | `sheriff`: the engine | Engine through A9: generators, `property`, `forAll1`–`forAll4`, shrinking, reproduce strings, JSON records. Exports only what works (D33). SDK floor `^3.5.0` (D30). |
 | `deputy/` | `deputy`: the agent-driven CLI | B1: every command with `--json` and coded errors. `init` and `scan` (B2) work so far. |
-| `examples/cart/` | `cart`: small package with planted bugs (spec §9) | Placeholder until ticket B3 |
+| `examples/cart/` | `cart`: small package with planted bugs (spec §9) | B3: four files with planted bugs. The prepared properties in `properties/` fail on purpose, so they stay out of `test/`; `test/` checks their counterexamples. `properties/README.md` is a spoiler. |
 | (not created yet) | `sheriff_flutter`: widget properties | |
 
 The `property_testing` name is taken on pub.dev (D14), so the packages were renamed. Nothing is
@@ -43,6 +43,7 @@ dart analyze --fatal-infos                         # all packages, as CI runs it
 (cd sheriff && dart test)                          # tests run per package, not from the root
 (cd deputy && dart test)
 (cd examples/cart && dart test)
+(cd examples/cart && dart test properties)         # the planted bugs: fails on purpose
 (cd sheriff && dart test -p chrome)                       # web (JS)
 (cd sheriff && dart test -p chrome --compiler dart2wasm)  # web (wasm)
 (cd sheriff && dart run tool/check_rules.dart)     # no dart:io, no dart:math Random in lib/
