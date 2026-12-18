@@ -41,10 +41,10 @@ proven slice for laws over `int`, `bool` and enums (spec §7).
 
 ## Definition of done
 
-1. CI (spec §5) is green on `main`: format, analyze, the rules job, and tests on VM, Chrome and
-   wasm.
+1. CI (spec §5) is green on `main`: format, analyze, the rules job, and tests on the VM. The web
+   job runs but isn't required for v0.1 (D34).
 2. A failing property prints the shrunk counterexample with labels and a reproduce string
-   (spec §4.1). Passing that string back replays the same failure on the VM, Chrome and wasm.
+   (spec §4.1). Passing that string back replays the same failure on the VM.
 3. With `SHERIFF_REPORT=json`, every property prints one `SHERIFF/1` record (spec §4.2), with a
    tested verdict and the fixed wording from spec §4.3.
 4. The counter in `examples/cart` fails, and shrinks to the shortest step sequence.
@@ -75,9 +75,10 @@ Agreed with the user on 2026-12-16, with the 2026-12-18 scope cut (D31):
   CI is green and gets the PR reviewed by a separate review agent. Branch protection on `main`
   requires green CI from the moment A1's CI lands.
 - **Stream C** stays stretch. Proofs are an add-on on the law API, not part of the v0.1 bar.
-- **Flutter on Android and iOS comes first (D34).** Web stays in CI but is secondary. sheriff must
-  resolve next to `flutter_test` on Flutter 3.41.9 (A4). A named app trial waits until after the
-  package (D31).
+- **Flutter on Android and iOS comes first (D34).** Web isn't required for v0.1: its CI job runs
+  but doesn't block a merge, and a web-only failure gets noted in the PR rather than fixed. sheriff
+  must resolve next to `flutter_test` on Flutter 3.41.9 (A4). A named app trial waits until after
+  the package (D31).
 - Agents work through the weekend.
 
 ## Contracts between streams
@@ -166,10 +167,11 @@ names each of A10 to A13 exports.
 **Status, 2026-12-18:** A1 to A3, A5 to A9, B1 and B2 are merged. A7 to A9 landed a day early,
 squashed into #11. A4 is a day late. The workspace builds with Dart 3.11 (D32), and sheriff
 exports only what works (D33). A11 and B5 started on 2026-12-18. B3 follows A11 in the engine slot,
-and B6 to B8 follow B5 as stacked PRs, so the chain doesn't wait on merges.
+and B6 to B8 follow B5 as stacked PRs, so the chain doesn't wait on merges. Web was taken out of
+the v0.1 bar the same day (D34).
 
 - **CP1, Sat 19 evening.** A1 to A9 are merged. `property` finds and shrinks a planted bug on the
-  VM and Chrome, and the reproduce string replays it.
+  VM, and the reproduce string replays it.
 - **CP2, Mon 21 evening.** A11 and B8 are merged, and the engine freezes except stretch tickets and
   fixes. The first agent trial (S4) has run, and its findings are filed as fixes. **Cut line for
   proofs:** if C3 and C4 aren't merged by then, stream C stops for the deadline.
@@ -187,15 +189,16 @@ If a stream falls behind, drop work in this order:
 7. triage in B7 (report the raw failures instead)
 8. `cover` and `classify` from A10
 
-Never drop shrinking, reproduce strings, the JSON records, stateful testing, web CI, the guard, the
-property lock, the fixed wording, the skills, or the Claude Code trial.
+Never drop shrinking, reproduce strings, the JSON records, stateful testing, the guard, the property
+lock, the fixed wording, the skills, or the Claude Code trial. Web support isn't in this list: v0.1
+doesn't require it (D34).
 
 ## Risks
 
 | # | Risk | Mitigation |
 |---|---|---|
 | R1 | Stream A is the critical path and has little slack. The shrinker and stateful testing are the parts most likely to overrun. | Follow Hypothesis's design, and its minimal reimplementation minithesis, instead of inventing one. Use the drop order. |
-| R2 | dart2js ints are exact only to ±2^53. | Unbounded draws stay within ±2^53 on JS, and the report records the platform (D35, spec §3.2). Web is secondary (D34). |
+| R2 | dart2js ints are exact only to ±2^53. | Unbounded draws stay within ±2^53 on JS, and the report records the platform (D35, spec §3.2). v0.1 doesn't require web (D34). |
 | R3 | `flutter_test` pins `test_api` to one exact version: 0.7.10 in Flutter 3.41.9. Each `package:test` release pins its own, and `test_api`'s README says it isn't meant for direct use yet. | Both options resolve for Flutter 3.41.9: `test_api: '>=0.7.0 <0.8.0'` directly (D20), or `test: '>=1.25.0 <2.0.0'`, which picks `test` 1.30.0 (it pins 0.7.10). A4 runs the check on Flutter 3.41.9 and keeps it in CI. |
 | R4 | Agents may not write Lean proofs reliably. | A spike on 2026-12-17 proved the demo law and a second + law with `grind`, with no banned tactic, in under a second. `*`, `~/` and `%` are untested. Stream C stays a stretch with a cut line (CP2). |
 | R12 | The gate as first written could be fooled: an agent file using `set_option debug.skipKernelTC` with `run_cmd` added a false theorem that passed every check (spike, 2026-12-17). | Fixed in spec §7: `leanchecker` from a clean build, and a longer banned list that includes metaprogramming. C4's tests include the exploit. |
