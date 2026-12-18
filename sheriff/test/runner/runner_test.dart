@@ -131,26 +131,6 @@ void main() {
     expect(lines.single, isNot(startsWith('held on')));
   });
 
-  test('exhaustive still reports the tested verdict', () async {
-    final lines = await _lines(
-      () => runProperty(
-        description: 'bounds',
-        declarer: 'property',
-        settings: const Settings(
-          seed: 1,
-          runs: 4,
-          verbosity: Verbosity.verbose,
-        ),
-        overrides: _quiet,
-        exhaustive: const Exhaustive(budget: 10),
-        body: (t) {},
-      ),
-    );
-    expect(lines, hasLength(1));
-    expect(lines.single, contains('held on 4 random cases'));
-    expect(lines.single, isNot(contains('held for all')));
-  });
-
   test('a reproduce string runs only that case', () async {
     final failure = await _fail('positive', (t) {
       final n = t.draw(integers(min: 0, max: 5), label: 'n');

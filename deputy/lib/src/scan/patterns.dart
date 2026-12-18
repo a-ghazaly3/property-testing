@@ -528,11 +528,9 @@ class Patterns {
 
   /// The lower-case words of a camelCase or snake_case name:
   /// `cartToJSON` → `cart`, `to`, `json`.
-  static List<String> _words(String name) =>
-      RegExp(r'[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+')
-          .allMatches(name)
-          .map((m) => m[0]!.toLowerCase())
-          .toList();
+  static List<String> _words(String name) => RegExp(
+    r'[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+',
+  ).allMatches(name).map((m) => m[0]!.toLowerCase()).toList();
 
   /// Where [needle] starts in [words], or -1.
   static int _find(List<String> words, List<String> needle) {

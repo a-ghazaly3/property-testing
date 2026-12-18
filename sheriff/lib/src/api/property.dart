@@ -29,8 +29,6 @@ import 'settings.dart';
 /// [body] may be `async`, and sheriff awaits it. Await everything inside it.
 ///
 /// - [settings] sets the number of runs, the seed and so on. See [Settings].
-/// - [exhaustive] also checks every input within the generators' bounds,
-///   for the exhaustive verdict. See [Exhaustive].
 /// - [reproduce] takes a reproduce string (`sheriff1:…`) from a failure
 ///   report. Only that case runs. Add it to debug a failure, and remove it
 ///   once the code is fixed.
@@ -47,7 +45,6 @@ void property(
   String description,
   FutureOr<void> Function(TestCase t) body, {
   Settings? settings,
-  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -60,7 +57,6 @@ void property(
     description,
     body,
     settings: settings,
-    exhaustive: exhaustive,
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -92,7 +88,6 @@ void forAll1<A>(
   FutureOr<void> Function(A a) body, {
   List<String>? labels,
   Settings? settings,
-  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -109,7 +104,6 @@ void forAll1<A>(
       await body(first);
     },
     settings: settings,
-    exhaustive: exhaustive,
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -138,7 +132,6 @@ void forAll2<A, B>(
   FutureOr<void> Function(A a, B b) body, {
   List<String>? labels,
   Settings? settings,
-  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -156,7 +149,6 @@ void forAll2<A, B>(
       await body(first, second);
     },
     settings: settings,
-    exhaustive: exhaustive,
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -180,7 +172,6 @@ void forAll3<A, B, C>(
   FutureOr<void> Function(A a, B b, C c) body, {
   List<String>? labels,
   Settings? settings,
-  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -199,7 +190,6 @@ void forAll3<A, B, C>(
       await body(first, second, third);
     },
     settings: settings,
-    exhaustive: exhaustive,
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -224,7 +214,6 @@ void forAll4<A, B, C, D>(
   FutureOr<void> Function(A a, B b, C c, D d) body, {
   List<String>? labels,
   Settings? settings,
-  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -244,7 +233,6 @@ void forAll4<A, B, C, D>(
       await body(first, second, third, fourth);
     },
     settings: settings,
-    exhaustive: exhaustive,
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -253,6 +241,10 @@ void forAll4<A, B, C, D>(
     onPlatform: onPlatform,
   );
 }
+
+// law1–law4 and the top-level assume are not exported from package:sheriff
+// until ticket A13 builds them (D33). These stubs keep spec §2.1's signatures
+// for it.
 
 /// Declares a law with one input: a property whose [body] returns its
 /// condition.
@@ -405,7 +397,6 @@ void _declare(
   String description,
   FutureOr<void> Function(TestCase t) body, {
   Settings? settings,
-  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -421,7 +412,6 @@ void _declare(
       declarer: declarer,
       body: body,
       settings: settings,
-      exhaustive: exhaustive,
       reproduce: reproduce,
     ),
     testOn: testOn,

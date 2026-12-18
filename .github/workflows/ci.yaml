@@ -14,9 +14,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The workspace's SDK floor. Pinned, not `stable`, so a new formatter or
-  # analyzer release can't turn CI red on its own.
-  DART_SDK: 3.13.7
+  # The workspace's SDK floor (D32), the Dart in Flutter 3.41.0. Pinned, not
+  # `stable`, so a new formatter or analyzer release can't turn CI red on its
+  # own. Keep in step with the root pubspec.yaml.
+  DART_SDK: 3.11.0
 
 jobs:
   check:

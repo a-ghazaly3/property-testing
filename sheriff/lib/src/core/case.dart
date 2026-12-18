@@ -521,18 +521,22 @@ final class ConcreteTestCase implements TestCase {
     if (!condition) reject();
   }
 
-  @override
+  // note, collect, classify and cover are recorded here, but nothing
+  // reports them yet, so they join the public TestCase with ticket A10 (D33).
+
+  /// Adds [message] to the failure report if this case fails.
   void note(String message) => _notes.add(message);
 
-  @override
+  /// Counts [value] under [label] in the property's statistics.
   void collect(Object? value, {String label = 'collect'}) =>
       _collected.add((label: label, value: value));
 
-  @override
+  /// Counts whether [condition] held, under [label].
   void classify(bool condition, String label) =>
       _classified[label] = (_classified[label] ?? false) || condition;
 
-  @override
+  /// Records whether [condition] held, for the coverage check that fails
+  /// the property when it holds in fewer than [percent] percent of cases.
   void cover(double percent, bool condition, String label) {
     final previous = _covered[label];
     _covered[label] = (

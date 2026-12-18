@@ -43,7 +43,6 @@ final class ResolvedSettings {
     required this.runs,
     required this.seed,
     required this.maxShrinks,
-    required this.maxSteps,
     required this.phases,
     required this.verbosity,
     required this.reportJson,
@@ -57,9 +56,6 @@ final class ResolvedSettings {
 
   /// The most shrink steps the shrinker accepts.
   final int maxShrinks;
-
-  /// The most actions in one stateful case.
-  final int maxSteps;
 
   /// Which phases run, in [Phase] order.
   final List<Phase> phases;
@@ -94,7 +90,6 @@ ResolvedSettings resolveSettings(
     runs: runs,
     seed: overrides.seed ?? base.seed ?? DateTime.now().microsecondsSinceEpoch,
     maxShrinks: base.maxShrinks,
-    maxSteps: base.maxSteps,
     phases: base.phases,
     verbosity: base.verbosity,
     reportJson: overrides.reportJson,
@@ -139,7 +134,6 @@ Future<void> runProperty({
   required String declarer,
   required FutureOr<void> Function(TestCase t) body,
   Settings? settings,
-  Exhaustive? exhaustive,
   String? reproduce,
   SheriffOverrides? overrides,
 }) {
@@ -149,7 +143,6 @@ Future<void> runProperty({
       declarer: declarer,
       body: body,
       settings: settings,
-      exhaustive: exhaustive,
       reproduce: reproduce,
       overrides: overrides ?? readEnvironment(),
     ),
@@ -162,15 +155,11 @@ Future<void> _run({
   required String declarer,
   required FutureOr<void> Function(TestCase t) body,
   required Settings? settings,
-  required Exhaustive? exhaustive,
   required String? reproduce,
   required SheriffOverrides overrides,
 }) async {
   final resolved = resolveSettings(settings, overrides);
-  if (exhaustive != null && resolved.phases.contains(Phase.exhaust)) {
-    // Ticket A12 walks the generators' bounds here. Until then the generate
-    // phase still runs, and a passing property keeps the tested verdict.
-  }
+  // Ticket A12 adds the exhaust phase here, before generate.
 
   if (reproduce != null && reproduce.isNotEmpty) {
     await _reproduce(
