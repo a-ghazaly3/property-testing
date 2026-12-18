@@ -561,6 +561,28 @@ class Guard {
       );
     }
 
+    // 2b. Index flags: with skip-worktree or assume-unchanged set, git
+    //     hides a file's changes and won't restore it.
+    final indexNow = await git.indexEntries();
+    final flagged = [
+      for (final path in _indexChanges(indexNow))
+        if (_flag(indexNow[path]) != null) path,
+    ];
+    final flagError = await git.clearFlags(flagged);
+    for (final path in flagged) {
+      add(
+        GuardViolation(
+          FileChange(path, ChangeKind.staged),
+          rule: _ruleFor(path),
+          detail: 'marked ${_flag(indexNow[path])}',
+          notUndone: flagError,
+          fix:
+              '${clearFlagsCommand([path])} && '
+              'git checkout $_head -- ${_quote(path)}',
+        ),
+      );
+    }
+
     // 3. The files.
     final now = await _Snapshot.take(_root, _ignored, policy.protected);
     final allowed = <FileChange>[];
@@ -757,6 +779,16 @@ class Guard {
   ViolationRule _ruleFor(String path) => policy.protected.contains(path)
       ? ViolationRule.protected
       : ViolationRule.outside;
+
+  /// The flag an index entry from [GitWorkTree.indexEntries] carries:
+  /// `skip-worktree`, `assume-unchanged`, or null.
+  static String? _flag(String? entry) {
+    if (entry == null || entry.isEmpty) return null;
+    final tag = entry[0];
+    if (tag == 'S') return 'skip-worktree';
+    if (tag != tag.toUpperCase()) return 'assume-unchanged';
+    return null;
+  }
 
   /// The paths whose index entries in [now] differ from before the run,
   /// outside the allowed paths.

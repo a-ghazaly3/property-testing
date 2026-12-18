@@ -683,7 +683,7 @@ get the agent's cost and the violations.
   - where `HEAD` points (`git symbolic-ref -q HEAD`) and its commit;
   - every ref (`git for-each-ref`): branches, tags, remote branches, notes, the stash and
     `refs/replace/`;
-  - the package's entries in git's index (`git ls-files -s`);
+  - the package's entries in git's index, with their flags (`git ls-files -s -v`);
   - a copy of git's hooks directory (`.git/hooks`, or wherever `core.hooksPath` points), `config`
     and `info/` (`exclude`, `attributes`). A link is copied as a link (its target) and put back
     with its target, never as a file; a hooks directory that is itself a link is also walked
@@ -713,7 +713,8 @@ get the agent's cost and the violations.
   and `.git/info/exclude` back, and a new `.gitignore` is always a violation.
 - **Violations.** After the run, any change outside the allowed paths is a violation: a modified,
   new or deleted file, a changed executable bit, a link under the allowed paths that points
-  outside them, an index entry that differs (a change staged, or committed and put back), `HEAD`
+  outside them, an index entry that differs (a change staged, or committed and put back, or a
+  skip-worktree or assume-unchanged flag set, which hides a file's changes from git), `HEAD`
   on another branch (or, detached, another commit), a new, moved or deleted ref, and any change to
   git's hooks, config or `info/` files. The allowed paths are
   a parameter of the phase (`GuardPolicy`). Generation and compile-fix rounds may change `test/`.
@@ -721,7 +722,9 @@ get the agent's cost and the violations.
 - **Undo, in this order:**
   1. git's hooks, config and `info/` files, from the copy;
   2. `HEAD` (`git symbolic-ref`), then every ref that changed (`git update-ref`, or
-     `git update-ref -d` for a new one);
+     `git update-ref -d` for a new one), then the skip-worktree and assume-unchanged flags set
+     during the run are cleared, so git sees and restores those files (one `update-index` call
+     per flag: given both, git applies only the last);
   3. `.gitignore` and `.gitattributes` files;
   4. new paths are moved to `.dart_tool/deputy/undone/<run>/`, keeping their place in the package
      (`lib/x.dart` goes to `<run>/lib/x.dart`), never deleted: a "new" file may be the user's own

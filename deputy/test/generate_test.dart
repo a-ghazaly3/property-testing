@@ -538,11 +538,22 @@ Next: give each brief to your agent. It may write only under test/. Then run `de
       expect(run.error['code'], 'git.index_flags');
       expect(run.error['message'], contains('README.md, lib/cart.dart'));
       expect(run.error['message'], isNot(contains('a_test.dart')));
+      // The hint's command works: it clears both flags.
+      final command = RegExp(
+        '`(git update-index[^`]*)`',
+      ).firstMatch(run.error['hint']! as String)![1]!;
+      for (final part in command.split(' && ')) {
+        git(dir, part.split(' ').skip(1).toList());
+      }
+      expect(
+        git(dir, ['ls-files', '-v', 'README.md', 'lib/cart.dart']),
+        'H README.md\nH lib/cart.dart\n',
+      );
       expect(
         run.error['hint'],
         contains(
-          'git update-index --no-skip-worktree --no-assume-unchanged -- '
-          'README.md lib/cart.dart',
+          'git update-index --no-skip-worktree -- README.md lib/cart.dart && '
+          'git update-index --no-assume-unchanged -- README.md lib/cart.dart',
         ),
       );
     });

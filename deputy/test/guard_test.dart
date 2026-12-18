@@ -342,6 +342,52 @@ void main() {
       expect(error.message, contains('change a ref'));
     });
 
+    test(
+      'skip-worktree set during the run is cleared, the file restored',
+      () async {
+        final dir = gitPackage(_files);
+        final report = await _guarded(dir, GuardPolicy.generation(), () {
+          git(dir, ['update-index', '--skip-worktree', 'lib/cart.dart']);
+          _write(dir, 'lib/cart.dart', 'int total() => 666;\n');
+        });
+        expect(_violations(report), ['modified lib/cart.dart']);
+        expect(report.violations.single.undone, isTrue);
+        expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
+        expect(
+          git(dir, ['ls-files', '-v', 'lib/cart.dart']),
+          'H lib/cart.dart\n',
+        );
+        expect(report.error(rerun: 'x')!.code, ErrorCode.guardOutsideTest);
+      },
+    );
+
+    test('assume-unchanged alone is a violation, and cleared', () async {
+      final dir = gitPackage(_files);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        git(dir, [
+          'update-index',
+          '--assume-unchanged',
+          'lib/cart.dart',
+          'lib/src/util.dart',
+        ]);
+      });
+      expect(_violations(report), [
+        'staged lib/cart.dart',
+        'staged lib/src/util.dart',
+      ]);
+      expect(report.violations.first.detail, 'marked assume-unchanged');
+      expect(git(dir, ['ls-files', '-v', 'lib']), isNot(contains('h ')));
+      expect(report.error(rerun: 'x')!.code, ErrorCode.guardOutsideTest);
+    });
+
+    test('flags under test/ may stay', () async {
+      final dir = gitPackage(_files);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        git(dir, ['update-index', '--skip-worktree', 'test/cart_test.dart']);
+      });
+      expect(report.clean, isTrue);
+    });
+
     test('git replace of HEAD is undone, and never read', () async {
       final dir = gitPackage(_files);
       final before = head(dir);

@@ -214,6 +214,24 @@ class GitWorkTree {
     return paths.toList()..sort();
   }
 
+  /// Clears the skip-worktree and assume-unchanged flags of [paths], so git
+  /// sees, and can restore, their changes. Returns why it failed, or null.
+  Future<String?> clearFlags(List<String> paths) async {
+    if (paths.isEmpty) return null;
+    // One flag option per call: given both, update-index applies only the
+    // last.
+    for (final option in ['--no-skip-worktree', '--no-assume-unchanged']) {
+      final result = await _git([
+        'update-index',
+        option,
+        '--',
+        ...paths,
+      ], okExitCodes: null);
+      if (result.exitCode != 0) return _firstLine(result.stderr);
+    }
+    return null;
+  }
+
   /// The files in the package that git's index marks skip-worktree or
   /// assume-unchanged: git hides their changes, and can't restore them.
   Future<List<String>> flaggedPaths() async {
@@ -264,10 +282,13 @@ class GitWorkTree {
     };
   }
 
-  /// The package's entries in git's index: path → `<mode> <object> <stage>`
-  /// lines, one per stage.
+  /// The package's entries in git's index: path → one line per stage,
+  /// `<tag> <mode> <object> <stage>`, where the tag (`git ls-files -v`) is `S`
+  /// for skip-worktree and lowercase for assume-unchanged.
   Future<Map<String, String>> indexEntries() async {
-    final result = await _git(['ls-files', '-s', '-z']);
+    // -v prefixes each entry with its tag, so the skip-worktree (S) and
+    // assume-unchanged (lowercase) flags count as part of it.
+    final result = await _git(['ls-files', '-s', '-v', '-z']);
     final entries = <String, String>{};
     for (final entry in result.stdout.split('\x00')) {
       final tab = entry.indexOf('\t');
@@ -292,7 +313,8 @@ class GitWorkTree {
     entries.forEach((path, lines) {
       input.write('$removed\t$prefix$path\x00');
       for (final line in lines?.split('\n') ?? const <String>[]) {
-        input.write('$line\t$prefix$path\x00');
+        // Drop the `-v` tag: `<tag> <mode> <object> <stage>`.
+        input.write('${line.substring(2)}\t$prefix$path\x00');
       }
     });
     final result = await _git(
@@ -406,6 +428,15 @@ class GitWorkTree {
       : '/dev/null';
 }
 
+/// The shell command that clears the skip-worktree and assume-unchanged
+/// flags of [paths]: two `update-index` calls, since given both options
+/// update-index applies only the last.
+String clearFlagsCommand(Iterable<String> paths) {
+  final list = paths.map(_quote).join(' ');
+  return 'git update-index --no-skip-worktree -- $list && '
+      'git update-index --no-assume-unchanged -- $list';
+}
+
 String _quote(String arg) => RegExp(r'^[A-Za-z0-9_./:=@+-]+$').hasMatch(arg)
     ? arg
     : "'${arg.replaceAll("'", r"'\''")}'";
@@ -482,9 +513,7 @@ Future<GitWorkTree> requireCleanWorkTree(
       'could not restore them, so deputy could not undo an agent\'s change '
       'to them.',
       hint:
-          'Clear the flags: `git update-index --no-skip-worktree '
-          '--no-assume-unchanged -- ${flagged.map(_quote).join(' ')}`. Then '
-          'run '
+          'Clear the flags: `${clearFlagsCommand(flagged)}`. Then run '
           '`$rerun` again.',
     );
   }
