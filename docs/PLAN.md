@@ -5,7 +5,7 @@ Status: draft, 2026-12-18. Deadline: **Thursday 2026-12-24**, code freeze at noo
 This plan cuts the design (`DESIGN.md`) down to what fits in the remaining days, and splits it into
 tickets. `SPEC.md` says exactly how each piece works: names, files, formats and algorithms. A bare
 § number refers to `DESIGN.md`. "spec §x" refers to `SPEC.md`, and so does the rest of a list it
-starts. The decisions this plan relies on are D15 to D35 in §10.
+starts. The decisions this plan relies on are D15 to D36 in §10.
 
 ## Goal
 
@@ -166,9 +166,13 @@ names each of A10 to A13 exports.
 
 **Status, 2026-12-18:** A1 to A3, A5 to A9, B1 and B2 are merged. A7 to A9 landed a day early,
 squashed into #11. A4 is a day late. The workspace builds with Dart 3.11 (D32), and sheriff
-exports only what works (D33). A11 and B5 started on 2026-12-18. B3 follows A11 in the engine slot,
-and B6 to B8 follow B5 as stacked PRs, so the chain doesn't wait on merges. Web was taken out of
-the v0.1 bar the same day (D34).
+exports only what works (D33). Web was taken out of the v0.1 bar the same day (D34).
+
+**Status, 2026-12-18 evening:** A11 is PR #19; its review approved it after small fixes, which are
+in progress. B5 is PR #20; its review found ways past the guard (commits, staging, git-ignored
+files under `lib/`), and the fixes are in progress, followed by a second review. B3 follows A11 in
+the engine slot, and B6 to B8 follow B5 as stacked PRs, so the chain doesn't wait on merges. The
+account's 5-hour usage limit stopped the agents once in the afternoon (R11).
 
 - **CP1, Sat 19 evening.** A1 to A9 are merged. `property` finds and shrinks a planted bug on the
   VM, and the reproduce string replays it.
