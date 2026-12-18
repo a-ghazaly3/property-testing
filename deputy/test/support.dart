@@ -137,6 +137,7 @@ Future<Run> deputy(
   bool terminal = false,
   bool stdinTerminal = false,
   Map<String, String> environment = const {},
+  Stream<void> interrupts = const Stream.empty(),
 }) async {
   final out = StringBuffer();
   final err = StringBuffer();
@@ -152,6 +153,7 @@ Future<Run> deputy(
       stdinIsTerminal: stdinTerminal,
       supportsAnsi: terminal,
       environment: environment,
+      interrupts: interrupts,
     ),
   );
   final run = Run(code, out.toString(), err.toString(), runner.calls);

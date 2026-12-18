@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -384,6 +385,92 @@ lib/cart.dart: wrote the brief .dart_tool/deputy/briefs/cart.md
 Next: give each brief to your agent. It may write only under test/. Then run `deputy verify`.
 ''');
     });
+  });
+
+  group('interrupted (Ctrl-C)', () {
+    /// An agent that is interrupted while it writes [files].
+    (FakeProcessRunner, StreamController<void>) interruptedAgent(
+      Map<String, String> files,
+    ) {
+      final interrupts = StreamController<void>.broadcast();
+      addTearDown(interrupts.close);
+      final runner = FakeProcessRunner.withGit((call) async {
+        interrupts.add(null);
+        writeFiles(Directory(call.arguments.last), files);
+        // The agent stops on the signal too; deputy waits for it.
+        return const ProcessOutput(130, stderr: 'interrupted\n');
+      });
+      return (runner, interrupts);
+    }
+
+    test('waits for the agent, undoes, then stops', () async {
+      final dir = _package();
+      final (runner, interrupts) = interruptedAgent({
+        'lib/cart.dart': '// half-written\n',
+        'test/sheriff/cart_test.dart': 'void main() {}\n',
+      });
+      final run = await deputy(
+        ['generate', 'lib/cart.dart', '--json'],
+        directory: dir.path,
+        processes: runner,
+        interrupts: interrupts.stream,
+      );
+      expect(run.exitCode, 3);
+      expect(run.error['code'], 'guard.outside_test');
+      expect(readFile(dir, 'lib/cart.dart'), _cart);
+      expect(
+        run.stderr,
+        contains('deputy: interrupted. Waiting for the agent'),
+      );
+    });
+
+    test('with nothing to undo, is agent.failed', () async {
+      final dir = _package();
+      final (runner, interrupts) = interruptedAgent({
+        'test/sheriff/cart_test.dart': 'void main() {}\n',
+      });
+      final run = await deputy(
+        ['generate', 'lib/cart.dart', '--json'],
+        directory: dir.path,
+        processes: runner,
+        interrupts: interrupts.stream,
+      );
+      expect(run.exitCode, 4);
+      expect(run.error['code'], 'agent.failed');
+      expect(run.error['message'], endsWith(': it was interrupted'));
+      expect(readFile(dir, 'test/sheriff/cart_test.dart'), isNotNull);
+    });
+  });
+
+  test('a guard that fails is guard.not_undone, exit 3', () async {
+    final dir = _package();
+    var ran = false;
+    final runner = FakeProcessRunner(
+      onRun: (call) async {
+        if (call.executable != 'git') {
+          ran = true;
+          writeFiles(Directory(call.arguments.last), {
+            'lib/cart.dart': '// x\n',
+          });
+          return const ProcessOutput(0);
+        }
+        // git breaks once the agent has run.
+        if (ran && call.arguments.contains('ls-files')) {
+          return const ProcessOutput(128, stderr: 'fatal: index file corrupt');
+        }
+        return FakeProcessRunner.real(call);
+      },
+    );
+    final run = await deputy(
+      ['generate', 'lib/cart.dart', '--json'],
+      directory: dir.path,
+      processes: runner,
+    );
+    expect(run.exitCode, 3);
+    expect(run.error['code'], 'guard.not_undone');
+    expect(run.error['message'], contains('index file corrupt'));
+    final head = git(dir, ['rev-parse', 'HEAD']).trim();
+    expect(run.error['hint'], contains('`git checkout $head -- .`'));
   });
 
   group('refuses before running an agent', () {
