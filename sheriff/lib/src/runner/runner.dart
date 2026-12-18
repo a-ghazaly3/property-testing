@@ -3,7 +3,6 @@ import 'dart:async';
 import '../api/failures.dart';
 import '../api/settings.dart';
 import '../core/case.dart';
-import '../core/choice.dart';
 import '../core/random_values.dart';
 import '../core/test_case.dart';
 import '../gen/misuse.dart';
@@ -43,6 +42,7 @@ final class ResolvedSettings {
     required this.runs,
     required this.seed,
     required this.maxShrinks,
+    required this.maxSteps,
     required this.phases,
     required this.verbosity,
     required this.reportJson,
@@ -56,6 +56,9 @@ final class ResolvedSettings {
 
   /// The most shrink steps the shrinker accepts.
   final int maxShrinks;
+
+  /// The most steps one stateful case runs.
+  final int maxSteps;
 
   /// Which phases run, in [Phase] order.
   final List<Phase> phases;
@@ -72,7 +75,7 @@ final class ResolvedSettings {
 ///
 /// An override of `null` leaves the setting from [settings]. When no seed is
 /// set anywhere, the seed is the current time in microseconds. Throws a
-/// [MisuseError] when the run count is below 1.
+/// [MisuseError] when the run count or `maxSteps` is below 1.
 ResolvedSettings resolveSettings(
   Settings? settings,
   SheriffOverrides overrides,
@@ -86,10 +89,18 @@ ResolvedSettings resolveSettings(
       'Settings(runs: 100)',
     );
   }
+  if (base.maxSteps < 1) {
+    misuse(
+      'Settings(maxSteps: ${base.maxSteps}): maxSteps is the most steps a '
+          'stateful case runs, and it has to be at least 1.',
+      'Settings(maxSteps: 50)',
+    );
+  }
   return ResolvedSettings(
     runs: runs,
     seed: overrides.seed ?? base.seed ?? DateTime.now().microsecondsSinceEpoch,
     maxShrinks: base.maxShrinks,
+    maxSteps: base.maxSteps,
     phases: base.phases,
     verbosity: base.verbosity,
     reportJson: overrides.reportJson,
@@ -118,6 +129,34 @@ double collectionMeanFor(int index, int runs) {
   return 2 + 18 * t;
 }
 
+/// What a stateful case did, for its failure report (spec §4.1, §4.2).
+final class CaseSteps {
+  /// The steps a case ran, how it failed, and a key for that failure.
+  const CaseSteps({
+    required this.steps,
+    required this.failure,
+    required this.failureKey,
+  });
+
+  /// The steps, in order. The last one is the step that failed, unless the
+  /// case failed before its first step.
+  final List<StepView> steps;
+
+  /// How the case failed, such as `invariant 'value matches model' failed
+  /// after step 2`.
+  final String failure;
+
+  /// Which check failed, such as an invariant's name, without the step
+  /// number. A shrink candidate counts only when its key is the original
+  /// failure's, so the shrinker doesn't slide from one failing check to
+  /// another.
+  final String failureKey;
+}
+
+/// Reads what a finished stateful case did, or returns `null` for a case
+/// that isn't stateful.
+typedef StepsOf = CaseSteps? Function(ConcreteTestCase t);
+
 /// Runs one property: the reproduce phase, then generate, then shrink on a
 /// failure (spec §3.3, §3.5).
 ///
@@ -129,6 +168,10 @@ double collectionMeanFor(int index, int runs) {
 /// [Verbosity.verbose]. Then it prints the tested wording (spec §4.3).
 /// With `SHERIFF_REPORT=json` it prints one `SHERIFF/1` line instead, on
 /// success, on failure, and on a health check.
+///
+/// A stateful property passes [stepsOf]. The report then lists the failing
+/// case's steps instead of its labelled values, and the passing wording
+/// counts action sequences.
 Future<void> runProperty({
   required String description,
   required String declarer,
@@ -136,12 +179,16 @@ Future<void> runProperty({
   Settings? settings,
   String? reproduce,
   SheriffOverrides? overrides,
+  StepsOf? stepsOf,
 }) {
   return runZoned(
     () => _run(
-      description: description,
-      declarer: declarer,
-      body: body,
+      _Property(
+        description: description,
+        declarer: declarer,
+        body: body,
+        stepsOf: stepsOf,
+      ),
       settings: settings,
       reproduce: reproduce,
       overrides: overrides ?? readEnvironment(),
@@ -150,10 +197,44 @@ Future<void> runProperty({
   );
 }
 
-Future<void> _run({
-  required String description,
-  required String declarer,
-  required FutureOr<void> Function(TestCase t) body,
+/// One property being run: how it was declared, its body, and how to read a
+/// stateful case's steps.
+final class _Property {
+  _Property({
+    required this.description,
+    required this.declarer,
+    required this.body,
+    required this.stepsOf,
+  });
+
+  final String description;
+  final String declarer;
+  final FutureOr<void> Function(TestCase t) body;
+  final StepsOf? stepsOf;
+
+  /// Whether [candidate] fails the same way as the case [original] did with
+  /// [error] (spec §3.3): with the same exception type and, in a stateful
+  /// property, in the same check.
+  bool sameFailure(Object error, ConcreteTestCase original, _Outcome candidate) {
+    final next = candidate.error;
+    if (candidate.status != CaseStatus.interesting ||
+        next == null ||
+        next.runtimeType != error.runtimeType) {
+      return false;
+    }
+    final steps = stepsOf;
+    if (steps == null) return true;
+    return steps(original)?.failureKey == steps(candidate.case_)?.failureKey;
+  }
+
+  /// The tested-verdict sentence for [cases] passing cases (spec §4.3).
+  String wording(ResolvedSettings resolved, int cases) => stepsOf == null
+      ? testedWording(cases, resolved.seed)
+      : statefulTestedWording(cases, resolved.maxSteps, resolved.seed);
+}
+
+Future<void> _run(
+  _Property property, {
   required Settings? settings,
   required String? reproduce,
   required SheriffOverrides overrides,
@@ -162,19 +243,13 @@ Future<void> _run({
   // Ticket A12 adds the exhaust phase here, before generate.
 
   if (reproduce != null && reproduce.isNotEmpty) {
-    await _reproduce(
-      reproduce: reproduce,
-      body: body,
-      declarer: declarer,
-      description: description,
-      resolved: resolved,
-    );
+    await _reproduce(property, reproduce, resolved);
     return;
   }
 
   if (!resolved.phases.contains(Phase.generate)) return;
 
-  final prng = Prng.forProperty(resolved.seed, description);
+  final prng = Prng.forProperty(resolved.seed, property.description);
   var valid = 0;
   var invalid = 0;
   var overruns = 0;
@@ -187,62 +262,36 @@ Future<void> _run({
         edgeBias: edgeBiasFor(valid, resolved.runs),
         collectionMean: collectionMeanFor(valid, resolved.runs),
       ),
-      body,
+      property.body,
     );
     switch (outcome.status) {
       case CaseStatus.interesting:
         final error = outcome.error ?? StateError('the property failed');
         final stack = outcome.stack ?? StackTrace.empty;
-        final shrunk = await _shrink(
-          outcome,
-          error,
-          stack,
-          resolved,
-          body,
-        );
+        final shrunk = await _shrink(property, outcome, error, stack, resolved);
         final fresh = await _runBody(
           ConcreteTestCase.replay(shrunk.choices),
-          body,
+          property.body,
         );
-        final reported = fresh.status == CaseStatus.interesting &&
-                fresh.error?.runtimeType == error.runtimeType
-            ? fresh
-            : null;
-        final reportedCase = reported?.case_ ?? shrunk.drawnCase;
-        final draws = [
-          for (final draw in reportedCase.drawn)
-            (label: draw.label, value: '${draw.value}', depth: draw.depth),
-        ];
-        final recorded = reportedCase.choices.toList();
-        final reportedError = reported?.error ?? shrunk.error;
-        _throwFailure(
-          error: reportedError,
+        final reported =
+            property.sameFailure(error, outcome.case_, fresh) ? fresh : null;
+        _fail(
+          property,
+          resolved,
+          error: reported?.error ?? shrunk.error,
           stack: stack,
+          reported: reported?.case_ ?? shrunk.drawnCase,
           cases: valid + 1,
+          invalid: invalid,
           shrinks: shrunk.shrinks,
-          draws: draws,
-          choices: recorded,
-          declarer: declarer,
-          description: description,
-          jsonLine: _failureLine(
-            resolved: resolved,
-            declarer: declarer,
-            description: description,
-            error: reportedError,
-            cases: valid + 1,
-            invalid: invalid,
-            shrinks: shrunk.shrinks,
-            draws: draws,
-            choices: recorded,
-          ),
         );
       case CaseStatus.invalid:
         invalid++;
         if (tooManyRejections(valid: valid, invalid: invalid)) {
           _health(
             resolved: resolved,
-            declarer: declarer,
-            description: description,
+            declarer: property.declarer,
+            description: property.description,
             cases: valid,
             invalid: invalid,
             message: filterFailure(valid: valid, invalid: invalid),
@@ -255,8 +304,8 @@ Future<void> _run({
         if (tooManyOverruns(total: total, overruns: overruns)) {
           _health(
             resolved: resolved,
-            declarer: declarer,
-            description: description,
+            declarer: property.declarer,
+            description: property.description,
             cases: valid,
             invalid: invalid,
             message: overrunFailure(
@@ -271,12 +320,12 @@ Future<void> _run({
     }
   }
 
-  final wording = testedWording(valid, resolved.seed);
+  final wording = property.wording(resolved, valid);
   if (resolved.reportJson) {
     print(
       sheriffRecord(
-        property: description,
-        kind: recordKind(declarer),
+        property: property.description,
+        kind: recordKind(property.declarer),
         status: 'passed',
         verdict: 'tested',
         wording: wording,
@@ -291,25 +340,26 @@ Future<void> _run({
   }
 }
 
-Future<void> _reproduce({
-  required String reproduce,
-  required FutureOr<void> Function(TestCase t) body,
-  required String declarer,
-  required String description,
-  required ResolvedSettings resolved,
-}) async {
+Future<void> _reproduce(
+  _Property property,
+  String reproduce,
+  ResolvedSettings resolved,
+) async {
   final choices = decodeReproduce(reproduce);
-  final outcome = await _runBody(ConcreteTestCase.replay(choices), body);
+  final outcome = await _runBody(
+    ConcreteTestCase.replay(choices),
+    property.body,
+  );
   if (outcome.status != CaseStatus.interesting) {
     if (resolved.reportJson) {
       final passed = outcome.status == CaseStatus.valid;
       print(
         sheriffRecord(
-          property: description,
-          kind: recordKind(declarer),
+          property: property.description,
+          kind: recordKind(property.declarer),
           status: 'passed',
           verdict: 'tested',
-          wording: passed ? testedWording(1, resolved.seed) : null,
+          wording: passed ? property.wording(resolved, 1) : null,
           cases: passed ? 1 : 0,
           invalid: passed ? 0 : 1,
           seed: resolved.seed,
@@ -319,31 +369,15 @@ Future<void> _reproduce({
     }
     return;
   }
-  final draws = [
-    for (final draw in outcome.case_.drawn)
-      (label: draw.label, value: '${draw.value}', depth: draw.depth),
-  ];
-  final recorded = outcome.case_.choices.toList();
-  _throwFailure(
+  _fail(
+    property,
+    resolved,
     error: outcome.error ?? StateError('the property failed'),
     stack: outcome.stack ?? StackTrace.empty,
+    reported: outcome.case_,
     cases: 1,
+    invalid: 0,
     shrinks: 0,
-    draws: draws,
-    choices: recorded,
-    declarer: declarer,
-    description: description,
-    jsonLine: _failureLine(
-      resolved: resolved,
-      declarer: declarer,
-      description: description,
-      error: outcome.error ?? StateError('the property failed'),
-      cases: 1,
-      invalid: 0,
-      shrinks: 0,
-      draws: draws,
-      choices: recorded,
-    ),
   );
 }
 
@@ -380,11 +414,11 @@ Future<_Outcome> _runBody(
 }
 
 Future<ShrunkCase> _shrink(
+  _Property property,
   _Outcome outcome,
   Object error,
   StackTrace stack,
   ResolvedSettings resolved,
-  FutureOr<void> Function(TestCase t) body,
 ) {
   if (!resolved.phases.contains(Phase.shrink) || resolved.maxShrinks <= 0) {
     return Future.value(
@@ -403,46 +437,77 @@ Future<ShrunkCase> _shrink(
     stack: stack,
     maxShrinks: resolved.maxShrinks,
     replay: (candidate) async {
-      final replayed = await _runBody(ConcreteTestCase.replay(candidate), body);
-      final next = replayed.error;
-      if (replayed.status != CaseStatus.interesting ||
-          next == null ||
-          next.runtimeType != error.runtimeType) {
-        return null;
-      }
-      return ShrinkReplay(replayed.case_, next, replayed.stack ?? stack);
+      final replayed = await _runBody(
+        ConcreteTestCase.replay(candidate),
+        property.body,
+      );
+      if (!property.sameFailure(error, outcome.case_, replayed)) return null;
+      return ShrinkReplay(
+        replayed.case_,
+        replayed.error!,
+        replayed.stack ?? stack,
+      );
     },
   );
 }
 
-String? _failureLine({
-  required ResolvedSettings resolved,
-  required String declarer,
-  required String description,
+/// Reports the failing case [reported] (spec §4.1, §4.2): prints its
+/// `SHERIFF/1` line in JSON mode, then throws a [PropertyFailure] with
+/// [stack].
+///
+/// [cases] counts the cases up to and including the failing one.
+Never _fail(
+  _Property property,
+  ResolvedSettings resolved, {
   required Object error,
+  required StackTrace stack,
+  required ConcreteTestCase reported,
   required int cases,
   required int invalid,
   required int shrinks,
-  required List<({String label, String value, int depth})> draws,
-  required List<Choice<Object>> choices,
 }) {
-  if (!resolved.reportJson) return null;
-  return sheriffRecord(
-    property: description,
-    kind: recordKind(declarer),
-    status: 'failed',
-    cases: cases - 1,
-    invalid: invalid,
-    seed: resolved.seed,
-    platform: currentPlatform,
-    failure: failureRecord(
-      error: error,
-      draws: draws,
-      cases: cases,
-      shrinks: shrinks,
-      reproduce: encodeReproduce(choices),
-    ),
+  final steps = property.stepsOf?.call(reported);
+  final draws = steps != null
+      ? const <({String label, String value, int depth})>[]
+      : [
+          for (final draw in reported.drawn)
+            (label: draw.label, value: '${draw.value}', depth: draw.depth),
+        ];
+  final reproduce = encodeReproduce(reported.choices.toList());
+  if (resolved.reportJson) {
+    print(
+      sheriffRecord(
+        property: property.description,
+        kind: recordKind(property.declarer),
+        status: 'failed',
+        cases: cases - 1,
+        invalid: invalid,
+        seed: resolved.seed,
+        platform: currentPlatform,
+        failure: failureRecord(
+          error: error,
+          draws: draws,
+          cases: cases,
+          shrinks: shrinks,
+          reproduce: reproduce,
+          steps: steps?.steps.map((step) => step.text(cut: false)).toList(),
+          stepFailure: steps?.failure,
+        ),
+      ),
+    );
+  }
+  final message = formatFailure(
+    error: error,
+    cases: cases,
+    shrinks: shrinks,
+    draws: draws,
+    reproduce: reproduce,
+    declarer: property.declarer,
+    description: property.description,
+    steps: steps?.steps.map((step) => step.text()).toList(),
+    stepFailure: steps?.failure,
   );
+  Error.throwWithStackTrace(PropertyFailure(message), stack);
 }
 
 Never _health({
@@ -468,30 +533,6 @@ Never _health({
     );
   }
   throw HealthCheckFailure(message);
-}
-
-Never _throwFailure({
-  required Object error,
-  required StackTrace stack,
-  required int cases,
-  required int shrinks,
-  required List<({String label, String value, int depth})> draws,
-  required List<Choice<Object>> choices,
-  required String declarer,
-  required String description,
-  String? jsonLine,
-}) {
-  if (jsonLine != null) print(jsonLine);
-  final message = formatFailure(
-    error: error,
-    cases: cases,
-    shrinks: shrinks,
-    draws: draws,
-    reproduce: encodeReproduce(choices),
-    declarer: declarer,
-    description: description,
-  );
-  Error.throwWithStackTrace(PropertyFailure(message), stack);
 }
 
 class _SpanSize {

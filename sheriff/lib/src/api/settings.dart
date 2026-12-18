@@ -27,6 +27,7 @@ final class Settings {
     this.runs = 100,
     this.seed,
     this.maxShrinks = 500,
+    this.maxSteps = 50,
     this.phases = Phase.values,
     this.verbosity = Verbosity.normal,
   });
@@ -45,6 +46,12 @@ final class Settings {
   /// The most shrink steps sheriff accepts on a failing case before it
   /// reports the simplest case found so far.
   final int maxShrinks;
+
+  /// In a [stateful] property, the most steps one case runs.
+  ///
+  /// Each case runs a random sequence of up to this many actions. A failing
+  /// sequence is shrunk to a shorter one. At least 1.
+  final int maxSteps;
 
   /// Which phases run, in their fixed order. See [Phase].
   final List<Phase> phases;
