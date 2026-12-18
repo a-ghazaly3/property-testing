@@ -76,6 +76,7 @@ Future<ShrunkCase> shrinkCase({
       await state.simplifyFloats();
       await state.reorder();
       await state.redistribute();
+      await state.deleteRedistributing();
       if (state.shrinks == before) break;
     }
   }
@@ -319,7 +320,121 @@ final class _Shrink {
           if (await _move(indexes[p], indexes[q])) changed = true;
         }
       }
+      // Integers with the same label hold the same kind of value, such as
+      // the arguments of one action in different steps, however far apart
+      // they are. Move as much as fits from each one into the next.
+      final labels = _labels();
+      for (var p = 0; p < indexes.length && !changed; p++) {
+        final i = indexes[p];
+        final left = choices[i] as IntegerChoice;
+        if (left.isSimplest || labels[i] == null) continue;
+        final toward = left.value > left.simplest ? -1 : 1;
+        for (var q = p + 1; q < indexes.length; q++) {
+          final j = indexes[q];
+          if (labels[j] != labels[i]) continue;
+          final right = choices[j] as IntegerChoice;
+          final room = _room(right, -toward * (left.value - left.simplest).abs());
+          if (room == 0) continue;
+          final next = [...choices];
+          next[i] = left.withValue(left.value - room);
+          next[j] = right.withValue(right.value + room);
+          if (await _accept(next)) changed = true;
+          break;
+        }
+      }
     }
+  }
+
+  /// Deletes spans, largest first, moving the value of each integer in the
+  /// span onto the nearest integers outside it that have the same label, so
+  /// the sum of that label's integers stays the same.
+  ///
+  /// Plain deletion can't shorten a case whose failure needs a total: once
+  /// every value is at its bound, removing one drops the total. This keeps
+  /// the total while removing the span.
+  Future<void> deleteRedistributing() async {
+    while (_budget) {
+      final labels = _labels();
+      final ordered = [...spans]..sort((a, b) {
+          final byLength = b.length.compareTo(a.length);
+          return byLength != 0 ? byLength : a.start.compareTo(b.start);
+        });
+      var accepted = false;
+      for (final span in ordered) {
+        if (span.length == 0 || span.end > choices.length) continue;
+        final candidate = _withoutMoving(span.start, span.end, labels);
+        if (candidate != null && await _accept(candidate)) {
+          accepted = true;
+          break;
+        }
+      }
+      if (!accepted) return;
+    }
+  }
+
+  /// [choices] without `start..end`, with the value of each integer in that
+  /// range added to the nearest same-label integers outside it, or `null`
+  /// when there's nothing to move or a value doesn't fit.
+  List<Choice<Object>>? _withoutMoving(
+    int start,
+    int end,
+    List<String?> labels,
+  ) {
+    final next = [...choices];
+    var moved = false;
+    for (var i = start; i < end; i++) {
+      final source = choices[i];
+      final label = labels[i];
+      if (source is! IntegerChoice ||
+          source.forced ||
+          label == null ||
+          source.value == 0) {
+        continue;
+      }
+      var amount = source.value;
+      // Walk outward from the deleted range, nearest first, later first on
+      // a tie.
+      var before = start - 1;
+      var after = end;
+      while (amount != 0 && (before >= 0 || after < next.length)) {
+        final int j;
+        if (after < next.length &&
+            (before < 0 || after - end + 1 <= start - before)) {
+          j = after++;
+        } else {
+          j = before--;
+        }
+        final target = next[j];
+        if (labels[j] != label ||
+            target is! IntegerChoice ||
+            target.forced) {
+          continue;
+        }
+        final room = _room(target, amount);
+        if (room == 0) continue;
+        next[j] = target.withValue(target.value + room);
+        amount -= room;
+      }
+      if (amount != 0) return null;
+      moved = true;
+    }
+    if (!moved) return null;
+    return [...next.sublist(0, start), ...next.sublist(end)];
+  }
+
+  /// The label of the innermost span holding each choice, or `null` for a
+  /// choice outside every span.
+  List<String?> _labels() {
+    final labels = List<String?>.filled(choices.length, null);
+    // spans is in pre-order, so an inner span overwrites its parent.
+    for (final span in spans) {
+      if (!span.isClosed) continue;
+      final end = span.end < labels.length ? span.end : labels.length;
+      for (var i = span.start; i < end; i++) {
+        labels[i] = span.label;
+      }
+    }
+    return labels;
   }
 
   Future<bool> _move(int i, int j) async {
@@ -367,6 +482,20 @@ bool _blocksDiffer(
     if (compareShortlex(blocks[i], sorted[i]) != 0) return true;
   }
   return false;
+}
+
+/// How much of [amount] [target] can take while staying in its range: all
+/// of it, part of it, or 0. The result has [amount]'s sign.
+int _room(IntegerChoice target, int amount) {
+  if (amount == 0) return 0;
+  final value = target.value;
+  if (_sumIsExact(value, amount) && target.permits(value + amount)) {
+    return amount;
+  }
+  // Only part fits, so the distance to the bound is smaller than amount and
+  // can't overflow.
+  final room = (amount > 0 ? target.upper : target.lower) - value;
+  return amount > 0 ? (room > 0 ? room : 0) : (room < 0 ? room : 0);
 }
 
 bool _sumIsExact(int a, int b) {
