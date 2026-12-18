@@ -818,6 +818,8 @@ awaiting sign-off.
 | D31 | v0.1 ships the property-testing core (random and stateful), deputy, and the agent skills. Exhaust, laws, proofs, `sheriff_flutter` and app integration wait until after that package, so the engine stays a base others can build on. | agreed | §9, `PLAN.md` |
 | D32 | The workspace, deputy and `examples/cart` need Dart 3.11 or later, the Dart in Flutter 3.41, so the repo builds with the SDK a Flutter 3.41 developer already has. deputy stays on `analyzer` 14.5, the newest release that supports 3.11, and CI pins Dart 3.11.0. sheriff's own floor stays at 3.5 (D30). | agreed | `SPEC.md` §5 |
 | D33 | `package:sheriff` exports a name only once it works. The rest of the API stays in `lib/src`, as stubs with the spec's signatures, and joins the exports with the ticket that builds it, so no exported call throws `UnimplementedError` or is silently ignored. | agreed | `SPEC.md` §2 |
+| D34 | Flutter apps on Android and iOS are the main target. Web (JS and wasm) is secondary: sheriff still runs there and CI still tests it, but when the two compete for time or design, Android and iOS come first. | agreed | `PLAN.md`, `CLAUDE.md` |
+| D35 | Unbounded integer draws stay within ±2^53 on JS, the range a dart2js int holds exactly. Native Dart (the VM, and AOT on Android and iOS) and wasm draw the full 64-bit range. The report records the platform. Proofs model native 64-bit ints, so a proven verdict covers the VM, Android and iOS, and covers JS only when the proof also shows values stay within ±2^53 (§8.5). | agreed | `SPEC.md` §3.2 |
 
 ## 11. Open questions
 
@@ -838,17 +840,12 @@ awaiting sign-off.
   should sheriff exhaust it without being asked? It costs little and upgrades the verdict.
 - **Default bounds:** D23 settles integers for v0.1. Still open: representative values for other
   types, and whether users can configure them per project.
-- **Unbounded ints on the web:** dart2js ints are doubles, exact only to ±2^53, while the VM and
-  wasm have 64-bit ints. What should `integers()` with no bounds draw on JS? Proposal for v0.1:
-  stay within ±2^53 on JS, and record the platform in the report. Needed on the first day of v0.1
-  (`PLAN.md` R2).
 
 **Proofs**
 
 - **`bv_decide`:** should the gate accept the axiom `bv_decide` adds, for laws that are only
   arithmetic? It would make them fully automatic, at the cost of trusting Lean's compiler as well as its kernel.
   If yes, the report should say so.
-- **Web ints:** prove VM semantics only in v1, or also model JS number semantics for web?
 - **Where proofs live:** `proofs/` at the repository root, or one per package?
 
 **Project**

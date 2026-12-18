@@ -64,6 +64,9 @@ These are design decisions, not style preferences. Breaking one is a bug.
   signatures until the ticket moves them to `test/api_shape_test.dart`.
 - **The engine stays pure Dart.** `sheriff/lib` must not import `dart:io`. Code that needs files (the
   failure database) goes behind a conditional import. Everything must run on the VM, JS and wasm.
+- **Android and iOS come first (D34).** Flutter apps on mobile are the main target. Web (JS and
+  wasm) is secondary: keep it passing in CI, but when the two compete for time or design, mobile
+  wins.
 - **Determinism.** Generators never call `Random` directly. Every random decision goes through the
   test case as a recorded choice (§3.1). The PRNG uses only 32-bit operations, so a seed gives the
   same sequence on every platform (§3.2).

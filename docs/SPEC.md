@@ -268,8 +268,8 @@ sealed class Choice { }  // IntegerChoice(min, max, value, unbounded)
   follows the weights. Integer edge bias stays off this choice, so each entry keeps the probability
   the weights describe. Replay, shrinking and the exhaust phase still see an integer choice: the
   first entry is simplest, and every index can be walked.
-- **Ints on JS (design §11, proposed):** unbounded integer draws stay within ±2^53 on JS. The report
-  records the platform.
+- **Ints on JS (D35):** unbounded integer draws stay within ±2^53 on JS. The VM, Android, iOS and
+  wasm draw the full 64-bit range. The report records the platform.
 
 ### 3.3 Running a property
 
