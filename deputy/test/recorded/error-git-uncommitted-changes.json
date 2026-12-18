@@ -3,7 +3,7 @@
   "command": "generate",
   "error": {
     "code": "git.uncommitted_changes",
-    "message": "The package has uncommitted changes outside test/: lib/cart.dart. deputy restores files from git when an agent changes them, so they must be committed first.",
-    "hint": "Commit them: `git add -A . && git commit -m \"Before deputy\"` (or set them aside with `git stash push --include-untracked`). Changes under test/ may stay. Then run `deputy generate lib/cart.dart` again."
+    "message": "The package has uncommitted changes outside test/: lib/cart.dart. deputy restores files from git when an agent changes them, so the work tree must match a commit first.",
+    "hint": "Review them with `git status` and `git diff`. Commit only the changes you made yourself, and drop any you didn't make (an earlier agent run may have left some) with `git checkout -- <path>` or by deleting the file. Then run `deputy generate lib/cart.dart` again."
   }
 }

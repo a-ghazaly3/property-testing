@@ -140,23 +140,41 @@ deputy generate lib/ --agent custom --json
     syntax. For pipes and redirects, run a shell yourself and pass the paths
     as arguments: `command: sh -c 'my-agent --prompt-file "$1" | tee
     agent.log' sh {brief}`.
-- **The guard.** Before each run, deputy records the SHA-256 of every file
-  in the package, except `.git/` and `.dart_tool/` (at any depth), the
-  package's `build/`, and files git ignores. After the run, any change
-  outside `test/` is undone: a modified or deleted file comes back from git,
-  and a new file is deleted. deputy then reports each change and exits with
-  3 (`guard.outside_test`). `deputy.lock` may never change
-  (`guard.protected_file`). A new file git ignores, like
-  `.flutter-plugins-dependencies` after `flutter test`, is tool output and
-  may stay, but a new `.gitignore` may not.
+- **The guard.** Before each run, deputy records where `HEAD` and its branch
+  point, git's index, git's hooks, config and `info/` files, and the SHA-256
+  (and executable bit) of every file in the package, except `.git/` and
+  `.dart_tool/` (at any depth) and the package's `build/`. After the run,
+  any change outside `test/` is undone: git's files and `HEAD` go back
+  first, then `.gitignore` files, then new files are deleted (never a whole
+  directory), and changed or deleted files come back. A change the agent
+  staged or committed is taken out of the index too. deputy then checks
+  again, reports each change, and exits with 3: `guard.outside_test`,
+  `guard.protected_file` when `deputy.lock` changed, `guard.git_changed`
+  when only git's state did, and `guard.not_undone` when something is still
+  different, with the commands that finish the job. A link under `test/`
+  that points outside it counts as a change outside it.
+- **Files git ignores** are watched like any other in `lib/`, `bin/` and
+  `hook/`, and in the root files `pubspec.yaml`, `pubspec_overrides.yaml`,
+  `analysis_options.yaml`, `dart_test.yaml` and `build.yaml`. Elsewhere, a
+  new or changed ignored file, like `.flutter-plugins-dependencies` after
+  `flutter test`, is tool output and may stay. deputy lists each one on
+  stderr and in the JSON output (`ignored`).
+- **Ctrl-C** while an agent runs: deputy waits for the agent to stop, undoes
+  what it changed outside `test/`, and only then exits.
 - **Before it runs an agent,** the package must be in a git work tree with no
-  uncommitted changes outside `test/`, so the guard can restore any file.
-  Otherwise it fails with `git.no_work_tree` or `git.uncommitted_changes`,
-  and the hint gives the commit to make. `--agent print` runs nothing, so it
-  doesn't need git.
+  uncommitted changes outside `test/` (`deputy.lock` may differ), so the
+  guard can restore any file. Otherwise it fails with `git.no_work_tree` or
+  `git.uncommitted_changes`, and the hint says how to review the changes.
+  Files git's index marks skip-worktree or assume-unchanged outside `test/`
+  fail with `git.index_flags`, since git hides their changes. `--agent
+  print` runs nothing, so it doesn't need git.
+- **What the guard doesn't cover:** sibling packages in a workspace, path
+  dependencies, and anything else outside the package root. An agent can
+  still change those; review them with `git status`.
 - With `--json`, stdout gets a `deputy.generate/1` document: each target's
   brief, the agent run (command, exit code, cost, the end of its closing
-  message) and the files it changed under `test/`, plus the next command.
+  message), the files it changed under `test/` and the ignored files it left,
+  plus the next command.
 
 ## Output
 
@@ -224,13 +242,16 @@ Codes are stable: agents match on them, and they are never renamed.
 | `tool.not_found` | 4 | A tool deputy runs, `dart`, `flutter` or `git`, isn't on `PATH`. |
 | `tool.failed` | 4 | A tool deputy ran failed. The message shows what it printed. |
 | `git.no_work_tree` | 4 | `generate` would run an agent, and the package isn't in a git work tree. |
-| `git.uncommitted_changes` | 4 | `generate` would run an agent, and the package has uncommitted changes outside `test/`, or no commit yet. The message lists them. |
+| `git.uncommitted_changes` | 4 | `generate` would run an agent, and the package has uncommitted changes outside `test/` (a staged rename counts its source), or no commit yet. The message lists them. |
+| `git.index_flags` | 4 | `generate` would run an agent, and git's index marks files outside `test/` skip-worktree or assume-unchanged. The hint clears the flags. |
 | `agent.command_missing` | 64 | The `custom` agent is chosen, and `deputy.yaml` sets no `command`. |
 | `agent.not_found` | 4 | The agent's command, e.g. `claude`, isn't on `PATH`. |
 | `agent.failed` | 4 | The agent reported an error or exited with one. The message shows what it said. |
 | `guard.outside_test` | 3 | While writing tests, the agent changed files outside `test/`. deputy undid the changes, and the message lists them. |
 | `guard.outside_triage_file` | 3 | During triage, the agent changed a file other than `.dart_tool/deputy/triage.json`. deputy undid the changes. |
 | `guard.protected_file` | 3 | The agent changed `deputy.lock`, or a test file with a locked property. deputy undid the changes. |
+| `guard.git_changed` | 3 | The agent moved `HEAD` or its branch, or changed git's hooks, config or `info/` files, and nothing else. deputy put them back. |
+| `guard.not_undone` | 3 | The agent changed what it may not, and deputy could not undo all of it, or the guard itself failed. The hint gives the commands that finish the job. |
 | `internal.error` | 70 | A bug in deputy. |
 
 ## `deputy.yaml`

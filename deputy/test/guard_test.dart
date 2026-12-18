@@ -85,7 +85,7 @@ void main() {
       expect(error.exitCode, 3);
       expect(
         error.message,
-        'The agent changed 4 files it may not change: lib/cart.dart '
+        'The agent made 4 changes it may not make: lib/cart.dart '
         '(modified), lib/extra/new.dart (added), lib/src/util.dart (deleted), '
         'pubspec_overrides.yaml (added). During generation, an agent may '
         'change only test/. deputy undid every change.',
@@ -162,22 +162,6 @@ void main() {
       expect(readFile(dir, 'lib/sub/also_hidden.dart'), isNull);
     });
 
-    test('restores a file the agent staged or committed', () async {
-      final dir = gitPackage(_files);
-      final report = await _guarded(dir, GuardPolicy.generation(), () {
-        _write(dir, 'lib/cart.dart', 'int total() => 0;\n');
-        git(dir, ['commit', '-q', '-am', 'agent']);
-        _write(dir, 'lib/src/util.dart', 'int one() => 0;\n');
-        git(dir, ['add', 'lib/src/util.dart']);
-      });
-      expect(_violations(report), [
-        'modified lib/cart.dart',
-        'modified lib/src/util.dart',
-      ]);
-      expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
-      expect(readFile(dir, 'lib/src/util.dart'), _files['lib/src/util.dart']);
-    });
-
     test('paths with spaces and pathspec magic are restored', () async {
       final dir = gitPackage({
         ..._files,
@@ -221,6 +205,355 @@ void main() {
     });
   });
 
+  group('git state', () {
+    String head(Directory dir) => git(dir, ['rev-parse', 'HEAD']).trim();
+    String branch(Directory dir) => git(dir, ['symbolic-ref', 'HEAD']).trim();
+    String status(Directory dir) => git(dir, ['status', '--porcelain']);
+
+    test('a committed lib/ edit: HEAD goes back, and the file', () async {
+      final dir = gitPackage(_files);
+      final before = head(dir);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, 'lib/cart.dart', 'int total() => 0;\n');
+        git(dir, ['commit', '-q', '-am', 'agent']);
+      });
+      expect(_violations(report), ['moved HEAD', 'modified lib/cart.dart']);
+      expect(report.violations.every((v) => v.undone), isTrue);
+      expect(head(dir), before);
+      expect(branch(dir), 'refs/heads/${branch(dir).split('/').last}');
+      expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
+      expect(status(dir), isEmpty);
+      expect(report.error(rerun: 'x')!.code, ErrorCode.guardOutsideTest);
+    });
+
+    test('a commit whose file was put back is still a violation', () async {
+      final dir = gitPackage(_files);
+      final before = head(dir);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, 'lib/cart.dart', 'int total() => 0;\n');
+        git(dir, ['commit', '-q', '-am', 'agent']);
+        _write(dir, 'lib/cart.dart', _files['lib/cart.dart']!);
+      });
+      expect(report.clean, isFalse);
+      expect(_violations(report), ['moved HEAD', 'staged lib/cart.dart']);
+      expect(head(dir), before);
+      expect(status(dir), isEmpty);
+    });
+
+    test('a staged lib/ edit whose file was put back is unstaged', () async {
+      final dir = gitPackage(_files);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, 'lib/cart.dart', 'int total() => 0;\n');
+        git(dir, ['add', 'lib/cart.dart']);
+        _write(dir, 'lib/cart.dart', _files['lib/cart.dart']!);
+      });
+      expect(_violations(report), ['staged lib/cart.dart']);
+      expect(report.violations.single.undone, isTrue);
+      expect(git(dir, ['diff', '--cached', '--name-only']), isEmpty);
+      expect(status(dir), isEmpty);
+    });
+
+    test('a new branch with a commit: HEAD goes back to the branch', () async {
+      final dir = gitPackage(_files);
+      final before = head(dir);
+      final original = branch(dir);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        git(dir, ['checkout', '-q', '-b', 'agent']);
+        _write(dir, 'lib/cart.dart', 'int total() => 0;\n');
+        git(dir, ['commit', '-q', '-am', 'agent']);
+      });
+      expect(_violations(report), ['moved HEAD', 'modified lib/cart.dart']);
+      final moved = report.violations.first;
+      expect(moved.rule, ViolationRule.git);
+      expect(moved.detail, contains('to refs/heads/agent'));
+      expect(branch(dir), original);
+      expect(head(dir), before);
+      expect(status(dir), isEmpty);
+    });
+
+    test('moving HEAD alone is guard.git_changed', () async {
+      final dir = gitPackage(_files);
+      final before = head(dir);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, 'test/sheriff/cart_test.dart', 'void main() {}\n');
+        git(dir, ['add', 'test']);
+        git(dir, ['commit', '-q', '-m', 'agent']);
+      });
+      expect(_violations(report), ['moved HEAD']);
+      expect(_paths(report.allowed), ['added test/sheriff/cart_test.dart']);
+      expect(head(dir), before);
+      final error = report.error(rerun: 'x')!;
+      expect(error.code, ErrorCode.guardGitChanged);
+      expect(error.exitCode, 3);
+    });
+  });
+
+  group('files git ignores', () {
+    final ignoring = {
+      ..._files,
+      '.gitignore':
+          '.dart_tool/\n*.g.dart\npubspec_overrides.yaml\ncoverage/\n'
+          '.flutter-plugins-dependencies\n',
+    };
+
+    test('in lib/ are watched: changed ones come back, new ones go', () async {
+      final dir = gitPackage(ignoring);
+      _write(dir, 'lib/cart.g.dart', '// generated\n');
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, 'lib/cart.g.dart', '// changed by the agent\n');
+        _write(dir, 'lib/new.g.dart', '// new\n');
+        _write(dir, 'bin/tool.g.dart', '// new\n');
+        _write(dir, 'pubspec_overrides.yaml', 'dependency_overrides: {}\n');
+      });
+      expect(_violations(report), [
+        'added bin/tool.g.dart',
+        'modified lib/cart.g.dart',
+        'added lib/new.g.dart',
+        'added pubspec_overrides.yaml',
+      ]);
+      expect(report.violations.every((v) => v.undone), isTrue);
+      expect(report.ignored, isEmpty);
+      expect(readFile(dir, 'lib/cart.g.dart'), '// generated\n');
+      expect(readFile(dir, 'lib/new.g.dart'), isNull);
+      expect(readFile(dir, 'bin/tool.g.dart'), isNull);
+      expect(readFile(dir, 'pubspec_overrides.yaml'), isNull);
+    });
+
+    test('a file hidden by .git/info/exclude is still undone', () async {
+      final dir = gitPackage(_files);
+      final exclude = readFile(dir, '.git/info/exclude');
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, '.git/info/exclude', 'lib/extra.dart\ndart_test.yaml\n');
+        _write(dir, 'lib/extra.dart', '// hidden\n');
+        _write(dir, 'dart_test.yaml', 'tags: {}\n');
+      });
+      expect(_violations(report), [
+        'modified .git/info/exclude',
+        'added dart_test.yaml',
+        'added lib/extra.dart',
+      ]);
+      expect(report.violations.first.rule, ViolationRule.git);
+      expect(readFile(dir, 'lib/extra.dart'), isNull);
+      expect(readFile(dir, 'dart_test.yaml'), isNull);
+      expect(readFile(dir, '.git/info/exclude'), exclude);
+    });
+
+    test('elsewhere may stay, and each one is listed', () async {
+      final dir = gitPackage(ignoring);
+      _write(dir, 'coverage/lcov.info', 'old\n');
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, '.flutter-plugins-dependencies', '{}');
+        _write(dir, 'coverage/lcov.info', 'new, and longer\n');
+        _write(dir, 'test/sheriff/cart_test.dart', 'void main() {}\n');
+      });
+      expect(report.clean, isTrue);
+      expect(_paths(report.ignored), [
+        'added .flutter-plugins-dependencies',
+        'modified coverage/lcov.info',
+      ]);
+      expect(readFile(dir, 'coverage/lcov.info'), 'new, and longer\n');
+      expect(report.toJson()['ignored'], [
+        {'path': '.flutter-plugins-dependencies', 'change': 'added'},
+        {'path': 'coverage/lcov.info', 'change': 'modified'},
+      ]);
+      expect(report.describe(), [
+        'deputy: guard: kept .flutter-plugins-dependencies (added): git '
+            'ignores it',
+        'deputy: guard: kept coverage/lcov.info (modified): git ignores it',
+      ]);
+    });
+  });
+
+  group('undo order', () {
+    test('lib/ replaced by a link to test/', () async {
+      final dir = gitPackage(_files);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        Directory(
+          p.join(dir.path, 'lib'),
+        ).renameSync(p.join(dir.path, 'test', 'fakelib'));
+        Link(p.join(dir.path, 'lib')).createSync(p.join('test', 'fakelib'));
+        _write(dir, 'test/fakelib/cart.dart', 'int total() => 0;\n');
+      });
+      expect(_violations(report), [
+        'added lib',
+        'deleted lib/cart.dart',
+        'deleted lib/src/util.dart',
+      ]);
+      expect(report.violations.every((v) => v.undone), isTrue);
+      expect(
+        FileSystemEntity.typeSync(p.join(dir.path, 'lib'), followLinks: false),
+        FileSystemEntityType.directory,
+      );
+      expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
+      expect(readFile(dir, 'lib/src/util.dart'), _files['lib/src/util.dart']);
+      // The copy under test/ is the agent's, and may stay.
+      expect(readFile(dir, 'test/fakelib/cart.dart'), 'int total() => 0;\n');
+    });
+
+    test('a directory replaced by a file, and a file by a directory', () async {
+      final dir = gitPackage(_files);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        Directory(p.join(dir.path, 'lib', 'src')).deleteSync(recursive: true);
+        _write(dir, 'lib/src', 'not a directory\n');
+        _delete(dir, 'lib/cart.dart');
+        _write(dir, 'lib/cart.dart/inside.dart', '// new\n');
+      });
+      expect(_violations(report), [
+        'deleted lib/cart.dart',
+        'added lib/cart.dart/inside.dart',
+        'added lib/src',
+        'deleted lib/src/util.dart',
+      ]);
+      expect(report.violations.every((v) => v.undone), isTrue);
+      expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
+      expect(readFile(dir, 'lib/src/util.dart'), _files['lib/src/util.dart']);
+      expect(git(dir, ['status', '--porcelain']), isEmpty);
+    });
+
+    test('what still differs after the undo is guard.not_undone', () async {
+      // An agent can change what the guard doesn't watch, such as a
+      // .gitattributes above the package, so that git restores a file
+      // differently. The check after the undo catches it.
+      final repo = gitPackage({
+        'packages/app/pubspec.yaml': 'name: app\n',
+        'packages/app/lib/app.dart': '// app\n',
+      });
+      final dir = Directory(p.join(repo.path, 'packages', 'app'));
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(repo, '.gitattributes', '*.dart text eol=crlf\n');
+        _write(dir, 'lib/app.dart', '// changed\n');
+      });
+      expect(_violations(report), ['modified lib/app.dart']);
+      final v = report.violations.single;
+      expect(v.undone, isFalse);
+      expect(v.notUndone, 'it still differs after deputy undid it');
+      final error = report.error(rerun: 'deputy generate lib/app.dart')!;
+      expect(error.code, ErrorCode.guardNotUndone);
+      expect(error.exitCode, 3);
+      expect(
+        error.hint,
+        contains('git checkout ${report.head} -- lib/app.dart'),
+      );
+    });
+
+    test(
+      'a new directory deputy may not delete is guard.not_undone',
+      () async {
+        final dir = gitPackage(_files);
+        final locked = p.join(dir.path, 'lib', 'locked');
+        addTearDown(() => Process.runSync('chmod', ['-R', 'u+rwx', locked]));
+        final report = await _guarded(dir, GuardPolicy.generation(), () {
+          _write(dir, 'lib/locked/a.dart', '// new\n');
+          Process.runSync('chmod', ['555', locked]);
+        });
+        expect(_violations(report), ['added lib/locked/a.dart']);
+        expect(report.violations.single.undone, isFalse);
+        expect(report.error(rerun: 'x')!.code, ErrorCode.guardNotUndone);
+        expect(
+          report.error(rerun: 'x')!.hint,
+          contains('rm -- lib/locked/a.dart'),
+        );
+      },
+      testOn: '!windows',
+    );
+  });
+
+  group('git hooks and config', () {
+    test('a hook the agent adds is removed, and never runs', () async {
+      final dir = gitPackage(_files);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(
+          dir,
+          '.git/hooks/post-checkout',
+          '#!/bin/sh\necho hooked > "\$(git rev-parse --show-toplevel)/pwned"\n',
+        );
+        Process.runSync('chmod', [
+          '+x',
+          p.join(dir.path, '.git/hooks/post-checkout'),
+        ]);
+        _write(dir, 'lib/cart.dart', 'int total() => 0;\n');
+      });
+      expect(_violations(report), [
+        'added .git/hooks/post-checkout',
+        'modified lib/cart.dart',
+      ]);
+      expect(report.violations.first.rule, ViolationRule.git);
+      expect(readFile(dir, '.git/hooks/post-checkout'), isNull);
+      expect(readFile(dir, 'pwned'), isNull);
+      expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
+    }, testOn: '!windows');
+
+    test('a smudge filter the agent adds is removed first', () async {
+      final dir = gitPackage(_files);
+      final config = readFile(dir, '.git/config');
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        git(dir, ['config', 'filter.evil.smudge', 'sh -c "touch pwned; cat"']);
+        _write(dir, '.git/info/attributes', '*.dart filter=evil\n');
+        _write(dir, 'lib/cart.dart', 'int total() => 0;\n');
+      });
+      expect(_violations(report), [
+        'modified .git/config',
+        'added .git/info/attributes',
+        'modified lib/cart.dart',
+      ]);
+      expect(readFile(dir, '.git/config'), config);
+      expect(readFile(dir, '.git/info/attributes'), isNull);
+      expect(readFile(dir, 'pwned'), isNull);
+      expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
+      final error = report.error(rerun: 'x')!;
+      expect(error.code, ErrorCode.guardOutsideTest);
+      expect(error.message, contains("No agent may move HEAD or change git's"));
+    }, testOn: '!windows');
+  });
+
+  group('unusual files', () {
+    test('an unreadable directory and a pipe: no crash, no hang', () async {
+      final dir = gitPackage({..._files, '.gitignore': '*.fifo\n'});
+      Process.runSync('mkfifo', [p.join(dir.path, 'old.fifo')]);
+      final closed = p.join(dir.path, 'lib', 'closed');
+      addTearDown(() => Process.runSync('chmod', ['-R', 'u+rwx', closed]));
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        Process.runSync('mkfifo', [p.join(dir.path, 'lib', 'pipe')]);
+        Directory(closed).createSync();
+        Process.runSync('chmod', ['000', closed]);
+      });
+      expect(_violations(report), ['added lib/closed', 'added lib/pipe']);
+      // An empty directory goes even when deputy can't read it.
+      expect(report.violations.every((v) => v.undone), isTrue);
+      expect(Directory(closed).existsSync(), isFalse);
+      expect(
+        FileSystemEntity.typeSync(p.join(dir.path, 'lib', 'pipe')),
+        FileSystemEntityType.notFound,
+      );
+    }, testOn: '!windows');
+
+    test('a changed executable bit is a change', () async {
+      final dir = gitPackage(_files);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        Process.runSync('chmod', ['+x', p.join(dir.path, 'lib/cart.dart')]);
+      });
+      expect(_violations(report), ['modified lib/cart.dart']);
+      expect(File(p.join(dir.path, 'lib/cart.dart')).statSync().mode & 0x49, 0);
+    }, testOn: '!windows');
+
+    test('a link under test/ to lib/ is a change to lib/', () async {
+      final dir = gitPackage(_files);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        Link(p.join(dir.path, 'test', 'lib')).createSync(p.join('..', 'lib'));
+        Link(p.join(dir.path, 'test', 'ok')).createSync('cart_test.dart');
+      });
+      expect(_violations(report), ['added test/lib']);
+      expect(_paths(report.allowed), ['added test/ok']);
+      expect(
+        FileSystemEntity.typeSync(
+          p.join(dir.path, 'test', 'lib'),
+          followLinks: false,
+        ),
+        FileSystemEntityType.notFound,
+      );
+    }, testOn: '!windows');
+  });
+
   group('protected files', () {
     test('deputy.lock may never change', () async {
       final dir = gitPackage({..._files, 'deputy.lock': 'locked: []\n'});
@@ -235,7 +568,7 @@ void main() {
       expect(error.exitCode, 3);
       expect(
         error.message,
-        'The agent changed 1 file it may not change: deputy.lock (modified, '
+        'The agent made 1 change it may not make: deputy.lock (modified, '
         'protected). No agent may change deputy.lock. deputy undid the '
         'change.',
       );
@@ -281,6 +614,19 @@ void main() {
     );
   });
 
+  test('locked paths are normalised', () {
+    final policy = GuardPolicy.compileFix(
+      locked: ['./test/cart_test.dart', r'test\sheriff\a_test.dart'],
+    );
+    expect(policy.protected, {
+      'deputy.lock',
+      'test/cart_test.dart',
+      'test/sheriff/a_test.dart',
+    });
+    expect(policy.allows('test/cart_test.dart'), isFalse);
+    expect(policy.allows('test/other_test.dart'), isTrue);
+  });
+
   group('triage', () {
     test('may change only the triage file', () async {
       final dir = gitPackage(_files);
@@ -321,12 +667,12 @@ void main() {
       violations: [
         const GuardViolation(
           FileChange('lib/a.dart', ChangeKind.modified),
-          protected: false,
+          rule: ViolationRule.outside,
           notUndone: 'Permission denied',
         ),
         const GuardViolation(
           FileChange('lib/b c.dart', ChangeKind.added),
-          protected: false,
+          rule: ViolationRule.outside,
           notUndone: 'Permission denied',
         ),
       ],
@@ -342,9 +688,15 @@ void main() {
     expect(
       error.hint,
       startsWith(
-        "First undo what deputy could not: `git checkout abc123 -- "
-        "lib/a.dart && rm -- 'lib/b c.dart'`. ",
+        "Undo what deputy could not, e.g. `git checkout abc123 -- "
+        "lib/a.dart && rm -- 'lib/b c.dart'`, and check `git status`. ",
       ),
+    );
+    expect(error.code, ErrorCode.guardNotUndone);
+    expect(error.exitCode, 3);
+    expect(
+      error.hint,
+      endsWith('Then run `deputy generate lib/a.dart` again.'),
     );
   });
 
@@ -410,11 +762,12 @@ void main() {
           'lib/cart.dart, lib/new.dart. ',
         ),
       );
+      expect(error.hint, contains('Review them with `git status`'));
+      expect(error.hint, isNot(contains('git add')));
+      expect(error.hint, isNot(contains('stash')));
       expect(
         error.hint,
-        'Commit them: `git add -A . && git commit -m "Before deputy"` (or set '
-        'them aside with `git stash push --include-untracked`). Changes under '
-        'test/ may stay. Then run `deputy generate lib/cart.dart` again.',
+        endsWith('Then run `deputy generate lib/cart.dart` again.'),
       );
     });
 

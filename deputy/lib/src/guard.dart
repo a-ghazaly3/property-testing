@@ -6,12 +6,37 @@ import 'package:path/path.dart' as p;
 import 'errors.dart';
 import 'git.dart';
 
+/// The directories whose files the guard watches even when git ignores
+/// them: the package's code (spec §6.6).
+const watchedDirectories = ['lib', 'bin', 'hook'];
+
+/// The files at the package root the guard watches even when git ignores
+/// them: they decide how the package resolves, builds and runs its tests.
+const watchedRootFiles = {
+  'pubspec.yaml',
+  'pubspec_overrides.yaml',
+  'analysis_options.yaml',
+  'dart_test.yaml',
+  'build.yaml',
+};
+
+/// Whether the guard watches [path] like any other file even when git
+/// ignores it. Elsewhere, a new or changed ignored file may stay: it's tool
+/// output such as `.flutter-plugins-dependencies`.
+bool isWatchedEvenIfIgnored(String path) =>
+    watchedRootFiles.contains(path) ||
+    watchedDirectories.any((d) => isWithin(d, path));
+
+/// [path] relative to the package root with `/` separators, e.g.
+/// `./test\x.dart` becomes `test/x.dart`.
+String normalizePath(String path) =>
+    p.posix.normalize(path.replaceAll(r'\', '/'));
+
 /// What an agent may change in one phase of a run (spec §6.6).
 ///
 /// Paths are relative to the package root, with `/` separators. A path in
 /// [allowed] that ends with `/` is a directory, and allows everything inside
-/// it.
-/// [protected] paths may never change, even inside [allowed] and even when
+/// it. [protected] paths may never change, even inside [allowed] and even when
 /// git ignores them. `deputy.lock` is always protected.
 class GuardPolicy {
   GuardPolicy({
@@ -19,7 +44,10 @@ class GuardPolicy {
     required this.allowed,
     required this.code,
     Iterable<String> protected = const [],
-  }) : protected = {lockFile, ...protected};
+  }) : protected = {
+         lockFile,
+         for (final path in protected) normalizePath(path),
+       };
 
   /// While an agent writes tests (`generate`): only `test/` may change.
   ///
@@ -51,9 +79,6 @@ class GuardPolicy {
     code: ErrorCode.guardOutsideTriageFile,
   );
 
-  /// The property lock (spec §10.2). No agent may change it.
-  static const lockFile = 'deputy.lock';
-
   /// Where the triage agent writes its classifications (spec §6.7).
   static const triageFile = '.dart_tool/deputy/triage.json';
 
@@ -78,48 +103,76 @@ class GuardPolicy {
   String get allowedText => _join(allowed);
 }
 
-/// How a file changed.
+/// How a file, or git's state, changed.
 enum ChangeKind {
   added,
   modified,
-  deleted;
+  deleted,
 
-  String get json => name;
+  /// A different version of the file is in git's index.
+  staged,
+
+  /// `HEAD` points to another branch or commit.
+  moved,
 }
 
 /// One file an agent changed.
 class FileChange {
   const FileChange(this.path, this.kind);
 
-  /// Relative to the package root, with `/` separators.
+  /// Relative to the package root, with `/` separators. `HEAD` for a moved
+  /// `HEAD`, and e.g. `.git/hooks/pre-commit` for git's own files.
   final String path;
   final ChangeKind kind;
 
-  Map<String, Object?> toJson() => {'path': path, 'change': kind.json};
+  Map<String, Object?> toJson() => {'path': path, 'change': kind.name};
 
   @override
   String toString() => '$path (${kind.name})';
 }
 
+/// Which rule a violation broke.
+enum ViolationRule {
+  /// A change outside the policy's allowed paths.
+  outside,
+
+  /// A change to a protected file: `deputy.lock`, or a locked test file.
+  protected,
+
+  /// A change to git's state: `HEAD`, its branch, or git's hooks, config and
+  /// `info/` files.
+  git,
+}
+
 /// A change the policy didn't allow.
 class GuardViolation {
-  const GuardViolation(this.change, {required this.protected, this.notUndone});
+  const GuardViolation(
+    this.change, {
+    required this.rule,
+    this.notUndone,
+    this.detail,
+  });
 
   final FileChange change;
-
-  /// Whether the file is protected (`deputy.lock`, a locked test file), as
-  /// opposed to outside the allowed paths.
-  final bool protected;
+  final ViolationRule rule;
 
   /// Why deputy could not undo the change, or null when it did.
   final String? notUndone;
 
+  /// More about the change, e.g. where `HEAD` moved.
+  final String? detail;
+
+  bool get protected => rule == ViolationRule.protected;
   bool get undone => notUndone == null;
+
+  GuardViolation notUndoneBecause(String reason) =>
+      GuardViolation(change, rule: rule, notUndone: reason, detail: detail);
 
   Map<String, Object?> toJson() => {
     ...change.toJson(),
-    'protected': protected,
+    'rule': rule.name,
     'undone': undone,
+    if (detail != null) 'detail': detail,
     if (!undone) 'reason': notUndone,
   };
 }
@@ -142,9 +195,10 @@ class GuardReport {
   /// The changes the policy allows, e.g. the test files the agent wrote.
   final List<FileChange> allowed;
 
-  /// New files outside the allowed paths that git ignores, such as
-  /// `.flutter-plugins-dependencies` after `flutter test`. They're tool
-  /// output, so they aren't violations.
+  /// Changes outside the allowed paths to files git ignores, outside the
+  /// watched code ([isWatchedEvenIfIgnored]): tool output such as
+  /// `.flutter-plugins-dependencies` after `flutter test`. They may stay,
+  /// and are listed so nothing changes unseen.
   final List<FileChange> ignored;
 
   /// The changes the policy doesn't allow. deputy undid each one it could.
@@ -158,66 +212,78 @@ class GuardReport {
   /// `deputy generate lib/cart.dart`.
   DeputyException? error({required String rerun}) {
     if (clean) return null;
-    final protected = violations.any((v) => v.protected);
-    final undone = violations.where((v) => v.undone).toList();
     final left = violations.where((v) => !v.undone).toList();
-    String files(int n) => n == 1 ? '1 file' : '$n files';
+    final undone = violations.length - left.length;
+    bool any(ViolationRule rule) => violations.any((v) => v.rule == rule);
+    String changes(int n) => n == 1 ? '1 change' : '$n changes';
 
     final what = [
       for (final v in violations)
         '${v.change.path} (${v.change.kind.name}'
-            '${v.protected ? ', protected' : ''})',
+            '${v.protected ? ', protected' : ''}'
+            '${v.detail == null ? '' : ': ${v.detail}'})',
     ];
     const shown = 20;
     final list = [
       ...what.take(shown),
       if (what.length > shown) '… (${what.length - shown} more)',
     ].join(', ');
-    final rule = [
-      if (protected)
+    final rules = [
+      if (any(ViolationRule.protected))
         'No agent may change ${_join(policy.protected.toList()..sort())}.',
-      if (violations.any((v) => !v.protected))
+      if (any(ViolationRule.outside))
         'During ${policy.phase}, an agent may change only '
             '${policy.allowedText}.',
+      if (any(ViolationRule.git))
+        'No agent may move HEAD or change git\'s hooks, config or info '
+            'files.',
     ].join(' ');
     final message = StringBuffer(
-      'The agent changed ${files(violations.length)} it may not change: '
-      '$list. $rule ',
+      'The agent made ${changes(violations.length)} it may not make: '
+      '$list. $rules ',
     );
     if (left.isEmpty) {
       message.write(
-        'deputy undid ${undone.length == 1 ? 'the change' : 'every change'}.',
+        'deputy undid ${undone == 1 ? 'the change' : 'every change'}.',
       );
     } else {
       message.write(
-        'deputy undid ${undone.length} and could not undo '
-        '${left.length}: ${left.map((v) => '${v.change.path} '
-            '(${v.notUndone})').join(', ')}.',
+        'deputy undid $undone and could not undo ${left.length}: '
+        '${left.map((v) => '${v.change.path} (${v.notUndone})').join(', ')}.',
       );
     }
 
     final restore = [
       for (final v in left)
-        if (v.change.kind == ChangeKind.added)
+        if (v.change.path == 'HEAD')
+          'git checkout $head'
+        else if (v.change.kind == ChangeKind.added)
           'rm -- ${_quote(v.change.path)}'
         else
           'git checkout $head -- ${_quote(v.change.path)}',
     ];
-    final fix = restore.isEmpty
-        ? ''
-        : 'First undo what deputy could not: `${restore.join(' && ')}`. ';
-    final hint = protected
-        ? '$fix${_join(policy.protected.toList()..sort())} change only '
-              'through `deputy verify` and `deputy approve`. Run `$rerun` '
-              'again.'
-        : '${fix}Run `$rerun` again. To change files outside '
-              '${policy.allowedText}, make the change yourself and commit it '
-              'first.';
-    return DeputyException(
-      protected ? ErrorCode.guardProtectedFile : policy.code,
-      message.toString(),
-      hint: hint,
-    );
+    final code = left.isNotEmpty
+        ? ErrorCode.guardNotUndone
+        : any(ViolationRule.protected)
+        ? ErrorCode.guardProtectedFile
+        : any(ViolationRule.outside)
+        ? policy.code
+        : ErrorCode.guardGitChanged;
+    final hint = switch (code) {
+      ErrorCode.guardNotUndone =>
+        'Undo what deputy could not, e.g. `${restore.join(' && ')}`, and '
+            'check `git status`. Then run `$rerun` again.',
+      ErrorCode.guardProtectedFile =>
+        '${_join(policy.protected.toList()..sort())} change only through '
+            '`deputy verify` and `deputy approve`. Run `$rerun` again.',
+      ErrorCode.guardGitChanged =>
+        'Agents only write files; git is up to you. Run `$rerun` again.',
+      _ =>
+        'Run `$rerun` again. To change files outside '
+            '${policy.allowedText}, make the change yourself and commit it '
+            'first.',
+    };
+    return DeputyException(code, message.toString(), hint: hint);
   }
 
   /// Throws [error] when there are violations.
@@ -226,45 +292,55 @@ class GuardReport {
     if (e != null) throw e;
   }
 
-  /// One log line per violation, for stderr.
+  /// One log line per violation and per kept ignored file, for stderr.
   List<String> describe() => [
     for (final v in violations)
       'deputy: guard: ${v.change.path} was ${v.change.kind.name} '
-          '(${v.protected ? 'protected' : 'outside ${policy.allowedText}'}); '
+          '(${switch (v.rule) {
+            ViolationRule.outside => 'outside ${policy.allowedText}',
+            ViolationRule.protected => 'protected',
+            ViolationRule.git => 'git state',
+          }}${v.detail == null ? '' : ': ${v.detail}'}); '
           '${v.undone ? 'undone' : 'could not undo: ${v.notUndone}'}',
+    for (final c in ignored)
+      'deputy: guard: kept ${c.path} (${c.kind.name}): git ignores it',
   ];
 
   Map<String, Object?> toJson() => {
     'phase': policy.phase,
     'allowed': [for (final c in allowed) c.toJson()],
+    'ignored': [for (final c in ignored) c.toJson()],
     'violations': [for (final v in violations) v.toJson()],
   };
 }
 
 /// Watches the package while an agent runs (spec §6.6).
 ///
-/// [Guard.before] records the SHA-256 of every file in the package. After
-/// the run, [after] compares, and undoes each change the [GuardPolicy]
-/// doesn't allow: a tracked file comes back from the commit `HEAD` named
-/// before the run (`git checkout <commit> -- <path>`), a file that had
-/// uncommitted changes (or is protected) comes back from a copy taken before
-/// the run, and a new file is deleted.
+/// [Guard.before] records git's state (`HEAD`, its branch, the index, and
+/// git's hooks, config and `info/` files) and the SHA-256 of every file in
+/// the package. After the run, [after] undoes each change the [GuardPolicy]
+/// doesn't allow, then checks again that everything outside the allowed
+/// paths is as it was.
 ///
-/// The snapshot skips `.git/` and `.dart_tool/` at any depth, the package's
-/// `build/`, and the files git ignored before the run. A new file git
-/// ignores isn't a violation, unless it's a `.gitignore` or protected.
+/// The snapshot skips `.git/` and `.dart_tool/` at any depth and the
+/// package's `build/`. Files git ignores are watched like any other in
+/// `lib/`, `bin/`, `hook/` and the root config files; elsewhere a new or
+/// changed ignored file may stay, and is reported.
 class Guard {
   Guard._(
     this.git,
     this.policy,
     this._head,
+    this._headState,
     this._ignored,
     this._before,
     this._copies,
+    this._index,
+    this._gitFiles,
   );
 
   /// Takes the snapshot. Call [requireCleanWorkTree] first: the guard
-  /// restores files from `HEAD`.
+  /// restores tracked files from `HEAD`.
   static Future<Guard> before({
     required GitWorkTree git,
     required GuardPolicy policy,
@@ -273,151 +349,282 @@ class Guard {
     if (head == null) {
       throw StateError('The guard needs a commit to restore files from.');
     }
+    final headState = await git.headState();
+    final gitFiles = _GitFiles.take(git.root, git.gitDirectories);
     final ignored = await git.ignoredPaths();
     final snapshot = await _Snapshot.take(git.root, ignored, policy.protected);
-    // A copy of each file git can't restore as it is now.
-    final copies = <String, List<int>?>{};
+    // A copy of each file git can't restore as it is now: uncommitted
+    // changes, protected files, and ignored files in the watched code.
+    final copies = <String, _Copy?>{};
     for (final path in await git.changedPaths()) {
       if (policy.allows(path) || isOutsideGuard(path)) continue;
-      copies[path] = await _read(git.root, path);
+      copies[path] = _Copy.read(p.join(git.root, path));
     }
     for (final path in policy.protected) {
-      copies[path] = await _read(git.root, path);
+      copies[path] = _Copy.read(p.join(git.root, path));
     }
-    return Guard._(git, policy, head, ignored, snapshot, copies);
+    for (final MapEntry(key: path, value: entry) in snapshot.files.entries) {
+      if (entry.ignored &&
+          isWatchedEvenIfIgnored(path) &&
+          !policy.allows(path)) {
+        copies[path] = _Copy.read(p.join(git.root, path));
+      }
+    }
+    return Guard._(
+      git,
+      policy,
+      head,
+      headState,
+      ignored,
+      snapshot,
+      copies,
+      await git.indexEntries(),
+      gitFiles,
+    );
   }
 
   final GitWorkTree git;
   final GuardPolicy policy;
   final String _head;
+  final HeadState _headState;
   final Set<String> _ignored;
   final _Snapshot _before;
-  final Map<String, List<int>?> _copies;
+  final Map<String, _Copy?> _copies;
+  final Map<String, String> _index;
+  final _GitFiles _gitFiles;
 
   String get _root => git.root;
 
-  /// Compares the package with the snapshot and undoes every change the
-  /// policy doesn't allow.
+  /// Compares the package with the snapshot, undoes every change the policy
+  /// doesn't allow, and checks again.
   Future<GuardReport> after() async {
-    final now = await _Snapshot.take(_root, _ignored, policy.protected);
-    final allowed = <FileChange>[];
-    final restore = <FileChange>[]; // modified or deleted: bring back
-    final added = <FileChange>[]; // new: delete, unless git ignores it
-    for (final change in _before.diff(now)) {
-      if (policy.allows(change.path)) {
-        allowed.add(change);
-      } else if (change.kind == ChangeKind.added &&
-          !_copies.containsKey(change.path)) {
-        added.add(change);
-      } else {
-        restore.add(change);
-      }
-    }
-
-    final violations = <GuardViolation>[];
+    final violations = <String, GuardViolation>{};
+    void add(GuardViolation v) => violations[v.change.path] = v;
     GuardViolation violation(FileChange change, String? notUndone) =>
         GuardViolation(
           change,
-          protected: policy.protected.contains(change.path),
+          rule: _ruleFor(change.path),
           notUndone: notUndone,
         );
 
-    // 1. Restore modified and deleted files, `.gitignore` files included, so
-    //    the ignore rules are the ones from before the run.
-    final fromGit = <String>[];
-    for (final change in restore) {
-      if (_copies.containsKey(change.path)) {
-        violations.add(
-          violation(change, _restoreCopy(change.path, _copies[change.path])),
-        );
-      } else {
-        fromGit.add(change.path);
-      }
-    }
-    final failed = await git.restore(fromGit, commit: _head);
-    for (final change in restore) {
-      if (_copies.containsKey(change.path)) continue;
-      violations.add(violation(change, failed[change.path]));
+    // 1. git's hooks, config and info files first: they run code during
+    //    the git commands below, and on the user's next commit.
+    final gitNow = _GitFiles.take(_root, git.gitDirectories);
+    for (final change in _gitFiles.diff(gitNow)) {
+      add(
+        GuardViolation(
+          change,
+          rule: ViolationRule.git,
+          notUndone: _gitFiles.restore(change.path),
+        ),
+      );
     }
 
-    // 2. New `.gitignore` files go first: they could hide other new files.
-    final gitignores = [
-      for (final c in added)
-        if (p.posix.basename(c.path) == '.gitignore') c,
-    ];
-    for (final change in gitignores) {
-      violations.add(violation(change, _delete(change.path)));
+    // 2. HEAD and its branch.
+    final headNow = await git.headState();
+    if (headNow != _headState) {
+      add(
+        GuardViolation(
+          const FileChange('HEAD', ChangeKind.moved),
+          rule: ViolationRule.git,
+          detail: 'from $_headState to $headNow',
+          notUndone: await git.restoreHead(_headState),
+        ),
+      );
     }
 
-    // 3. Other new files: tool output that git ignores may stay.
-    final rest = [
-      for (final c in added)
-        if (!gitignores.contains(c)) c,
-    ];
-    final ignoredNow = await git.ignoredAmong([for (final c in rest) c.path]);
-    final ignored = <FileChange>[];
-    for (final change in rest) {
-      if (ignoredNow.contains(change.path)) {
-        ignored.add(change);
+    // 3. The files.
+    final now = await _Snapshot.take(_root, _ignored, policy.protected);
+    final allowed = <FileChange>[];
+    final kept = <FileChange>[];
+    final restore = <FileChange>[]; // modified or deleted: bring back
+    final delete = <FileChange>[]; // added: delete
+    final maybe = <FileChange>[]; // added: delete, unless git ignores it
+    for (final change in _before.diff(now)) {
+      final path = change.path;
+      if (policy.allows(path) && !_linksOutside(path, now)) {
+        allowed.add(change);
+        continue;
+      }
+      // Watched whether git ignores it or not. An allowed path gets here
+      // only as a link that points outside the allowed paths.
+      final watched =
+          policy.protected.contains(path) ||
+          isWatchedEvenIfIgnored(path) ||
+          _isGitControlFile(path) ||
+          policy.allows(path);
+      final wasIgnored = (now.files[path] ?? _before.files[path])!.ignored;
+      if (!watched && wasIgnored) {
+        kept.add(change);
+      } else if (change.kind != ChangeKind.added || _copies.containsKey(path)) {
+        restore.add(change);
+      } else if (watched) {
+        delete.add(change);
       } else {
-        violations.add(violation(change, _delete(change.path)));
+        maybe.add(change);
       }
     }
-    _removeNewEmptyDirectories([
-      for (final v in violations)
-        if (v.change.kind == ChangeKind.added && v.undone) v.change.path,
-    ]);
+
+    // 3a. `.gitignore` and `.gitattributes` first, so git reads the rules
+    //     from before the run.
+    final controls = [
+      for (final c in restore)
+        if (_isGitControlFile(c.path)) c,
+    ];
+    for (final MapEntry(key: change, value: reason) in (await _restoreAll(
+      controls,
+    )).entries) {
+      add(violation(change, reason));
+    }
+    // 3b. Delete what's new, before anything is restored in its place: a
+    //     directory replaced by a link, or a file by a directory.
+    final ignoredNow = await git.ignoredAmong([for (final c in maybe) c.path]);
+    for (final change in maybe) {
+      (ignoredNow.contains(change.path) ? kept : delete).add(change);
+    }
+    for (final change in delete) {
+      add(violation(change, _delete(change.path)));
+    }
+    _removeNewEmptyDirectories([for (final c in delete) c.path]);
+    // 3c. Then bring back what was changed or deleted.
+    final others = [
+      for (final c in restore)
+        if (!_isGitControlFile(c.path)) c,
+    ];
+    for (final MapEntry(key: change, value: reason) in (await _restoreAll(
+      others,
+    )).entries) {
+      add(violation(change, reason));
+    }
+
+    // 4. The index: a change staged or committed (and then put back in the
+    //    work tree) must not reach the user's next commit.
+    final staged = _indexChanges(await git.indexEntries());
+    final indexError = await git.restoreIndex({
+      for (final path in staged) path: _index[path],
+    });
+    for (final path in staged) {
+      final existing = violations[path];
+      if (existing == null) {
+        add(violation(FileChange(path, ChangeKind.staged), indexError));
+      } else if (indexError != null) {
+        add(existing.notUndoneBecause(indexError));
+      }
+    }
+
+    // 5. Check again: everything outside the allowed paths must be as it
+    //    was, including anything that changed while deputy undid the rest.
+    void stillDiffers(FileChange change, ViolationRule rule) {
+      const reason = 'it still differs after deputy undid it';
+      final existing = violations[change.path];
+      if (existing == null) {
+        add(GuardViolation(change, rule: rule, notUndone: reason));
+      } else if (existing.undone) {
+        add(existing.notUndoneBecause(reason));
+      }
+    }
+
+    for (final change in _gitFiles.diff(
+      _GitFiles.take(_root, git.gitDirectories),
+    )) {
+      stillDiffers(change, ViolationRule.git);
+    }
+    if (await git.headState() != _headState) {
+      stillDiffers(
+        const FileChange('HEAD', ChangeKind.moved),
+        ViolationRule.git,
+      );
+    }
+    final keptPaths = {for (final c in kept) c.path};
+    final again = await _Snapshot.take(_root, _ignored, policy.protected);
+    for (final change in _before.diff(again)) {
+      final path = change.path;
+      if (keptPaths.contains(path)) continue;
+      if (policy.allows(path) && !_linksOutside(path, again)) continue;
+      stillDiffers(change, _ruleFor(path));
+    }
+    for (final path in _indexChanges(await git.indexEntries())) {
+      stillDiffers(FileChange(path, ChangeKind.staged), _ruleFor(path));
+    }
 
     int byPath(FileChange a, FileChange b) => a.path.compareTo(b.path);
-    violations.sort((a, b) => byPath(a.change, b.change));
     return GuardReport(
       policy: policy,
       head: _head,
       allowed: allowed..sort(byPath),
-      ignored: ignored..sort(byPath),
-      violations: violations,
+      ignored: kept..sort(byPath),
+      violations: violations.values.toList()
+        ..sort((a, b) => byPath(a.change, b.change)),
     );
   }
 
-  /// Puts [path] back as it was: [bytes], or absent when null. Returns why
-  /// it failed, or null.
-  String? _restoreCopy(String path, List<int>? bytes) {
-    if (bytes == null) return _delete(path);
-    try {
-      final target = p.join(_root, path);
-      if (FileSystemEntity.typeSync(target, followLinks: false) !=
-          FileSystemEntityType.notFound) {
-        final reason = _delete(path);
-        if (reason != null) return reason;
-      }
-      File(target)
-        ..parent.createSync(recursive: true)
-        ..writeAsBytesSync(bytes);
-      return null;
-    } on FileSystemException catch (e) {
-      return e.osError?.message ?? e.message;
-    }
+  ViolationRule _ruleFor(String path) => policy.protected.contains(path)
+      ? ViolationRule.protected
+      : ViolationRule.outside;
+
+  /// The paths whose index entries in [now] differ from before the run,
+  /// outside the allowed paths.
+  List<String> _indexChanges(Map<String, String> now) => [
+    for (final path in {..._index.keys, ...now.keys})
+      if (_index[path] != now[path] &&
+          !policy.allows(path) &&
+          !isOutsideGuard(path))
+        path,
+  ]..sort();
+
+  /// Whether [path] is a symbolic link (in [snapshot]) that points outside
+  /// the allowed paths: a link under `test/` to `lib/` is a change to
+  /// `lib/`.
+  bool _linksOutside(String path, _Snapshot snapshot) {
+    final target = snapshot.files[path]?.linkTarget;
+    if (target == null) return false;
+    final resolved = p.normalize(
+      p.isAbsolute(target) ? target : p.join(_root, p.dirname(path), target),
+    );
+    if (!p.isWithin(_root, resolved)) return true;
+    return !policy.allows(
+      p.relative(resolved, from: _root).replaceAll(r'\', '/'),
+    );
   }
 
-  /// Deletes [path]. Returns why it failed, or null.
-  String? _delete(String path) {
-    final target = p.join(_root, path);
-    try {
-      switch (FileSystemEntity.typeSync(target, followLinks: false)) {
-        case FileSystemEntityType.notFound:
-          return null;
-        case FileSystemEntityType.directory:
-          Directory(target).deleteSync(recursive: true);
-        case FileSystemEntityType.link:
-          Link(target).deleteSync();
-        default:
-          File(target).deleteSync();
+  /// Restores each of [changes]: from a copy when deputy took one, otherwise
+  /// from git. Returns each change with why it failed, or null.
+  Future<Map<FileChange, String?>> _restoreAll(List<FileChange> changes) async {
+    final results = <FileChange, String?>{};
+    final fromGit = <FileChange>[];
+    for (final change in changes) {
+      if (_copies.containsKey(change.path)) {
+        results[change] = _restoreCopy(change.path, _copies[change.path]);
+      } else {
+        fromGit.add(change);
       }
-      return null;
-    } on FileSystemException catch (e) {
-      return e.osError?.message ?? e.message;
     }
+    final failed = await git.restore([
+      for (final c in fromGit) c.path,
+    ], commit: _head);
+    for (final change in fromGit) {
+      results[change] = failed[change.path];
+    }
+    return results;
   }
+
+  /// Puts [path] back as it was: [copy], or absent when null. Returns why it
+  /// failed, or null.
+  String? _restoreCopy(String path, _Copy? copy) {
+    if (copy == null) return _delete(path);
+    final target = p.join(_root, path);
+    final type = FileSystemEntity.typeSync(target, followLinks: false);
+    if (type != FileSystemEntityType.notFound &&
+        type != FileSystemEntityType.file) {
+      final reason = _delete(path);
+      if (reason != null) return reason;
+    }
+    return copy.write(target);
+  }
+
+  /// Deletes [path], never recursively: a directory goes only when it's
+  /// empty. Returns why it failed, or null.
+  String? _delete(String path) => _deleteEntity(p.join(_root, path));
 
   /// Removes the directories that held [deleted] files, when they're empty
   /// now and didn't exist before the run.
@@ -433,70 +640,269 @@ class Guard {
     // Deepest first, so a parent is empty once its children are gone.
     for (final dir
         in candidates.toList()..sort((a, b) => b.length.compareTo(a.length))) {
-      final directory = Directory(p.join(_root, dir));
-      try {
-        if (directory.existsSync() && directory.listSync().isEmpty) {
-          directory.deleteSync();
-        }
-      } on FileSystemException {
-        // Leaving an empty directory behind is harmless.
-      }
+      _deleteEntity(p.join(_root, dir));
     }
   }
+}
+
+/// Whether [path] holds git rules for the files near it.
+bool _isGitControlFile(String path) {
+  final name = p.posix.basename(path);
+  return name == '.gitignore' || name == '.gitattributes';
+}
+
+/// Deletes the file, link or empty directory at [target]. Returns why it
+/// failed, or null.
+String? _deleteEntity(String target) {
+  try {
+    switch (FileSystemEntity.typeSync(target, followLinks: false)) {
+      case FileSystemEntityType.notFound:
+        return null;
+      case FileSystemEntityType.directory:
+        // Not recursive: this fails unless the directory is empty.
+        Directory(target).deleteSync();
+      case FileSystemEntityType.link:
+        Link(target).deleteSync();
+      default:
+        File(target).deleteSync();
+    }
+    return null;
+  } on FileSystemException catch (e) {
+    return e.osError?.message ?? e.message;
+  }
+}
+
+/// A file's bytes and whether it's executable, kept to restore it.
+class _Copy {
+  _Copy(this.bytes, {required this.executable});
+
+  /// The regular file at [path], or null when there's none.
+  static _Copy? read(String path) {
+    if (FileSystemEntity.typeSync(path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return null;
+    }
+    try {
+      final file = File(path);
+      return _Copy(
+        file.readAsBytesSync(),
+        executable: _isExecutable(file.statSync()),
+      );
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  final List<int> bytes;
+  final bool executable;
+
+  /// Writes the copy to [path]. Returns why it failed, or null.
+  String? write(String path) {
+    try {
+      final file = File(path)
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync(bytes);
+      if (_isExecutable(file.statSync()) != executable) {
+        _setExecutable(path, executable);
+      }
+      return null;
+    } on FileSystemException catch (e) {
+      return e.osError?.message ?? e.message;
+    }
+  }
+
+  bool sameAs(_Copy other) {
+    if (executable != other.executable || bytes.length != other.bytes.length) {
+      return false;
+    }
+    for (var i = 0; i < bytes.length; i++) {
+      if (bytes[i] != other.bytes[i]) return false;
+    }
+    return true;
+  }
+}
+
+bool _isExecutable(FileStat stat) => stat.mode & 0x49 != 0; // 0o111
+
+void _setExecutable(String path, bool executable) {
+  if (Platform.isWindows) return;
+  Process.runSync('chmod', [executable ? '+x' : '-x', path]);
+}
+
+/// git's hooks, config and `info/` files, copied whole.
+class _GitFiles {
+  _GitFiles(this._root, this._files);
+
+  /// Copies the files at [paths], walking directories.
+  static _GitFiles take(String root, List<String> paths) {
+    final files = <String, _Copy?>{};
+    void visit(String path) {
+      switch (FileSystemEntity.typeSync(path, followLinks: false)) {
+        case FileSystemEntityType.notFound:
+          break;
+        case FileSystemEntityType.directory:
+          try {
+            for (final entry in Directory(path).listSync(followLinks: false)) {
+              visit(entry.path);
+            }
+          } on FileSystemException {
+            files[path] = null;
+          }
+        case FileSystemEntityType.file:
+          files[path] = _Copy.read(path);
+        default:
+          // A link, or a pipe: not there in a normal repository.
+          files[path] = _Copy(const [], executable: true);
+      }
+    }
+
+    paths.forEach(visit);
+    return _GitFiles(root, files);
+  }
+
+  final String _root;
+
+  /// Absolute path → copy, or null when it couldn't be read.
+  final Map<String, _Copy?> _files;
+
+  String _label(String path) =>
+      p.relative(path, from: _root).replaceAll(r'\', '/');
+
+  String _path(String label) => p.normalize(p.join(_root, label));
+
+  /// The changes from this copy to [now], labelled with paths relative to
+  /// the package root.
+  List<FileChange> diff(_GitFiles now) => [
+    for (final MapEntry(key: path, value: copy) in _files.entries)
+      if (!now._files.containsKey(path))
+        FileChange(_label(path), ChangeKind.deleted)
+      else if (!_same(copy, now._files[path]))
+        FileChange(_label(path), ChangeKind.modified),
+    for (final path in now._files.keys)
+      if (!_files.containsKey(path)) FileChange(_label(path), ChangeKind.added),
+  ]..sort((a, b) => a.path.compareTo(b.path));
+
+  static bool _same(_Copy? a, _Copy? b) =>
+      a == null || b == null ? a == b : a.sameAs(b);
+
+  /// Puts the file labelled [label] back. Returns why it failed, or null.
+  String? restore(String label) {
+    final path = _path(label);
+    if (!_files.containsKey(path)) return _deleteEntity(path);
+    final copy = _files[path];
+    if (copy == null) return 'deputy could not read it before the run';
+    if (FileSystemEntity.typeSync(path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      final reason = _deleteEntity(path);
+      if (reason != null) return reason;
+    }
+    return copy.write(path);
+  }
+}
+
+/// One file in a snapshot.
+class _Entry {
+  _Entry(this.fingerprint, {required this.ignored});
+
+  /// `sha256:<hex>`, plus `+x` when executable; `link:<target>`;
+  /// `stat:<size>:<modified>` for ignored files outside the watched code;
+  /// or the kind of file, for anything that isn't a file or a link.
+  final String fingerprint;
+
+  /// Whether git ignored it (or a directory above it) before the run.
+  final bool ignored;
+
+  String? get linkTarget =>
+      fingerprint.startsWith('link:') ? fingerprint.substring(5) : null;
 }
 
 /// A fingerprint of every file the guard watches.
 class _Snapshot {
   _Snapshot(this.files, this.directories);
 
-  /// Path → `sha256:<hex>`, or `link:<target>` for a symbolic link.
-  final Map<String, String> files;
+  final Map<String, _Entry> files;
   final Set<String> directories;
 
-  /// Walks [root]. Skips what [isOutsideGuard] names and what [ignored]
-  /// lists (git's ignored files, directories ending in `/`), but always
-  /// includes [protected] files.
+  /// Walks [root], skipping what [isOutsideGuard] names. [ignored] lists
+  /// git's ignored files and directories (ending in `/`) from before the
+  /// run.
   static Future<_Snapshot> take(
     String root,
     Set<String> ignored,
     Set<String> protected,
   ) async {
-    final files = <String, String>{};
+    final files = <String, _Entry>{};
     final directories = <String>{};
-    Future<void> walk(Directory dir, String relative) async {
-      await for (final entity in dir.list(followLinks: false)) {
+    Future<void> walk(Directory dir, String relative, bool inIgnored) async {
+      final List<FileSystemEntity> entries;
+      try {
+        entries = dir.listSync(followLinks: false);
+      } on FileSystemException catch (e) {
+        // A directory deputy can't read shows up as a file of its own.
+        files[relative] = _Entry(
+          'unreadable-directory:${e.osError?.message ?? e.message}',
+          ignored: inIgnored,
+        );
+        return;
+      }
+      for (final entity in entries) {
         final name = p.basename(entity.path);
         final path = relative.isEmpty ? name : '$relative/$name';
         if (isOutsideGuard(path)) continue;
         if (entity is Directory) {
-          if (ignored.contains('$path/')) continue;
           directories.add(path);
-          await walk(entity, path);
-        } else if (!ignored.contains(path)) {
-          files[path] = await _fingerprint(entity);
+          await walk(entity, path, inIgnored || ignored.contains('$path/'));
+          continue;
         }
+        final isIgnored = inIgnored || ignored.contains(path);
+        final cheap =
+            isIgnored &&
+            !isWatchedEvenIfIgnored(path) &&
+            !protected.contains(path);
+        files[path] = _Entry(
+          await _fingerprint(entity, cheap: cheap),
+          ignored: isIgnored,
+        );
       }
     }
 
-    await walk(Directory(root), '');
+    await walk(Directory(root), '', false);
+    // Protected files count even inside skipped directories.
     for (final path in protected) {
       if (files.containsKey(path)) continue;
       final target = p.join(root, path);
       final type = FileSystemEntity.typeSync(target, followLinks: false);
-      if (type == FileSystemEntityType.file) {
-        files[path] = await _fingerprint(File(target));
-      } else if (type == FileSystemEntityType.link) {
-        files[path] = await _fingerprint(Link(target));
-      }
+      if (type == FileSystemEntityType.notFound) continue;
+      files[path] = _Entry(
+        await _fingerprint(
+          type == FileSystemEntityType.link ? Link(target) : File(target),
+          cheap: false,
+        ),
+        ignored: false,
+      );
     }
     return _Snapshot(files, directories);
   }
 
-  static Future<String> _fingerprint(FileSystemEntity entity) async {
+  /// The fingerprint of [entity], which isn't a directory. [cheap] uses the
+  /// size and modification time in place of the content.
+  static Future<String> _fingerprint(
+    FileSystemEntity entity, {
+    required bool cheap,
+  }) async {
     try {
-      if (entity is Link) return 'link:${await entity.target()}';
-      final digest = await sha256.bind((entity as File).openRead()).first;
-      return 'sha256:$digest';
+      if (entity is Link) return 'link:${entity.targetSync()}';
+      final stat = FileStat.statSync(entity.path);
+      if (stat.type != FileSystemEntityType.file) {
+        // A pipe or a socket: never opened, since reading could block.
+        return 'type:${stat.type}';
+      }
+      final x = _isExecutable(stat) ? '+x' : '';
+      if (cheap) {
+        return 'stat:${stat.size}:${stat.modified.microsecondsSinceEpoch}$x';
+      }
+      final digest = await sha256.bind(File(entity.path).openRead()).first;
+      return 'sha256:$digest$x';
     } on FileSystemException catch (e) {
       // Unreadable now; a change in readability shows up as a change.
       return 'unreadable:${e.osError?.message ?? e.message}';
@@ -510,7 +916,7 @@ class _Snapshot {
       final after = now.files[path];
       if (after == null) {
         changes.add(FileChange(path, ChangeKind.deleted));
-      } else if (after != before) {
+      } else if (after.fingerprint != before.fingerprint) {
         changes.add(FileChange(path, ChangeKind.modified));
       }
     }
@@ -521,12 +927,6 @@ class _Snapshot {
     }
     return changes..sort((a, b) => a.path.compareTo(b.path));
   }
-}
-
-/// The bytes of the file at [path], or null when there's none.
-Future<List<int>?> _read(String root, String path) async {
-  final file = File(p.join(root, path));
-  return file.existsSync() ? await file.readAsBytes() : null;
 }
 
 String _join(List<String> items) => switch (items.length) {
