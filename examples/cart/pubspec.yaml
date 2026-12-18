@@ -11,4 +11,6 @@ environment:
 
 dev_dependencies:
   lints: ^6.0.0
+  sheriff:
+    path: ../../sheriff
   test: ^1.25.6
