@@ -215,7 +215,8 @@ final class _Property {
   /// Whether [candidate] fails the same way as the case [original] did with
   /// [error] (spec §3.3): with the same exception type and, in a stateful
   /// property, in the same check.
-  bool sameFailure(Object error, ConcreteTestCase original, _Outcome candidate) {
+  bool sameFailure(
+      Object error, ConcreteTestCase original, _Outcome candidate) {
     final next = candidate.error;
     if (candidate.status != CaseStatus.interesting ||
         next == null ||
