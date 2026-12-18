@@ -52,6 +52,40 @@ void main() {
     );
   });
 
+  test('a stateful failing record has steps and no counterexample', () {
+    final line = sheriffRecord(
+      property: 'counter matches its model',
+      kind: 'stateful',
+      status: 'failed',
+      cases: 11,
+      invalid: 0,
+      seed: 0x4f2a9c11,
+      platform: 'vm',
+      failure: failureRecord(
+        error: 'Expected: <0> Actual: <10>',
+        draws: const [],
+        cases: 12,
+        shrinks: 40,
+        reproduce: 'sheriff1:AAEC',
+        steps: ['increment(by: 10)', 'reset()'],
+        stepFailure: "invariant 'value matches model' failed after step 2",
+      ),
+    );
+    expect(
+      line,
+      'SHERIFF/1 {"schema":1,"property":"counter matches its model",'
+      '"kind":"stateful","status":"failed","verdict":null,"wording":null,'
+      '"evidence":{"cases":11,"invalid":0,"seed":"4f2a9c11","platform":"vm",'
+      '"exhaustive":null},"failure":{"error":"Expected: <0> Actual: <10>",'
+      '"errorType":"String","counterexample":[],'
+      '"steps":["increment(by: 10)","reset()"],'
+      '"stepFailure":"invariant \'value matches model\' failed after step 2",'
+      '"notes":[],"casesBeforeFailure":12,"shrinks":40,'
+      '"reproduce":"sheriff1:AAEC"},'
+      '"statistics":{"collect":{},"classify":{},"cover":[]},"healthCheck":null}',
+    );
+  });
+
   test('a failing record matches the golden line', () {
     final line = sheriffRecord(
       property: 'reverse twice is identity',
