@@ -122,12 +122,6 @@ final class ActionImpl<M, S, A> extends Action<M, S> {
   final void Function(M model, A args)? _update;
   final void Function(M model, A args, Object? result)? _postcondition;
 
-  /// Whether the action takes arguments.
-  bool get hasArgs => _args != null;
-
-  /// Whether the action has a postcondition.
-  bool get hasPostcondition => _postcondition != null;
-
   /// Whether the action may run on [model]: its precondition, or `true`.
   bool enabled(M model) => _precondition?.call(model) ?? true;
 
