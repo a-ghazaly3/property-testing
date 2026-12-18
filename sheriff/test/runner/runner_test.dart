@@ -112,7 +112,7 @@ void main() {
     ]);
   });
 
-  test('json mode does not print the tested sentence', () async {
+  test('json mode prints one record and not the tested sentence', () async {
     final lines = await _lines(
       () => runProperty(
         description: 'json',
@@ -126,7 +126,9 @@ void main() {
         body: (t) {},
       ),
     );
-    expect(lines, isEmpty);
+    expect(lines, hasLength(1));
+    expect(lines.single, startsWith('SHERIFF/1 '));
+    expect(lines.single, isNot(startsWith('held on')));
   });
 
   test('exhaustive still reports the tested verdict', () async {

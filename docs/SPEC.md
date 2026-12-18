@@ -371,9 +371,20 @@ To find a property in the user's code, deputy uses the `testStart` event's `root
 }
 ```
 
-- `verdict` is `null` whenever `status` isn't `passed`. `failure` is `null` unless `status` is
-  `failed`.
-- Values are `toString()` output. The reproduce string, not the JSON, is what replays a case.
+- `kind` is `property`, `forAll`, `law`, or `stateful`. `forAll1` to `forAll4` all use `forAll`,
+  and `law1` to `law4` all use `law`.
+- `verdict` is `null` whenever `status` isn't `passed`. `wording` is the verdict sentence when
+  `status` is `passed` and at least one valid case ran, and null otherwise. `evidence.exhaustive`
+  is null when the run did not exhaust.
+- `failure` is `null` unless `status` is `failed`. `casesBeforeFailure` and `shrinks` are the
+  counts in `Falsified after N cases, shrunk M times`. `evidence.cases` counts valid cases that
+  passed, so on a failure it does not include the failing case. `evidence.seed` is the 8
+  lowercase hex digits from §4.3. `evidence.platform` is `vm`, `js`, or `wasm`.
+- `healthCheck` is null unless `status` is `healthCheck`. Then it is
+  `{"message": "<the health-check text>"}`.
+- `error` is the thrown value's `toString()`, with trailing whitespace removed. Counterexample
+  values are `toString()` output. The reproduce string, not the JSON, is what replays a case.
+  `statistics` stays empty until `collect`, `classify`, and `cover` record anything.
 
 ### 4.3 Wording (design §8.9)
 
