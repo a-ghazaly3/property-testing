@@ -363,6 +363,35 @@ void main() {
     });
   });
 
+  group('needsWindowsShell', () {
+    bool needs(String executable, Set<String> files) => needsWindowsShell(
+      executable,
+      path: r'C:\a;C:\b',
+      pathExt: '.COM;.EXE;.BAT;.CMD',
+      exists: files.contains,
+    );
+
+    test('a batch file on PATH needs cmd.exe', () {
+      expect(needs('flutter', {r'C:\b\flutter.bat'}), isTrue);
+      expect(needs('agent', {r'C:\a\agent.cmd'}), isTrue);
+    });
+
+    test('an executable does not, even before a batch file', () {
+      expect(needs('dart', {r'C:\a\dart.exe', r'C:\b\dart.bat'}), isFalse);
+      expect(needs('claude', {r'C:\a\claude.exe'}), isFalse);
+    });
+
+    test('an explicit extension or path decides', () {
+      expect(needs('tool.bat', {}), isTrue);
+      expect(needs('tool.exe', {}), isFalse);
+      expect(needs(r'C:\tools\agent', {r'C:\tools\agent.cmd'}), isTrue);
+    });
+
+    test('a command not found runs without a shell', () {
+      expect(needs('nope', {}), isFalse);
+    });
+  });
+
   group('agentAdapter', () {
     test('builds each agent from deputy.yaml', () {
       final processes = FakeProcessRunner();

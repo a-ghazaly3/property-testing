@@ -136,6 +136,7 @@ class GenerateCommand extends DeputyCommand {
         target: target,
         rerun: rerun,
         log: output.log,
+        interrupts: host.interrupts,
       );
       results.add(
         TargetResult(
