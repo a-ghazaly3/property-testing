@@ -188,8 +188,8 @@ Action<M, S> action<M, S, A>(String name, {
   bool Function(M model)? precondition,
   A Function(TestCase t)? args,
   required FutureOr<Object?> Function(S sut, A args) run,
-  void Function(M model, A args)? update,
-  void Function(M model, A args, Object? result)? postcondition,
+  FutureOr<void> Function(M model, A args)? update,
+  FutureOr<void> Function(M model, A args, Object? result)? postcondition,
 });
 
 final class Invariant<M, S> {

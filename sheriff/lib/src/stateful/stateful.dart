@@ -206,9 +206,9 @@ Future<void> _steps<M, S>(
         record.at(_Phase.run, action.name);
         final result = await action.runOn(sut, args);
         record.at(_Phase.update, action.name);
-        action.updateModel(model, args);
+        await action.updateModel(model, args);
         record.at(_Phase.postcondition, action.name);
-        action.checkPostcondition(model, args, result);
+        await action.checkPostcondition(model, args, result);
         await _checkInvariants(model, sut, invariants, record);
       } finally {
         if (!t.isFinished) t.stopSpan();
