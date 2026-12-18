@@ -90,7 +90,11 @@ Future<void> runStateful<M, S>({
   return runProperty(
     description: description,
     declarer: 'stateful',
-    body: (t) => _runCase(ConcreteTestCase.of(t), behaviour, maxSteps),
+    body: (t) => withBehaviourTypes(
+      behaviour,
+      <M2, S2>(Behaviour<M2, S2> own) =>
+          _runCase(ConcreteTestCase.of(t), own, maxSteps),
+    ),
     settings: settings,
     reproduce: reproduce,
     overrides: overrides,

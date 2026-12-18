@@ -71,7 +71,22 @@ abstract class Behaviour<M, S> {
   /// List every [Pool] the actions use, so sheriff can empty them at the
   /// start of each case.
   List<Pool<Object?>> get pools => const [];
+
+  R _withTypes<R>(R Function<M2, S2>(Behaviour<M2, S2> behaviour) body) =>
+      body<M, S>(this);
 }
+
+/// Calls [body] with [behaviour] and the type arguments it was made with.
+///
+/// The runner reads functions such as [Harness.dispose] and
+/// [Invariant.check], whose parameters have the behaviour's types. Read
+/// through a `Behaviour<Object?, Object?>`, those reads fail Dart's runtime
+/// type check, so the runner works with the behaviour's own types.
+R withBehaviourTypes<R>(
+  Behaviour<Object?, Object?> behaviour,
+  R Function<M, S>(Behaviour<M, S> behaviour) body,
+) =>
+    behaviour._withTypes(body);
 
 /// Creates and disposes of the system under test (SUT) for a [Behaviour].
 ///

@@ -333,7 +333,8 @@ final class _Shrink {
           final j = indexes[q];
           if (labels[j] != labels[i]) continue;
           final right = choices[j] as IntegerChoice;
-          final room = _room(right, -toward * (left.value - left.simplest).abs());
+          final room =
+              _room(right, -toward * (left.value - left.simplest).abs());
           if (room == 0) continue;
           final next = [...choices];
           next[i] = left.withValue(left.value - room);
@@ -405,9 +406,7 @@ final class _Shrink {
           j = before--;
         }
         final target = next[j];
-        if (labels[j] != label ||
-            target is! IntegerChoice ||
-            target.forced) {
+        if (labels[j] != label || target is! IntegerChoice || target.forced) {
           continue;
         }
         final room = _room(target, amount);
