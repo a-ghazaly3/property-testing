@@ -817,6 +817,7 @@ awaiting sign-off.
 | D30 | sheriff supports Dart 3.5 and later (Flutter 3.24 and later), the lowest SDK a pub workspace member can declare. A CI job tests on 3.5.0. deputy's floor is in D32. | agreed | `SPEC.md` §5 |
 | D31 | v0.1 ships the property-testing core (random and stateful), deputy, and the agent skills. Exhaust, laws, proofs, `sheriff_flutter` and app integration wait until after that package, so the engine stays a base others can build on. | agreed | §9, `PLAN.md` |
 | D32 | The workspace, deputy and `examples/cart` need Dart 3.11 or later, the Dart in Flutter 3.41, so the repo builds with the SDK a Flutter 3.41 developer already has. deputy stays on `analyzer` 14.5, the newest release that supports 3.11, and CI pins Dart 3.11.0. sheriff's own floor stays at 3.5 (D30). | agreed | `SPEC.md` §5 |
+| D33 | `package:sheriff` exports a name only once it works. The rest of the API stays in `lib/src`, as stubs with the spec's signatures, and joins the exports with the ticket that builds it, so no exported call throws `UnimplementedError` or is silently ignored. | agreed | `SPEC.md` §2 |
 
 ## 11. Open questions
 

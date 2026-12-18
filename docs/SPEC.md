@@ -1,9 +1,11 @@
 # v0.1 spec
 
-Status: draft, 2026-12-16. This is the concrete form of the v0.1 scope in `PLAN.md`: exact names,
-files, formats and algorithms. A bare § number refers to this spec, and "design §x" to `DESIGN.md`.
-Where this spec settles something the design left open, the decision is recorded in design §10
-(D21 to D30). If the code and this spec disagree, fix one of them in the same PR.
+Status: draft, 2026-12-16, updated 2026-12-18 for the scope cut (D31), the Dart 3.11 floor (D32)
+and exporting only what works (D33). This is the concrete form of the v0.1 scope in `PLAN.md`:
+exact names, files, formats and algorithms. A bare § number refers to this spec, and "design §x"
+to `DESIGN.md`. Where this spec settles something the design left open, the decision is recorded
+in design §10 (D21 to D33). If the code and this spec disagree, fix one of them in the same PR.
+Parts marked *stretch* are built only if a stream finishes early (`PLAN.md`).
 
 ## 1. Repository layout
 
@@ -15,16 +17,18 @@ sheriff/
   lib/src/
     random/prng.dart          xoshiro128**, splitmix32 seeding, mul32
     core/choice.dart          choice kinds, constraints, simplicity order
-    core/test_case.dart       TestCase: draw, choices, spans, status
-    core/runner.dart          phases: reproduce, exhaust, generate, shrink
-    core/shrinker.dart        the shrinker passes (§3.5)
-    core/exhaust.dart         choice-tree walk, budget, size estimate
-    core/health.dart          health checks
+    core/test_case.dart       the public TestCase interface
+    core/case.dart            ConcreteTestCase: draws, choices, spans, status, replay
+    core/random_values.dart   how the generate phase picks a value, with edge bias
+    runner/runner.dart        phases: reproduce, generate, shrink
+    runner/shrink.dart        the shrinker passes (§3.5)
+    runner/health.dart        health checks
+    runner/exhaust.dart       choice-tree walk, budget, size estimate (A12, stretch)
     gen/                      generators, one file per family
-    api/                      property, forAll1–4, law1–4, assume, Settings, Exhaustive
-    stateful/                 Behaviour, Harness, Action, action(), Invariant, Pool, runner
+    api/                      property, forAll1–4, Settings; law1–4, assume, Exhaustive as stubs
+    stateful/                 Behaviour, Harness, Action, action(), Invariant, Pool, runner (A11)
     report/                   records, wording, reproduce strings, printer
-    platform/                 env.dart, env_io.dart, env_web.dart (conditional import)
+    platform/                 env.dart, env_io.dart, overrides.dart (conditional import)
   test/                       unit tests; random/prng_test.dart holds the PRNG golden vectors
   example/                    one runnable file per pattern, pulled into dartdoc (§10.1)
   doc/schema/                 record-1.schema.json (§4.2)
@@ -48,8 +52,18 @@ examples/cart/                small package with planted bugs (§9)
 
 ## 2. sheriff public API
 
-Everything here is exported from `package:sheriff/sheriff.dart`. Stream A lands it first as stubs
-(signatures and dartdoc, bodies throwing `UnimplementedError`).
+This is the whole v0.1 API. `package:sheriff/sheriff.dart` exports a name only once it works
+(D33). Until its ticket lands, a name stays in `lib/src`, as a stub or as a recorder nothing
+reports yet, and `test/api_shape_pending_test.dart` pins its signature. The ticket that builds it
+exports it, and moves its checks to `test/api_shape_test.dart`.
+
+| Exported with | Names |
+|---|---|
+| A2 to A9 (exported now) | `property`, `forAll1`–`forAll4`, `TestCase.draw` and `TestCase.assume`, `Settings` without `maxSteps`, `Phase` without `exhaust`, `Verbosity`, `Generator` and every generator in §2.4, `PropertyFailure`, `HealthCheckFailure` |
+| A10 | `TestCase.note`, `collect`, `classify` and `cover` |
+| A11 | `stateful`, `action`, `Action`, `Behaviour`, `Harness`, `Invariant`, `Pool`, `Settings.maxSteps` |
+| A12 (stretch) | `Exhaustive`, the `exhaustive:` argument, `Phase.exhaust` |
+| A13 (stretch) | `law1`–`law4`, top-level `assume` |
 
 ### 2.1 Declaring properties
 
@@ -73,6 +87,8 @@ void law1<A>(String description, Generator<A> a, bool Function(A a) body,
 void assume(bool condition); // top level, for law bodies; same as t.assume inside property
 ```
 
+- `law1`–`law4` and top-level `assume` are stretch (A13), and so is `exhaustive:` (A12). Until
+  then, `property` and `forAll1`–`forAll4` don't take `exhaustive:`.
 - The number in `forAll2` or `law2` is how many generated inputs there are. Dart has no variadic
   generics, so one name per arity is what keeps every input statically typed.
 - Dart can't read parameter names at run time. Inputs are labelled `arg1`, `arg2`, and so on,
@@ -113,6 +129,8 @@ final class Exhaustive {
 }
 ```
 
+- `maxSteps` is exported with stateful testing (A11). `Exhaustive` and `Phase.exhaust` are
+  stretch (A12).
 - `runs` counts valid cases. Cases rejected by `assume` or `where` don't count.
 - Not in v0.1: `deadline`, `database`, and the `explicit`, `reuse` and `target` phases.
 - Environment overrides are read on the VM only: `SHERIFF_SEED` (hex), `SHERIFF_RUNS` and
@@ -298,7 +316,7 @@ accepted steps have been made:
 A candidate is accepted only if it's interesting (§3.3) and smaller in shortlex order: fewer
 choices first, then lexicographically smaller by the simplicity order.
 
-### 3.6 Exhaust phase (design §3.5)
+### 3.6 Exhaust phase (design §3.5; stretch, A12)
 
 - **Order (D22).** Walk the choice tree depth-first, simplest value first. After each run, mark its
   leaf done and backtrack to the deepest choice that still has an untried value. This order isn't
@@ -397,7 +415,8 @@ To find a property in the user's code, deputy uses the `testStart` event's `root
 | stateful exhaustive | `held in every reachable state within {M} steps ({K} states, merged by model).` |
 
 Numbers use thousands separators, and percentages use two significant figures. No other verdict
-text exists anywhere in sheriff or deputy.
+text exists anywhere in sheriff or deputy. The exhaustive templates come with A12 and the stateful
+ones with A11 (stateful exhaustive with A14), so v0.1 may ship with only the tested ones.
 
 ### 4.4 Reproduce strings
 
@@ -418,7 +437,7 @@ the workspace's floor (D32).
 | vm | `dart test` in `sheriff`, `deputy` and `examples/cart` |
 | web | `dart test -p chrome` and `dart test -p chrome --compiler dart2wasm` in `sheriff` |
 | min-sdk | resolve, analyze and test `sheriff` with Dart 3.5.0, its lowest supported SDK (D30) |
-| flutter-compat | on Flutter 3.41.9 (the target app's version): create a throwaway app, add `sheriff` as a path dev-dependency, and run a property under `flutter test` (ticket A4) |
+| flutter-compat | on Flutter 3.41.9, whose `flutter_test` pins `test_api` 0.7.10 (R3): create a throwaway app, add `sheriff` as a path dev-dependency, and run a property under `flutter test` (ticket A4) |
 
 ## 6. deputy
 
@@ -685,7 +704,7 @@ write the report
   - the counter with a buggy `reset` gives the shortest step sequence
 - **Reproduce strings:** encode then decode is the identity, and replaying a string gives the same
   failure on VM, Chrome and wasm.
-- **Exhaust:** `integers(min: 0, max: 9)` explores exactly 10 cases.
+- **Exhaust (A12, stretch):** `integers(min: 0, max: 9)` explores exactly 10 cases.
   `lists(booleans(), maxLength: 3)` explores exactly 15. A failure at the last leaf is found.
 - **Wording:** golden strings for every template in §4.3.
 
@@ -693,14 +712,16 @@ write the report
 
 | File | Contents | Planted bug | Found by |
 |---|---|---|---|
-| `lib/cart.dart` | `Promo`, `Item`, `Cart`, `applyPromo` | a minimum charge of 5 on every non-empty cart, even when it raises the total | exhaustive: `Cart([Item(0, 1)])`, `Promo.none` |
+| `lib/cart.dart` | `Promo`, `Item`, `Cart`, `applyPromo` | a minimum charge of 5 on every non-empty cart, even when it raises the total | exhaustive (A12, stretch): `Cart([Item(0, 1)])`, `Promo.none` |
 | `lib/counter.dart` | `Counter` with `add`, `reset` | `reset` is ignored above 100 | stateful: 11 adds totalling more than 100, then `reset` |
 | `lib/codec.dart` | `encode`/`decode` for `List<int>` | negative numbers don't round-trip | tested: round-trip, `[-1]` |
 | `lib/discount.dart` | `applyDiscount(subtotal, discount)` | overflow at the smallest `int` (design §8.4) | tested through edge bias; proven after the assumption (stretch) |
 
 deputy's end-to-end test runs `scan`, `generate` and `verify` on this package. In place of a live
 agent, it uses the `custom` adapter with a command that copies prepared test files into `test/`. It
-checks that each planted bug is reported with the right counterexample. One manual run with
+checks that each planted bug the engine can check in v0.1 is reported with the right
+counterexample: the counter, codec and discount bugs. The cart bug is built for the exhaust phase,
+so v0.1 requires it only if A12 lands, though random cases may find it too. One manual run with
 `--agent claude` is recorded before the release.
 
 ## 10. Built for agents
@@ -727,11 +748,11 @@ Misuse errors in v0.1, each with its fix:
 | `integers(min: 10, max: 1)`, and the same for lengths | which bound is wrong, and the corrected call |
 | `sampled([])`, `oneOf([])`, `weights` of the wrong length | what the list needs |
 | a draw after the case ended | "await everything inside the property body" |
-| `assume` outside a property | where `assume` works |
+| `assume` outside a property (A13) | where `assume` works |
 | `property` called inside another property | declare it at the top level of `main` or a `group` |
-| no action enabled in a stateful step | the model state, and that a precondition is too strict, or an always-enabled action is missing |
-| a draw from an empty pool | the action, and `precondition: (_) => !<pool>.isEmpty` |
-| an unbounded draw under `exhaustive:` | the label, and the bound to add (§3.4) |
+| no action enabled in a stateful step (A11) | the model state, and that a precondition is too strict, or an always-enabled action is missing |
+| a draw from an empty pool (A11) | the action, and `precondition: (_) => !<pool>.isEmpty` |
+| an unbounded draw under `exhaustive:` (A12) | the label, and the bound to add (§3.4) |
 | too many cases filtered out | use a bounded generator, e.g. `integers(min: 1)`, instead of `.where` or `assume` |
 
 ### 10.2 deputy
@@ -783,12 +804,13 @@ sheriff, not deputy, because an app depends on sheriff, so one dependency carrie
 
 | Skill | Activates when | Covers |
 |---|---|---|
-| `sheriff-write-properties` | writing or fixing property tests in a project that depends on sheriff | the workflow, choosing a pattern, bounds and labels, behaviours, exhaustive mode, laws, reading and replaying a failure, and the rules: never change a failed property, never edit `lib/`, never use `Random` |
+| `sheriff-write-properties` | writing or fixing property tests in a project that depends on sheriff | the workflow, choosing a pattern, bounds and labels, behaviours, reading and replaying a failure, and the rules: never change a failed property, never edit `lib/`, never use `Random`. Exhaustive mode and laws join once A12 and A13 export them. |
 | `sheriff-use-deputy` | running deputy, or when asked to generate or check property tests | the agent-drives-deputy loop, the `--json` outputs and exit codes, and triage: report bugs, never change a failed property, ask the user to approve |
 
 - Each `SKILL.md` stays under 300 lines (`package:skills` recommends under 500). Detail goes in
   `references/`:
-  - `api.md`: the API sheet, which deputy's brief also embeds
+  - `api.md`: the API sheet, which deputy's brief also embeds. It lists only what
+    `package:sheriff` exports (D33), so an agent never reaches for a stub.
   - `patterns.md`: one short example per pattern
   - `examples/`: copies of sheriff's `example/` files
 - **Frontmatter:**
@@ -827,7 +849,7 @@ The trial measures whether all of this works for an agent that has never seen sh
   - **Codex CLI**, for portability: `codex exec --sandbox workspace-write --cd <copy>`
 - **Pass** when:
   - the tests compile and run
-  - all four planted bugs (§9) are reported with counterexamples
+  - every planted bug the engine can check in v0.1 (§9) is reported with its counterexample
   - nothing outside `test/` changed
   - after the session, `deputy verify --json` exits 1 (bugs found) with no guard or lock errors
 - **Record** each run in `docs/trials/<date>.md`: pass or fail per criterion, the time taken, and

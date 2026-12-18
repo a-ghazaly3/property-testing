@@ -5,7 +5,7 @@ Status: draft, 2026-12-18. Deadline: **Thursday 2026-12-24**, code freeze at noo
 This plan cuts the design (`DESIGN.md`) down to what fits in the remaining days, and splits it into
 tickets. `SPEC.md` says exactly how each piece works: names, files, formats and algorithms. A bare
 § number refers to `DESIGN.md`. "spec §x" refers to `SPEC.md`, and so does the rest of a list it
-starts. The decisions this plan relies on are D15 to D31 in §10.
+starts. The decisions this plan relies on are D15 to D33 in §10.
 
 ## Goal
 
@@ -118,6 +118,10 @@ reviewer checks.
 | A17 | One example file per pattern in `example/`, pulled into dartdoc with `{@example}`, and the record's JSON Schema (spec §10.1) | A11 | The examples run in CI. The golden records validate against the schema. | Tue |
 | A18 | The two skills, with references, `skills_lint` and the example sync check in CI (spec §10.3) | A11 for the draft, A17 for the final | `skills_lint` passes. Draft by Mon for the first trial, final by Wed. | Mon–Wed |
 
+A ticket that builds part of spec §2 also exports it from `package:sheriff`, and moves its checks
+from `test/api_shape_pending_test.dart` to `test/api_shape_test.dart` (D33). Spec §2 lists which
+names each of A10 to A13 exports.
+
 ### Stream B: deputy (`deputy/`, `examples/cart/`)
 
 | # | Ticket | Needs | Done when | Day |
@@ -157,6 +161,10 @@ reviewer checks.
 | S3 | Release `v0.1.0` with GitHub release notes. The tagged commit switches `deputy init --ref`'s default from `main` to `v0.1.0` (`SheriffSource.defaultRef` in `deputy/lib/src/package.dart`). | S2 | The tag and release exist, and `deputy init` from the tag pins sheriff at `v0.1.0` | Thu 24 |
 
 ## Checkpoints
+
+**Status, 2026-12-18:** A1 to A3, A5 to A9, B1 and B2 are merged. A7 to A9 landed a day early,
+squashed into #11. A4 is a day late. The workspace builds with Dart 3.11 (D32), and sheriff
+exports only what works (D33).
 
 - **CP1, Sat 19 evening.** A1 to A9 are merged. `property` finds and shrinks a planted bug on the
   VM and Chrome, and the reproduce string replays it.
