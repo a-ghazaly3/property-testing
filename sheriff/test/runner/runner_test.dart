@@ -31,11 +31,8 @@ void main() {
       if (n.isOdd) t.assume(false);
       throw StateError('kept');
     }, runs: 20);
-    expect(
-      failure.message,
-      contains('Falsified after 1 case, shrunk 0 times.'),
-    );
-    expect(failure.message, contains('  n = '));
+    expect(failure.message, contains('Falsified after 1 case, shrunk '));
+    expect(failure.message, contains('  n = 0\n'));
     expect(failure.message, contains('Bad state: kept'));
     expect(failure.message, contains("Reproduce: add reproduce: 'sheriff1:"));
     expect(failure.message, contains("to property('count')"));
@@ -115,7 +112,7 @@ void main() {
     ]);
   });
 
-  test('json mode does not print the tested sentence', () async {
+  test('json mode prints one record and not the tested sentence', () async {
     final lines = await _lines(
       () => runProperty(
         description: 'json',
@@ -129,7 +126,9 @@ void main() {
         body: (t) {},
       ),
     );
-    expect(lines, isEmpty);
+    expect(lines, hasLength(1));
+    expect(lines.single, startsWith('SHERIFF/1 '));
+    expect(lines.single, isNot(startsWith('held on')));
   });
 
   test('exhaustive still reports the tested verdict', () async {
