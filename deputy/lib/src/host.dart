@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' as io;
 
 /// The outcome of a process deputy ran.
@@ -14,12 +15,17 @@ class ProcessOutput {
 abstract interface class ProcessRunner {
   /// Runs [executable] with [arguments] in [workingDirectory] and waits for it.
   ///
+  /// [stdin], when given, is written to the process's standard input, which is
+  /// then closed. No shell is involved (except for `.bat` tools on Windows), so
+  /// each argument reaches the process as it is.
+  ///
   /// Throws [io.ProcessException] when [executable] can't be started, for
   /// example because it isn't on `PATH`.
   Future<ProcessOutput> run(
     String executable,
     List<String> arguments, {
     required String workingDirectory,
+    String? stdin,
   });
 }
 
@@ -32,7 +38,11 @@ class IoProcessRunner implements ProcessRunner {
     String executable,
     List<String> arguments, {
     required String workingDirectory,
+    String? stdin,
   }) async {
+    if (stdin != null) {
+      return _runWithStdin(executable, arguments, workingDirectory, stdin);
+    }
     final result = await io.Process.run(
       executable,
       arguments,
@@ -44,6 +54,35 @@ class IoProcessRunner implements ProcessRunner {
       result.exitCode,
       stdout: result.stdout as String,
       stderr: result.stderr as String,
+    );
+  }
+
+  Future<ProcessOutput> _runWithStdin(
+    String executable,
+    List<String> arguments,
+    String workingDirectory,
+    String stdin,
+  ) async {
+    final process = await io.Process.start(
+      executable,
+      arguments,
+      workingDirectory: workingDirectory,
+      runInShell: io.Platform.isWindows,
+    );
+    const decoder = Utf8Decoder(allowMalformed: true);
+    final stdout = process.stdout.transform(decoder).join();
+    final stderr = process.stderr.transform(decoder).join();
+    try {
+      process.stdin.write(stdin);
+      await process.stdin.close();
+    } on io.IOException {
+      // The process exited without reading all of its input. Its exit code
+      // and output say what happened.
+    }
+    return ProcessOutput(
+      await process.exitCode,
+      stdout: await stdout,
+      stderr: await stderr,
     );
   }
 }
