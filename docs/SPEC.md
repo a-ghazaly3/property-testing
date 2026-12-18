@@ -129,8 +129,9 @@ final class Exhaustive {
 }
 ```
 
-- `maxSteps` is exported with stateful testing (A11). `Exhaustive` and `Phase.exhaust` are
-  stretch (A12).
+- `maxSteps` is exported with stateful testing (A11). Only `stateful` reads it, and it throws a
+  `MisuseError` when `maxSteps` is below 1. Other properties ignore it. `Exhaustive` and
+  `Phase.exhaust` are stretch (A12).
 - `runs` counts valid cases. Cases rejected by `assume` or `where` don't count.
 - Not in v0.1: `deadline`, `database`, and the `explicit`, `reuse` and `target` phases.
 - Environment overrides are read on the VM only: `SHERIFF_SEED` (hex), `SHERIFF_RUNS` and
@@ -437,10 +438,12 @@ To find a property in the user's code, deputy uses the `testStart` event's `root
 }
 ```
 
-- For `stateful`, `counterexample` is `[]`, `steps` is the list of step texts as in §4.1, but
-  without cutting values, such as `["increment(by: 10)", "reset()"]`, and `stepFailure` is the
-  line that says how the case failed, such as
-  `"invariant 'value matches model' failed after step 2"`. For every other kind both are null.
+- For `stateful`, `counterexample` is `[]`, `steps` is the list of step texts as in §4.1, such
+  as `["increment(by: 10)", "reset()"]`, and `stepFailure` is the line that says how the case
+  failed, such as `"invariant 'value matches model' failed after step 2"`. The JSON `steps` list
+  is never cut: it holds every step, even past 50, and every value in full. deputy treats each
+  step string as opaque text and doesn't parse it. For every other kind, `steps` and
+  `stepFailure` are both null.
 - `kind` is `property`, `forAll`, `law`, or `stateful`. `forAll1` to `forAll4` all use `forAll`,
   and `law1` to `law4` all use `law`.
 - `verdict` is `null` whenever `status` isn't `passed`. `wording` is the verdict sentence when
