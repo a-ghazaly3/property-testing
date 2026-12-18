@@ -50,7 +50,8 @@ final class Settings {
   /// In a [stateful] property, the most steps one case runs.
   ///
   /// Each case runs a random sequence of up to this many actions. A failing
-  /// sequence is shrunk to a shorter one. At least 1.
+  /// sequence is shrunk to a shorter one. At least 1: [stateful] throws a
+  /// `MisuseError` below that. Other properties ignore it.
   final int maxSteps;
 
   /// Which phases run, in their fixed order. See [Phase].

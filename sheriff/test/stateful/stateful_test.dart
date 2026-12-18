@@ -412,6 +412,14 @@ void main() {
           contains('Settings(maxSteps: 50)'),
         )),
       );
+      // A plain property has no steps, so it ignores maxSteps.
+      await runProperty(
+        description: 'no steps',
+        declarer: 'property',
+        settings: const Settings(seed: 1, runs: 3, maxSteps: 0),
+        overrides: _quiet,
+        body: (t) {},
+      );
     });
 
     test('a long failing sequence is cut at 50 steps', () async {

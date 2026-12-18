@@ -85,9 +85,16 @@ Future<void> runStateful<M, S>({
   Settings? settings,
   String? reproduce,
   SheriffOverrides? overrides,
-}) {
+}) async {
   final maxSteps = (settings ?? const Settings()).maxSteps;
-  return runProperty(
+  if (maxSteps < 1) {
+    misuse(
+      'Settings(maxSteps: $maxSteps): maxSteps is the most steps a stateful '
+          'case runs, and it has to be at least 1.',
+      'Settings(maxSteps: 50)',
+    );
+  }
+  await runProperty(
     description: description,
     declarer: 'stateful',
     body: (t) => _runCase(ConcreteTestCase.of(t), behaviour, maxSteps),

@@ -76,7 +76,8 @@ final class ResolvedSettings {
 ///
 /// An override of `null` leaves the setting from [settings]. When no seed is
 /// set anywhere, the seed is the current time in microseconds. Throws a
-/// [MisuseError] when the run count or `maxSteps` is below 1.
+/// [MisuseError] when the run count is below 1. `maxSteps` is checked by
+/// `stateful`, the only kind of property it applies to.
 ResolvedSettings resolveSettings(
   Settings? settings,
   SheriffOverrides overrides,
@@ -88,13 +89,6 @@ ResolvedSettings resolveSettings(
       'Settings(runs: $runs): runs counts valid cases, and it has to be '
           'at least 1.',
       'Settings(runs: 100)',
-    );
-  }
-  if (base.maxSteps < 1) {
-    misuse(
-      'Settings(maxSteps: ${base.maxSteps}): maxSteps is the most steps a '
-          'stateful case runs, and it has to be at least 1.',
-      'Settings(maxSteps: 50)',
     );
   }
   return ResolvedSettings(
