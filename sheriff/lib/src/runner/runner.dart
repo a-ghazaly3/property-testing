@@ -278,10 +278,10 @@ Future<void> _run(
         final stack = outcome.stack ?? StackTrace.empty;
         final shrunk = await _shrink(property, outcome, error, stack, resolved);
         final fresh = await _replayForShrink(shrunk.choices, property.body);
-        final reported = fresh != null &&
-                property.sameFailure(error, outcome.case_, fresh)
-            ? fresh
-            : null;
+        final reported =
+            fresh != null && property.sameFailure(error, outcome.case_, fresh)
+                ? fresh
+                : null;
         _fail(
           property,
           resolved,

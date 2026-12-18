@@ -466,7 +466,9 @@ To find a property in the user's code, deputy uses the `testStart` event's `root
 | stateful tested | `held on {N} random action sequences of up to {M} steps (seed {S}). With 95% confidence, fewer than {300/N}% of generated sequences break it.` |
 | stateful exhaustive | `held in every reachable state within {M} steps ({K} states, merged by model).` |
 
-Numbers use thousands separators, and percentages use two significant figures. No other verdict
+Numbers use thousands separators, and percentages use two significant figures. With 3 or fewer
+cases the bound would be 100% or more, so the confidence sentence is left out, and one case or
+step reads in the singular: `held on 1 random case (seed {S}).` No other verdict
 text exists anywhere in sheriff or deputy. The exhaustive templates come with A12 and the stateful
 ones with A11 (stateful exhaustive with A14), so v0.1 may ship with only the tested ones.
 

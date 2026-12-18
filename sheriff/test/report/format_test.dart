@@ -40,6 +40,24 @@ void main() {
     );
   });
 
+  test('three or fewer cases get no confidence sentence', () {
+    expect(
+        testedWording(1, 0x4f2a9c11), 'held on 1 random case (seed 4f2a9c11).');
+    expect(
+      testedWording(3, 0x4f2a9c11),
+      'held on 3 random cases (seed 4f2a9c11).',
+    );
+    expect(testedWording(4, 0x4f2a9c11), contains('fewer than 75%'));
+    expect(
+      statefulTestedWording(1, 1, 0x4f2a9c11),
+      'held on 1 random action sequence of up to 1 step (seed 4f2a9c11).',
+    );
+    expect(
+      statefulTestedWording(2, 50, 0x4f2a9c11),
+      'held on 2 random action sequences of up to 50 steps (seed 4f2a9c11).',
+    );
+  });
+
   test('the stateful tested wording is the spec §4.3 sentence', () {
     expect(
       statefulTestedWording(100, 50, 0x4f2a9c11),
