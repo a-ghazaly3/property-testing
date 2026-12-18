@@ -129,6 +129,12 @@ double collectionMeanFor(int index, int runs) {
   return 2 + 18 * t;
 }
 
+/// The label of the span that holds one step of a stateful case.
+///
+/// The shrinker deletes steps as spans. The too-large health check skips
+/// these spans, since they aren't draws the user can bound.
+const stepSpanLabel = 'step';
+
 /// What a stateful case did, for its failure report (spec §4.1, §4.2).
 final class CaseSteps {
   /// The steps a case ran, how it failed, and a key for that failure.
@@ -313,6 +319,7 @@ Future<void> _run(
               overruns: overruns,
               total: total,
               label: largest.label,
+              maxSteps: property.stepsOf == null ? null : resolved.maxSteps,
             ),
           );
         }
@@ -543,6 +550,8 @@ class _SpanSize {
 
 void _rememberLargest(ConcreteTestCase t, _SpanSize best) {
   for (final span in t.spans) {
+    // A stateful step isn't a draw the user can bound.
+    if (span.label == stepSpanLabel) continue;
     if (!span.isClosed || span.length <= best.length) continue;
     best.length = span.length;
     best.label = span.label;

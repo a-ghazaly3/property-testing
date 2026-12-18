@@ -6,6 +6,7 @@ import 'package:sheriff/src/core/choice.dart';
 import 'package:sheriff/src/gen/misuse.dart';
 import 'package:sheriff/src/platform/overrides.dart';
 import 'package:sheriff/src/report/reproduce.dart';
+import 'package:sheriff/src/runner/health.dart' show overrunFailure;
 import 'package:sheriff/src/stateful/stateful.dart' show runStateful;
 import 'package:test/test.dart';
 
@@ -293,6 +294,29 @@ void main() {
         overrides: _quiet,
       );
       await _fail(_Harnessed(failAt: _FailAt.run), maxSteps: 3);
+    });
+
+    test('too many choices names the largest draw, and fewer steps', () async {
+      try {
+        await runStateful(
+          description: 'too large',
+          behaviour: _BigArgs(),
+          settings: const Settings(seed: 1),
+          overrides: _quiet,
+        );
+        fail('expected a health check');
+      } on HealthCheckFailure catch (e) {
+        expect(e.message, contains('The largest draw is labelled `names`.'));
+        expect(e.message, contains("label: 'names');"));
+        expect(e.message, contains('Settings(maxSteps: 25)'));
+        expect(e.message, isNot(contains('`step`')));
+      }
+      expect(
+        overrunFailure(overruns: 9, total: 10, label: null, maxSteps: 1),
+        'Too many cases made more than 8192 choices: 9 of 10 overran.\n'
+        'Run fewer steps in each case (now 1):\n'
+        '    Settings(maxSteps: 1)',
+      );
     });
 
     test('below 1 is a misuse', () async {
@@ -921,6 +945,24 @@ final class _ArgsBehaviour extends Behaviour<Object?, Object?> {
             run: (sut, args) {
               throw StateError('put ${args.$1}');
             }),
+      ];
+
+  @override
+  List<Invariant<Object?, Object?>> get properties => [];
+}
+
+final class _BigArgs extends Behaviour<Object?, Object?> {
+  @override
+  Harness<Object?> get harness => Harness(create: () => null);
+
+  @override
+  Object? initial() => null;
+
+  @override
+  List<Action<Object?, Object?>> get actions => [
+        action('greet',
+            args: (t) => t.draw(lists(strings()), label: 'names'),
+            run: (sut, names) => names.length),
       ];
 
   @override
