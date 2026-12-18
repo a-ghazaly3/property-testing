@@ -7,6 +7,7 @@ import 'package:sheriff/src/gen/misuse.dart';
 import 'package:sheriff/src/platform/overrides.dart';
 import 'package:sheriff/src/report/reproduce.dart';
 import 'package:sheriff/src/runner/health.dart' show overrunFailure;
+import 'package:sheriff/src/runner/runner.dart' show runProperty;
 import 'package:sheriff/src/stateful/stateful.dart' show runStateful;
 import 'package:test/test.dart';
 
@@ -110,6 +111,23 @@ void main() {
       expect(behaviour.ran, ['push(5)', 'pop']);
     });
 
+    test('shrinking keeps the check that failed, not just the error type',
+        () async {
+      // Both invariants throw StateError. From `a, a, a`, turning one `a`
+      // into a `b` (the simpler index) gives a shorter case that fails
+      // 'a and b' instead. The shrinker must not take it.
+      for (final seed in _threeAFirst) {
+        final behaviour = _TwoChecks();
+        final failure = await _fail(behaviour, seed: seed, description: 'two');
+        expect(behaviour.failed.first, 'three a', reason: 'seed $seed');
+        expect(
+          _reportLines(failure.message!).last,
+          "  invariant 'three a' failed after step 3",
+          reason: 'seed $seed',
+        );
+      }
+    });
+
     test('a misuse in a shrink candidate rejects it, and keeps the failure',
         () async {
       // Once the first failure is found, every case that leaves its steps
@@ -181,6 +199,25 @@ void main() {
         behaviour: _StoreBehaviour(buggy: false),
         settings: const Settings(seed: 2, runs: 60),
         overrides: _quiet,
+      );
+    });
+
+    test('a drawn value stays in the pool, and a consumed one leaves it',
+        () async {
+      final ids = Pool<int>('ids');
+      await runProperty(
+        description: 'pool semantics, directly',
+        declarer: 'property',
+        settings: const Settings(seed: 1, runs: 1),
+        overrides: _quiet,
+        body: (t) {
+          ids.add(7);
+          expect(t.draw(ids.draw(), label: 'first'), 7);
+          expect(t.draw(ids.draw(), label: 'again'), 7);
+          expect(ids.isEmpty, isFalse);
+          expect(t.draw(ids.consume(), label: 'taken'), 7);
+          expect(ids.isEmpty, isTrue);
+        },
       );
     });
 
@@ -277,6 +314,12 @@ void main() {
       ]);
       final create = await _fail(_Harnessed(failAt: _FailAt.create));
       expect(_reportLines(create.message!), ['  harness create threw']);
+
+      final throwing = _Harnessed(failAt: _FailAt.initial);
+      final noModel = await _fail(throwing);
+      expect(_reportLines(noModel.message!), ['  initial() threw']);
+      expect(throwing.created, greaterThan(0));
+      expect(throwing.disposed, throwing.created);
     });
 
     test(
@@ -531,10 +574,11 @@ Future<PropertyFailure> _fail(
   int runs = 100,
   int maxSteps = 50,
   String? reproduce,
+  String description = 'counter matches its model',
 }) async {
   try {
     await runStateful(
-      description: 'counter matches its model',
+      description: description,
       behaviour: behaviour,
       settings: Settings(seed: seed, runs: runs, maxSteps: maxSteps),
       overrides: _quiet,
@@ -691,6 +735,44 @@ final class _StackBehaviour extends Behaviour<_StackModel, _Stack> {
 
   @override
   List<Invariant<_StackModel, _Stack>> get properties => [];
+}
+
+class _Counts {
+  int a = 0;
+  int b = 0;
+}
+
+/// Seeds whose first failing case fails 'three a', for 'two'.
+const _threeAFirst = [1, 2, 5, 9];
+
+final class _TwoChecks extends Behaviour<_Counts, _Counts> {
+  final List<String> failed = [];
+
+  @override
+  Harness<_Counts> get harness => Harness(create: _Counts.new);
+
+  @override
+  _Counts initial() => _Counts();
+
+  @override
+  List<Action<_Counts, _Counts>> get actions => [
+        action('b', run: (sut, _) => sut.b++, update: (m, _) => m.b++),
+        action('a', run: (sut, _) => sut.a++, update: (m, _) => m.a++),
+      ];
+
+  @override
+  List<Invariant<_Counts, _Counts>> get properties => [
+        Invariant('three a', (m, sut) {
+          if (m.a < 3) return;
+          failed.add('three a');
+          throw StateError('three a');
+        }),
+        Invariant('a and b', (m, sut) {
+          if (m.a < 1 || m.b < 1) return;
+          failed.add('a and b');
+          throw StateError('a and b');
+        }),
+      ];
 }
 
 class _History {
@@ -886,6 +968,7 @@ enum _FailAt {
   postcondition,
   invariant,
   initialInvariant,
+  initial,
   create,
   dispose,
   misuse,
@@ -923,8 +1006,10 @@ final class _Harnessed extends Behaviour<_Poked, _Poked> {
       });
 
   @override
-  _Poked initial() =>
-      _Poked()..pokes = failAt == _FailAt.initialInvariant ? 1 : 0;
+  _Poked initial() {
+    if (failAt == _FailAt.initial) throw StateError('no model');
+    return _Poked()..pokes = failAt == _FailAt.initialInvariant ? 1 : 0;
+  }
 
   @override
   List<Action<_Poked, _Poked>> get actions => [
