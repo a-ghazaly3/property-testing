@@ -264,6 +264,27 @@ void main() {
       expect(_reportLines(create.message!), ['  harness create threw']);
     });
 
+    test(
+        'a behaviour that implements Behaviour, instead of extending it, '
+        'runs', () async {
+      final behaviour = _Implemented();
+      await runStateful(
+        description: 'implemented',
+        behaviour: behaviour,
+        settings: const Settings(seed: 1, runs: 10),
+        overrides: _quiet,
+      );
+      expect(behaviour.disposed, 10);
+      // The same through a reference with wider type arguments.
+      final Behaviour<Object?, Object?> wide = _Implemented();
+      await runStateful(
+        description: 'implemented, wide',
+        behaviour: wide,
+        settings: const Settings(seed: 1, runs: 10),
+        overrides: _quiet,
+      );
+    });
+
     test('a dispose error after a failure keeps the original error', () async {
       final behaviour =
           _Harnessed(failAt: _FailAt.invariant, disposeThrows: true);
@@ -949,6 +970,32 @@ final class _ArgsBehaviour extends Behaviour<Object?, Object?> {
 
   @override
   List<Invariant<Object?, Object?>> get properties => [];
+}
+
+final class _Implemented implements Behaviour<_Poked, _Poked> {
+  int disposed = 0;
+
+  @override
+  Harness<_Poked> get harness =>
+      Harness(create: _Poked.new, dispose: (sut) => disposed++);
+
+  @override
+  _Poked initial() => _Poked();
+
+  @override
+  List<Action<_Poked, _Poked>> get actions => [
+        action('poke',
+            run: (sut, _) => sut.pokes++, update: (model, _) => model.pokes++),
+      ];
+
+  @override
+  List<Invariant<_Poked, _Poked>> get properties => [
+        Invariant(
+            'pokes match', (model, sut) => expect(sut.pokes, model.pokes)),
+      ];
+
+  @override
+  List<Pool<Object?>> get pools => const [];
 }
 
 final class _BigArgs extends Behaviour<Object?, Object?> {
