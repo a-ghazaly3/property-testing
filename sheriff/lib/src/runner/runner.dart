@@ -3,6 +3,7 @@ import 'dart:async';
 import '../api/failures.dart';
 import '../api/settings.dart';
 import '../core/case.dart';
+import '../core/choice.dart';
 import '../core/random_values.dart';
 import '../core/test_case.dart';
 import '../gen/misuse.dart';
@@ -276,12 +277,11 @@ Future<void> _run(
         final error = outcome.error ?? StateError('the property failed');
         final stack = outcome.stack ?? StackTrace.empty;
         final shrunk = await _shrink(property, outcome, error, stack, resolved);
-        final fresh = await _runBody(
-          ConcreteTestCase.replay(shrunk.choices),
-          property.body,
-        );
-        final reported =
-            property.sameFailure(error, outcome.case_, fresh) ? fresh : null;
+        final fresh = await _replayForShrink(shrunk.choices, property.body);
+        final reported = fresh != null &&
+                property.sameFailure(error, outcome.case_, fresh)
+            ? fresh
+            : null;
         _fail(
           property,
           resolved,
@@ -421,6 +421,25 @@ Future<_Outcome> _runBody(
   return _Outcome(t, error, stack);
 }
 
+/// Replays [choices] for the shrinker, or returns `null` when the replay
+/// hits a misuse.
+///
+/// A shrink candidate can reach a state the generated case never did, such
+/// as one where no stateful action is enabled. That candidate is rejected,
+/// and the failure the user's own case found is the one reported. A misuse
+/// during generation, or while replaying a reproduce string, still fails
+/// the test.
+Future<_Outcome?> _replayForShrink(
+  List<Choice<Object>> choices,
+  FutureOr<void> Function(TestCase t) body,
+) async {
+  try {
+    return await _runBody(ConcreteTestCase.replay(choices), body);
+  } on MisuseError {
+    return null;
+  }
+}
+
 Future<ShrunkCase> _shrink(
   _Property property,
   _Outcome outcome,
@@ -445,11 +464,11 @@ Future<ShrunkCase> _shrink(
     stack: stack,
     maxShrinks: resolved.maxShrinks,
     replay: (candidate) async {
-      final replayed = await _runBody(
-        ConcreteTestCase.replay(candidate),
-        property.body,
-      );
-      if (!property.sameFailure(error, outcome.case_, replayed)) return null;
+      final replayed = await _replayForShrink(candidate, property.body);
+      if (replayed == null ||
+          !property.sameFailure(error, outcome.case_, replayed)) {
+        return null;
+      }
       return ShrinkReplay(
         replayed.case_,
         replayed.error!,
