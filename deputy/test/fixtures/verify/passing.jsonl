@@ -1,0 +1,16 @@
+{"protocolVersion":"0.1.2","runnerVersion":"1.34.0","pid":25814,"type":"start","time":0}
+{"suite":{"id":0,"platform":"vm","path":"test/sheriff/passing_test.dart"},"type":"suite","time":0}
+{"test":{"id":1,"name":"loading test/sheriff/passing_test.dart","suiteID":0,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":0}
+{"count":1,"time":4,"type":"allSuites"}
+{"testID":1,"result":"success","skipped":false,"hidden":true,"retried":false,"type":"testDone","time":207}
+{"group":{"id":2,"suiteID":0,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":3,"line":null,"column":null,"url":null},"type":"group","time":208}
+{"group":{"id":3,"suiteID":0,"parentID":2,"name":"encode","metadata":{"skip":false,"skipReason":null},"testCount":2,"line":6,"column":3,"url":"file:///home/me/cart/test/sheriff/passing_test.dart"},"type":"group","time":209}
+{"test":{"id":4,"name":"encode the encoded list is as long as the input","suiteID":0,"groupIDs":[2,3],"metadata":{"skip":false,"skipReason":null},"line":408,"column":3,"url":"package:sheriff/src/api/property.dart","root_line":7,"root_column":5,"root_url":"file:///home/me/cart/test/sheriff/passing_test.dart"},"type":"testStart","time":209}
+{"testID":4,"messageType":"print","message":"SHERIFF/1 {\"schema\":1,\"property\":\"the encoded list is as long as the input\",\"kind\":\"forAll\",\"status\":\"passed\",\"verdict\":\"tested\",\"wording\":\"held on 100 random cases (seed 00000396). With 95% confidence, fewer than 3.0% of generated inputs break it.\",\"evidence\":{\"cases\":100,\"invalid\":0,\"seed\":\"00000396\",\"platform\":\"vm\",\"exhaustive\":null},\"failure\":null,\"statistics\":{\"collect\":{},\"classify\":{},\"cover\":[]},\"healthCheck\":null}","type":"print","time":227}
+{"testID":4,"result":"success","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":228}
+{"test":{"id":5,"name":"encode encoding twice gives the same list","suiteID":0,"groupIDs":[2,3],"metadata":{"skip":false,"skipReason":null},"line":408,"column":3,"url":"package:sheriff/src/api/property.dart","root_line":16,"root_column":5,"root_url":"file:///home/me/cart/test/sheriff/passing_test.dart"},"type":"testStart","time":228}
+{"testID":5,"messageType":"print","message":"SHERIFF/1 {\"schema\":1,\"property\":\"encoding twice gives the same list\",\"kind\":\"property\",\"status\":\"passed\",\"verdict\":\"tested\",\"wording\":\"held on 100 random cases (seed 00000396). With 95% confidence, fewer than 3.0% of generated inputs break it.\",\"evidence\":{\"cases\":100,\"invalid\":0,\"seed\":\"00000396\",\"platform\":\"vm\",\"exhaustive\":null},\"failure\":null,\"statistics\":{\"collect\":{},\"classify\":{},\"cover\":[]},\"healthCheck\":null}","type":"print","time":234}
+{"testID":5,"result":"success","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":234}
+{"test":{"id":6,"name":"an empty list encodes to an empty list","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":26,"column":3,"url":"file:///home/me/cart/test/sheriff/passing_test.dart"},"type":"testStart","time":235}
+{"testID":6,"result":"success","skipped":false,"hidden":false,"retried":false,"type":"testDone","time":235}
+{"success":true,"type":"done","time":239}
