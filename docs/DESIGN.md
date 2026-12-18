@@ -772,11 +772,11 @@ M5 comes before the deputy work on purpose. It needs no new dependencies, and it
 small domains a real guarantee. `law1`–`law4` (§8.1) can ship earlier than M8 as an ordinary
 property API, so that laws written early are ready to prove later.
 
-**v0.1** is due on 2026-12-24 (D15). It covers M0, M1, M4, M5 and M6, plus M2 without the failure
-database and M3 without `target`. From M8 it takes `law1`–`law4` as a property API. It ends with
-sheriff integrated into one app's tests. Proofs for laws over `int`, `bool` and enums are a
-stretch. The scope, tickets, schedule and drop order are in [`PLAN.md`](PLAN.md). The exact names,
-formats and algorithms for v0.1 are in [`SPEC.md`](SPEC.md).
+**v0.1** is due on 2026-12-24 (D15, D31). It ships a modular property-testing core: M0, M1, M4 and
+M6, plus M2 without the failure database and M3 without `target`. Exhaustive search (M5), the law
+API and proofs (M8), Flutter widgets (`sheriff_flutter`), and a named-app trial come after as
+add-ons on that base. The scope, tickets, schedule and drop order are in [`PLAN.md`](PLAN.md). The
+exact names, formats and algorithms for v0.1 are in [`SPEC.md`](SPEC.md).
 
 ## 10. Decisions so far
 
@@ -799,7 +799,7 @@ awaiting sign-off.
 | D12 | Lean 4 first, Bend later behind a `ProofBackend` interface. Dafny was rejected. | agreed | §8.10 |
 | D13 | Fixed report wording. The tested verdict carries a rule-of-three bound about generated inputs. There are no "percentage correct" claims. | proposed | §8.9 |
 | D14 | Names: `sheriff` (engine), `sheriff_flutter` (widget testing), `deputy` (the CLI: package and command). All were free on pub.dev on 2026-12-16. `property_testing` was dropped because it's taken there. | agreed | header |
-| D15 | v0.1 is due on 2026-12-24. The first goal is a property-based testing solution running in one app's tests by the end of 2026. Lean proofs enhance it, and are a stretch for v0.1. | agreed | §9, `PLAN.md` |
+| D15 | v0.1 is due on 2026-12-24. The goal is a modular property-based testing framework for Dart, with stateful tests, the deputy CLI, and AI skills. Lean proofs, exhaustive search, Flutter widgets and a named-app trial enhance it and ship as later add-ons. | agreed | §9, `PLAN.md` |
 | D16 | Widget testing (`sheriff_flutter`) isn't part of v0.1. It comes later as an add-on. | agreed | §6, `PLAN.md` |
 | D17 | v0.1 is a GitHub release. Nothing goes to pub.dev until the names are checked beyond pub.dev (§11). | agreed | `PLAN.md` |
 | D18 | Claude Code is the first built-in agent adapter, alongside `print` | agreed | §7.4 |
@@ -815,6 +815,7 @@ awaiting sign-off.
 | D28 | Once a property has failed, its fingerprint goes into `deputy.lock`. Changing it fails `deputy verify` until a person runs `deputy approve`, which only runs in an interactive terminal. | agreed | §7.3, `SPEC.md` §10.2 |
 | D29 | deputy is installed globally (`dart pub global activate`), not added to the app, so its `analyzer` dependency can't clash with the app's dependencies | agreed | §2, `SPEC.md` §6.1 |
 | D30 | sheriff supports Dart 3.5 and later (Flutter 3.24 and later), the lowest SDK a pub workspace member can declare. A CI job tests on 3.5.0. deputy's floor follows its `analyzer` version. | agreed | `SPEC.md` §5 |
+| D31 | v0.1 ships the property-testing core (random and stateful), deputy, and the agent skills. Exhaust, laws, proofs, `sheriff_flutter` and app integration wait until after that package, so the engine stays a base others can build on. | agreed | §9, `PLAN.md` |
 
 ## 11. Open questions
 
