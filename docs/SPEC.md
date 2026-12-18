@@ -681,6 +681,8 @@ get the agent's cost and the violations.
 
 - **Snapshot.** Before each agent run, deputy records:
   - where `HEAD` points (`git symbolic-ref -q HEAD`) and its commit;
+  - every ref (`git for-each-ref`): branches, tags, remote branches, notes, the stash and
+    `refs/replace/`;
   - the package's entries in git's index (`git ls-files -s`);
   - a copy of git's hooks directory (`.git/hooks`, or wherever `core.hooksPath` points), `config`
     and `info/` (`exclude`, `attributes`);
@@ -709,13 +711,15 @@ get the agent's cost and the violations.
   and `.git/info/exclude` back, and a new `.gitignore` is always a violation.
 - **Violations.** After the run, any change outside the allowed paths is a violation: a modified,
   new or deleted file, a changed executable bit, a link under the allowed paths that points
-  outside them, an index entry that differs (a change staged, or committed and put back), a moved
-  `HEAD` or branch, and any change to git's hooks, config or `info/` files. The allowed paths are
+  outside them, an index entry that differs (a change staged, or committed and put back), `HEAD`
+  on another branch (or, detached, another commit), a new, moved or deleted ref, and any change to
+  git's hooks, config or `info/` files. The allowed paths are
   a parameter of the phase (`GuardPolicy`). Generation and compile-fix rounds may change `test/`.
   Triage may change only `.dart_tool/deputy/triage.json`.
 - **Undo, in this order:**
   1. git's hooks, config and `info/` files, from the copy;
-  2. `HEAD` and its branch (`git symbolic-ref`, then `git update-ref`);
+  2. `HEAD` (`git symbolic-ref`), then every ref that changed (`git update-ref`, or
+     `git update-ref -d` for a new one);
   3. `.gitignore` and `.gitattributes` files;
   4. new paths are deleted, never recursively: a directory goes only once it is empty, and
      directories the run created go with the files in them;
@@ -729,11 +733,12 @@ get the agent's cost and the violations.
   finish the job. So is a guard that fails while checking: its hint is
   `git checkout <commit> -- .`.
 - **git runs with hooks and the file-system monitor off** (`-c core.hooksPath=<empty> -c
-  core.fsmonitor=false`) and with literal pathspecs, so restoring a file never runs code an agent
-  planted, and no path is read as a glob.
+  core.fsmonitor=false`), with `--no-replace-objects` and with literal pathspecs, so restoring a
+  file never runs code an agent planted or reads an object it swapped in, and no path is read as
+  a glob.
 - **Codes** (all exit 3): `guard.outside_test` (generation and compile-fix),
   `guard.outside_triage_file` (triage), `guard.protected_file` (below), `guard.git_changed` when
-  the only violations are to git's state, and `guard.not_undone`, which wins over the others.
+  the only violations are to git's state (`HEAD`, refs, git's files), and `guard.not_undone`, which wins over the others.
 - **Ctrl-C.** On SIGINT (and SIGTERM, where there is one) while an agent runs, deputy waits for the
   agent to exit, runs the check and the undo, and only then exits: with the guard's error, or
   `agent.failed` ("it was interrupted").

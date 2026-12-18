@@ -36,8 +36,9 @@ class HeadState {
 /// package in a monorepo).
 ///
 /// Every git command runs with hooks switched off (`core.hooksPath` set to
-/// an empty location) and without `core.fsmonitor`, so restoring a file
-/// never runs code an agent planted in the repository.
+/// an empty location), without `core.fsmonitor` and with
+/// `--no-replace-objects`, so restoring a file never runs code an agent
+/// planted in the repository, nor reads an object an agent swapped in.
 class GitWorkTree {
   GitWorkTree._(
     this._processes,
@@ -133,25 +134,53 @@ class GitWorkTree {
     );
   }
 
-  /// Puts `HEAD` back on [state]'s branch, and that branch back on its
-  /// commit. Returns why it failed, or null.
+  /// Puts `HEAD` back on [state]'s branch, or on its commit when it was
+  /// detached. (The branch itself is a ref: [restoreRefs] puts it back.)
+  /// Returns why it failed, or null.
   Future<String?> restoreHead(HeadState state) async {
-    final commit = state.commit;
-    if (commit == null) return 'there was no commit to go back to';
     final ref = state.ref;
-    final steps = ref == null
-        ? [
-            ['update-ref', '--no-deref', 'HEAD', commit],
-          ]
-        : [
-            ['symbolic-ref', 'HEAD', ref],
-            ['update-ref', ref, commit],
-          ];
-    for (final step in steps) {
-      final result = await _git(step, okExitCodes: null);
-      if (result.exitCode != 0) return _firstLine(result.stderr);
+    final commit = state.commit;
+    final List<String> step;
+    if (ref != null) {
+      step = ['symbolic-ref', 'HEAD', ref];
+    } else if (commit != null) {
+      step = ['update-ref', '--no-deref', 'HEAD', commit];
+    } else {
+      return 'there was no commit to go back to';
     }
-    return null;
+    final result = await _git(step, okExitCodes: null);
+    return result.exitCode == 0 ? null : _firstLine(result.stderr);
+  }
+
+  /// Every ref in the repository (branches, tags, remote branches, notes,
+  /// the stash, `refs/replace/`): name → commit, or `ref: <target>` for a
+  /// symbolic ref.
+  Future<Map<String, String>> refs() async {
+    final result = await _git([
+      'for-each-ref',
+      '--format=%(refname)%00%(objectname)%00%(symref)',
+    ]);
+    return {
+      for (final line in result.stdout.split('\n'))
+        if (line.split('\x00') case [final name, final object, final symref])
+          name: symref.isEmpty ? object : 'ref: $symref',
+    };
+  }
+
+  /// Sets each ref in [refs] to its value from [refs()], or deletes it when
+  /// the value is null. Returns the refs it couldn't set, with git's reason.
+  Future<Map<String, String>> restoreRefs(Map<String, String?> refs) async {
+    final failed = <String, String>{};
+    for (final MapEntry(key: name, value: value) in refs.entries) {
+      final args = value == null
+          ? ['update-ref', '-d', '--no-deref', name]
+          : value.startsWith('ref: ')
+          ? ['symbolic-ref', name, value.substring(5)]
+          : ['update-ref', '--no-deref', name, value];
+      final result = await _git(args, okExitCodes: null);
+      if (result.exitCode != 0) failed[name] = _firstLine(result.stderr);
+    }
+    return failed;
   }
 
   /// The paths in the package that differ from `HEAD`: modified, staged,
@@ -333,9 +362,11 @@ class GitWorkTree {
     Set<int>? okExitCodes = const {0},
   }) async {
     final command = [
-      // No hook or file-system monitor runs, whatever the repository says.
+      // No hook or file-system monitor runs, whatever the repository says,
+      // and an object is never swapped for a `refs/replace/` one.
       if (hooksOff) ...['-c', 'core.hooksPath=$noHooks'],
       '-c', 'core.fsmonitor=false',
+      '--no-replace-objects',
       // A path is never a glob or pathspec magic (`:(top)`), whatever its
       // characters.
       if (literalPathspecs) '--literal-pathspecs',

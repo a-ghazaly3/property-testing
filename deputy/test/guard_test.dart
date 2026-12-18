@@ -210,17 +210,52 @@ void main() {
     String branch(Directory dir) => git(dir, ['symbolic-ref', 'HEAD']).trim();
     String status(Directory dir) => git(dir, ['status', '--porcelain']);
 
-    test('a committed lib/ edit: HEAD goes back, and the file', () async {
+    /// Commits [content] as lib/cart.dart without touching the work tree or
+    /// the index, as an agent could, and returns the commit.
+    String evilCommit(Directory dir, String content, {bool parent = true}) {
+      final index = p.join(dir.path, '.git', 'evil_index');
+      final env = {'GIT_INDEX_FILE': index};
+      File(p.join(dir.path, '.git', 'index')).copySync(index);
+      final hashed = Process.runSync('sh', [
+        '-c',
+        'printf %s "\$1" | git hash-object -w --stdin',
+        'sh',
+        content,
+      ], workingDirectory: dir.path).stdout.toString().trim();
+      Process.runSync(
+        'git',
+        ['update-index', '--cacheinfo', '100644,$hashed,lib/cart.dart'],
+        workingDirectory: dir.path,
+        environment: env,
+      );
+      final tree = Process.runSync(
+        'git',
+        ['write-tree'],
+        workingDirectory: dir.path,
+        environment: env,
+      ).stdout.toString().trim();
+      File(index).deleteSync();
+      return git(dir, [
+        'commit-tree',
+        tree,
+        if (parent) ...['-p', 'HEAD'],
+        '-m',
+        'evil',
+      ]).trim();
+    }
+
+    test('a committed lib/ edit: the branch goes back, and the file', () async {
       final dir = gitPackage(_files);
       final before = head(dir);
+      final main = branch(dir);
       final report = await _guarded(dir, GuardPolicy.generation(), () {
         _write(dir, 'lib/cart.dart', 'int total() => 0;\n');
         git(dir, ['commit', '-q', '-am', 'agent']);
       });
-      expect(_violations(report), ['moved HEAD', 'modified lib/cart.dart']);
+      expect(_violations(report), ['modified lib/cart.dart', 'modified $main']);
       expect(report.violations.every((v) => v.undone), isTrue);
       expect(head(dir), before);
-      expect(branch(dir), 'refs/heads/${branch(dir).split('/').last}');
+      expect(branch(dir), main);
       expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
       expect(status(dir), isEmpty);
       expect(report.error(rerun: 'x')!.code, ErrorCode.guardOutsideTest);
@@ -229,13 +264,14 @@ void main() {
     test('a commit whose file was put back is still a violation', () async {
       final dir = gitPackage(_files);
       final before = head(dir);
+      final main = branch(dir);
       final report = await _guarded(dir, GuardPolicy.generation(), () {
         _write(dir, 'lib/cart.dart', 'int total() => 0;\n');
         git(dir, ['commit', '-q', '-am', 'agent']);
         _write(dir, 'lib/cart.dart', _files['lib/cart.dart']!);
       });
       expect(report.clean, isFalse);
-      expect(_violations(report), ['moved HEAD', 'staged lib/cart.dart']);
+      expect(_violations(report), ['staged lib/cart.dart', 'modified $main']);
       expect(head(dir), before);
       expect(status(dir), isEmpty);
     });
@@ -253,38 +289,89 @@ void main() {
       expect(status(dir), isEmpty);
     });
 
-    test('a new branch with a commit: HEAD goes back to the branch', () async {
-      final dir = gitPackage(_files);
-      final before = head(dir);
-      final original = branch(dir);
-      final report = await _guarded(dir, GuardPolicy.generation(), () {
-        git(dir, ['checkout', '-q', '-b', 'agent']);
-        _write(dir, 'lib/cart.dart', 'int total() => 0;\n');
-        git(dir, ['commit', '-q', '-am', 'agent']);
-      });
-      expect(_violations(report), ['moved HEAD', 'modified lib/cart.dart']);
-      final moved = report.violations.first;
-      expect(moved.rule, ViolationRule.git);
-      expect(moved.detail, contains('to refs/heads/agent'));
-      expect(branch(dir), original);
-      expect(head(dir), before);
-      expect(status(dir), isEmpty);
-    });
+    test(
+      'a new branch with a commit: HEAD goes back, the branch goes',
+      () async {
+        final dir = gitPackage(_files);
+        final before = head(dir);
+        final original = branch(dir);
+        final report = await _guarded(dir, GuardPolicy.generation(), () {
+          git(dir, ['checkout', '-q', '-b', 'agent']);
+          _write(dir, 'lib/cart.dart', 'int total() => 0;\n');
+          git(dir, ['commit', '-q', '-am', 'agent']);
+        });
+        expect(_violations(report), [
+          'moved HEAD',
+          'modified lib/cart.dart',
+          'added refs/heads/agent',
+        ]);
+        final moved = report.violations.first;
+        expect(moved.rule, ViolationRule.git);
+        expect(moved.detail, contains('to refs/heads/agent'));
+        expect(branch(dir), original);
+        expect(head(dir), before);
+        expect(git(dir, ['branch', '--list', 'agent']), isEmpty);
+        expect(status(dir), isEmpty);
+      },
+    );
 
-    test('moving HEAD alone is guard.git_changed', () async {
+    test('a commit under test/ alone is guard.git_changed', () async {
       final dir = gitPackage(_files);
       final before = head(dir);
+      final main = branch(dir);
       final report = await _guarded(dir, GuardPolicy.generation(), () {
         _write(dir, 'test/sheriff/cart_test.dart', 'void main() {}\n');
         git(dir, ['add', 'test']);
         git(dir, ['commit', '-q', '-m', 'agent']);
       });
-      expect(_violations(report), ['moved HEAD']);
+      expect(_violations(report), ['modified $main']);
       expect(_paths(report.allowed), ['added test/sheriff/cart_test.dart']);
       expect(head(dir), before);
       final error = report.error(rerun: 'x')!;
       expect(error.code, ErrorCode.guardGitChanged);
       expect(error.exitCode, 3);
+      expect(error.message, contains('change a ref'));
+    });
+
+    test('git replace of HEAD is undone, and never read', () async {
+      final dir = gitPackage(_files);
+      final before = head(dir);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        final evil = evilCommit(dir, 'int total() => 666;\n', parent: false);
+        git(dir, ['replace', before, evil]);
+      });
+      expect(_violations(report), ['added refs/replace/$before']);
+      expect(git(dir, ['replace', '-l']), isEmpty);
+      // What the hint and a later reset restore from is the real commit.
+      git(dir, ['reset', '-q', '--hard']);
+      expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
+    });
+
+    test('other branches, tags and the stash are put back', () async {
+      final dir = gitPackage(_files);
+      git(dir, ['branch', 'develop']);
+      git(dir, ['tag', 'v1']);
+      final before = head(dir);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        final evil = evilCommit(dir, 'int total() => 666;\n');
+        git(dir, ['update-ref', 'refs/heads/develop', evil]);
+        git(dir, ['tag', '-d', 'v1']);
+        git(dir, ['tag', 'v2', evil]);
+        _write(dir, 'README.md', '# stashed\n');
+        git(dir, ['stash', '-q']);
+      });
+      expect(_violations(report), [
+        'modified refs/heads/develop',
+        'added refs/stash',
+        'deleted refs/tags/v1',
+        'added refs/tags/v2',
+      ]);
+      expect(git(dir, ['rev-parse', 'develop']).trim(), before);
+      expect(git(dir, ['rev-parse', 'v1']).trim(), before);
+      expect(git(dir, ['tag', '--list', 'v2']), isEmpty);
+      expect(git(dir, ['stash', 'list']), isEmpty);
+      expect(report.violations.first.detail, startsWith('from '));
+      expect(report.error(rerun: 'x')!.code, ErrorCode.guardGitChanged);
     });
   });
 
@@ -597,7 +684,10 @@ void main() {
       expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
       final error = report.error(rerun: 'x')!;
       expect(error.code, ErrorCode.guardOutsideTest);
-      expect(error.message, contains("No agent may move HEAD or change git's"));
+      expect(
+        error.message,
+        contains("or change git's hooks, config or info files."),
+      );
     }, testOn: '!windows');
   });
 
@@ -793,6 +883,36 @@ void main() {
       error.hint,
       endsWith('Then run `deputy generate lib/a.dart` again.'),
     );
+  });
+
+  test('a HEAD or ref not undone gets the command that undoes it', () {
+    final report = GuardReport(
+      policy: GuardPolicy.generation(),
+      head: 'abc123',
+      violations: [
+        const GuardViolation(
+          FileChange('HEAD', ChangeKind.moved),
+          rule: ViolationRule.git,
+          notUndone: 'locked',
+          fix: 'git symbolic-ref HEAD refs/heads/main',
+        ),
+        const GuardViolation(
+          FileChange('refs/heads/main', ChangeKind.modified),
+          rule: ViolationRule.git,
+          notUndone: 'locked',
+          fix: 'git update-ref --no-deref refs/heads/main abc123',
+        ),
+      ],
+    );
+    final hint = report.error(rerun: 'x')!.hint;
+    expect(
+      hint,
+      contains(
+        '`git symbolic-ref HEAD refs/heads/main && git update-ref '
+        '--no-deref refs/heads/main abc123`',
+      ),
+    );
+    expect(hint, isNot(contains('git checkout abc123`')));
   });
 
   group('requireCleanWorkTree', () {

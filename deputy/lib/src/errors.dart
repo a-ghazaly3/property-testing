@@ -119,8 +119,9 @@ enum ErrorCode {
   /// file with a locked property. deputy undid the changes.
   guardProtectedFile('guard.protected_file', ExitCodes.violation),
 
-  /// An agent moved `HEAD` or its branch, or changed git's hooks, config or
-  /// `info/` files. deputy put them back.
+  /// An agent moved `HEAD`, changed a ref (a branch, a tag, the stash,
+  /// `refs/replace/`), or changed git's hooks, config or `info/` files, and
+  /// nothing else. deputy put them back.
   guardGitChanged('guard.git_changed', ExitCodes.violation),
 
   /// An agent changed what it may not, and deputy could not undo all of it,

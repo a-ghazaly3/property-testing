@@ -140,14 +140,15 @@ deputy generate lib/ --agent custom --json
     syntax. For pipes and redirects, run a shell yourself and pass the paths
     as arguments: `command: sh -c 'my-agent --prompt-file "$1" | tee
     agent.log' sh {brief}`.
-- **The guard.** Before each run, deputy records where `HEAD` and its branch
-  point, git's index, git's hooks, config and `info/` files, and the SHA-256
+- **The guard.** Before each run, deputy records where `HEAD` points, every
+  ref (branches, tags, the stash, `refs/replace/`), git's index, git's hooks, config and `info/` files, and the SHA-256
   (and executable bit) of every file in the package, except `.git/` and
   `.dart_tool/` (at any depth) and the package's `build/`. After the run,
   any change outside `test/` is undone: git's files and `HEAD` go back
   first, then `.gitignore` files, then new files are deleted (never a whole
   directory), and changed or deleted files come back. A change the agent
-  staged or committed is taken out of the index too. deputy then checks
+  staged or committed is taken out of the index too, and a ref it created or
+  moved is deleted or moved back. deputy then checks
   again, reports each change, and exits with 3: `guard.outside_test`,
   `guard.protected_file` when `deputy.lock` changed, `guard.git_changed`
   when only git's state did, and `guard.not_undone` when something is still
@@ -255,7 +256,7 @@ Codes are stable: agents match on them, and they are never renamed.
 | `guard.outside_test` | 3 | While writing tests, the agent changed files outside `test/`. deputy undid the changes, and the message lists them. |
 | `guard.outside_triage_file` | 3 | During triage, the agent changed a file other than `.dart_tool/deputy/triage.json`. deputy undid the changes. |
 | `guard.protected_file` | 3 | The agent changed `deputy.lock`, or a test file with a locked property. deputy undid the changes. |
-| `guard.git_changed` | 3 | The agent moved `HEAD` or its branch, or changed git's hooks, config or `info/` files, and nothing else. deputy put them back. |
+| `guard.git_changed` | 3 | The agent moved `HEAD`, created, moved or deleted a ref (a branch, a tag, `refs/replace/`), or changed git's hooks, config or `info/` files, and nothing else. deputy put them back. |
 | `guard.not_undone` | 3 | The agent changed what it may not, and deputy could not undo all of it, or the guard itself failed. The hint gives the commands that finish the job. |
 | `internal.error` | 70 | A bug in deputy. |
 

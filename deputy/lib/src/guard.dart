@@ -122,7 +122,7 @@ enum ChangeKind {
   /// A different version of the file is in git's index.
   staged,
 
-  /// `HEAD` points to another branch or commit.
+  /// `HEAD` points to another branch, or (detached) another commit.
   moved,
 }
 
@@ -131,7 +131,8 @@ class FileChange {
   const FileChange(this.path, this.kind);
 
   /// Relative to the package root, with `/` separators. `HEAD` for a moved
-  /// `HEAD`, and e.g. `.git/hooks/pre-commit` for git's own files.
+  /// `HEAD`, a ref's full name for a ref (`refs/heads/main`), and e.g.
+  /// `.git/hooks/pre-commit` for git's own files.
   final String path;
   final ChangeKind kind;
 
@@ -161,6 +162,7 @@ class GuardViolation {
     required this.rule,
     this.notUndone,
     this.detail,
+    this.fix,
   });
 
   final FileChange change;
@@ -172,11 +174,21 @@ class GuardViolation {
   /// More about the change, e.g. where `HEAD` moved.
   final String? detail;
 
+  /// The shell command that undoes the change, when the default for its
+  /// kind (`git checkout <commit> -- <path>`, or deleting a new file) is
+  /// wrong.
+  final String? fix;
+
   bool get protected => rule == ViolationRule.protected;
   bool get undone => notUndone == null;
 
-  GuardViolation notUndoneBecause(String reason) =>
-      GuardViolation(change, rule: rule, notUndone: reason, detail: detail);
+  GuardViolation notUndoneBecause(String reason) => GuardViolation(
+    change,
+    rule: rule,
+    notUndone: reason,
+    detail: detail,
+    fix: fix,
+  );
 
   Map<String, Object?> toJson() => {
     ...change.toJson(),
@@ -255,8 +267,8 @@ class GuardReport {
         'During ${policy.phase}, an agent may change only '
             '${policy.allowedText}.',
       if (any(ViolationRule.git))
-        'No agent may move HEAD or change git\'s hooks, config or info '
-            'files.',
+        'No agent may move HEAD, change a ref (a branch, a tag, '
+            'refs/replace/), or change git\'s hooks, config or info files.',
     ].join(' ');
     final message = StringBuffer(
       'The agent made ${changes(violations.length)} it may not make: '
@@ -275,8 +287,8 @@ class GuardReport {
 
     final restore = [
       for (final v in left)
-        if (v.change.path == 'HEAD')
-          'git checkout $head'
+        if (v.fix != null)
+          v.fix!
         else if (v.change.kind == ChangeKind.added)
           'rm -- ${_quote(v.change.path)}'
         else
@@ -369,6 +381,7 @@ class Guard {
     this._copies,
     this._index,
     this._gitFiles,
+    this._refs,
   );
 
   /// Takes the snapshot. Call [requireCleanWorkTree] first: the guard
@@ -413,6 +426,7 @@ class Guard {
       copies,
       await git.indexEntries(),
       gitFiles,
+      await git.refs(),
     );
   }
 
@@ -425,6 +439,7 @@ class Guard {
   final Map<String, _Copy?> _copies;
   final Map<String, String> _index;
   final _GitFiles _gitFiles;
+  final Map<String, String> _refs;
 
   String get _root => git.root;
 
@@ -453,15 +468,51 @@ class Guard {
       );
     }
 
-    // 2. HEAD and its branch.
+    // 2. HEAD, then every ref: branches (HEAD's too), tags, notes, the
+    //    stash, refs/replace/.
     final headNow = await git.headState();
-    if (headNow != _headState) {
+    if (_headMoved(headNow)) {
       add(
         GuardViolation(
           const FileChange('HEAD', ChangeKind.moved),
           rule: ViolationRule.git,
           detail: 'from $_headState to $headNow',
           notUndone: await git.restoreHead(_headState),
+          fix: _headState.ref != null
+              ? 'git symbolic-ref HEAD ${_headState.ref}'
+              : 'git checkout --detach ${_headState.commit}',
+        ),
+      );
+    }
+    final refsNow = await git.refs();
+    final refChanges = _refChanges(refsNow);
+    final refFailures = await git.restoreRefs({
+      for (final name in refChanges) name: _refs[name],
+    });
+    for (final name in refChanges) {
+      final before = _refs[name];
+      add(
+        GuardViolation(
+          FileChange(
+            name,
+            before == null
+                ? ChangeKind.added
+                : refsNow[name] == null
+                ? ChangeKind.deleted
+                : ChangeKind.modified,
+          ),
+          rule: ViolationRule.git,
+          detail: before == null
+              ? 'new, at ${_short(refsNow[name]!)}'
+              : refsNow[name] == null
+              ? 'was at ${_short(before)}'
+              : 'from ${_short(before)} to ${_short(refsNow[name]!)}',
+          notUndone: refFailures[name],
+          fix: before == null
+              ? 'git update-ref -d --no-deref $name'
+              : before.startsWith('ref: ')
+              ? 'git symbolic-ref $name ${before.substring(5)}'
+              : 'git update-ref --no-deref $name $before',
         ),
       );
     }
@@ -583,11 +634,14 @@ class Guard {
     )) {
       stillDiffers(change, ViolationRule.git);
     }
-    if (await git.headState() != _headState) {
+    if (_headMoved(await git.headState())) {
       stillDiffers(
         const FileChange('HEAD', ChangeKind.moved),
         ViolationRule.git,
       );
+    }
+    for (final name in _refChanges(await git.refs())) {
+      stillDiffers(FileChange(name, ChangeKind.modified), ViolationRule.git);
     }
     final keptPaths = {for (final c in kept) c.path};
     final again = await _Snapshot.take(_root, _ignored, policy.protected);
@@ -615,6 +669,17 @@ class Guard {
         ..sort((a, b) => byPath(a.change, b.change)),
     );
   }
+
+  /// Whether `HEAD` is on another branch than before, or (detached before)
+  /// on another commit. A branch that moved is a ref change.
+  bool _headMoved(HeadState now) =>
+      _headState.ref != null ? now.ref != _headState.ref : now != _headState;
+
+  /// The refs whose value in [now] differs from before the run.
+  List<String> _refChanges(Map<String, String> now) => [
+    for (final name in {..._refs.keys, ...now.keys})
+      if (_refs[name] != now[name]) name,
+  ]..sort();
 
   ViolationRule _ruleFor(String path) => policy.protected.contains(path)
       ? ViolationRule.protected
@@ -1066,6 +1131,11 @@ class _Snapshot {
     return changes..sort((a, b) => a.path.compareTo(b.path));
   }
 }
+
+/// A ref's value for a person: a short commit, or `ref: <target>`.
+String _short(String value) => value.startsWith('ref: ')
+    ? value
+    : value.substring(0, value.length < 7 ? value.length : 7);
 
 String _join(List<String> items) => switch (items.length) {
   0 => '',
