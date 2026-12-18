@@ -89,8 +89,8 @@ final class StepView {
   /// label has a `null` label.
   final List<({String? label, String value})> args;
 
-  /// The step as the report lists it, such as `increment(by: 10)` or
-  /// `reset()`. With [cut], each value is cut after 500 characters.
+  /// The step as the report lists it, such as `push(x: 10)` or
+  /// `pop()`. With [cut], each value is cut after 500 characters.
   String text({bool cut = true}) {
     final parts = [
       for (final arg in args)

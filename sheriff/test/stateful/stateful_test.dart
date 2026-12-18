@@ -530,7 +530,7 @@ void main() {
         throwsA(isA<MisuseError>().having(
           (e) => '${e.message}',
           'message',
-          allOf(contains('has no actions'), contains("action('increment'")),
+          allOf(contains('has no actions'), contains("action('pop'")),
         )),
       );
     });

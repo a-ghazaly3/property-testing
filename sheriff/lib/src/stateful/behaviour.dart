@@ -15,34 +15,38 @@ import 'stateful.dart';
 /// after every step.
 ///
 /// ```dart
-/// final class CounterBehaviour extends Behaviour<CounterModel, Counter> {
+/// final class StackBehaviour extends Behaviour<List<int>, Stack<int>> {
 ///   @override
-///   Harness<Counter> get harness =>
-///       Harness(create: Counter.new, dispose: (c) => c.close());
+///   Harness<Stack<int>> get harness => Harness(create: Stack.new);
 ///
 ///   @override
-///   CounterModel initial() => CounterModel();
+///   List<int> initial() => [];
 ///
 ///   @override
-///   List<Action<CounterModel, Counter>> get actions => [
-///         action('increment',
-///             args: (t) => t.draw(integers(min: 1, max: 10), label: 'by'),
-///             run: (sut, by) => sut.add(by),
-///             update: (model, by) => model.value += by),
-///         action('reset',
-///             run: (sut, _) => sut.reset(),
-///             update: (model, _) => model.value = 0),
+///   List<Action<List<int>, Stack<int>>> get actions => [
+///         action('push',
+///             args: (t) => t.draw(integers(), label: 'x'),
+///             run: (sut, x) => sut.push(x),
+///             update: (model, x) => model.add(x)),
+///         action('pop',
+///             precondition: (model) => model.isNotEmpty,
+///             run: (sut, _) => sut.pop(),
+///             update: (model, _) => model.removeLast()),
+///         action('peek',
+///             precondition: (model) => model.isNotEmpty,
+///             run: (sut, _) => sut.peek(),
+///             postcondition: (model, _, top) => expect(top, model.last)),
 ///       ];
 ///
 ///   @override
-///   List<Invariant<CounterModel, Counter>> get properties => [
-///         Invariant('value matches model',
-///             (model, sut) => expect(sut.value, model.value)),
+///   List<Invariant<List<int>, Stack<int>>> get properties => [
+///         Invariant('sizes match',
+///             (model, sut) => expect(sut.length, model.length)),
 ///       ];
 /// }
 ///
 /// void main() {
-///   stateful('counter matches its model', CounterBehaviour());
+///   stateful('stack matches its model', StackBehaviour());
 /// }
 /// ```
 abstract class Behaviour<M, S> {
@@ -76,7 +80,7 @@ abstract class Behaviour<M, S> {
 /// Creates and disposes of the system under test (SUT) for a [Behaviour].
 ///
 /// ```dart
-/// Harness(create: Counter.new, dispose: (c) => c.close())
+/// Harness(create: Database.open, dispose: (db) => db.close())
 /// ```
 ///
 /// Both functions may be `async`.
