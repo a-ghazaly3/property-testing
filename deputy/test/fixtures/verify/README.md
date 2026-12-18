@@ -61,3 +61,19 @@ void main() {
 
 Both errors arrive as an `error` event on the `loading <file>` test, and `dart test` exits with 1,
 the same exit code as a failed property.
+
+## Flutter
+
+`flutter_mixed.jsonl` was recorded with Flutter 3.41.9 in a small Flutter package (`fl_app`,
+root replaced with `/home/me/fl_app`) that depends on sheriff by path:
+
+```sh
+flutter test --no-pub --reporter json --dart-define=SHERIFF_REPORT=json \
+  test/sheriff/a_test.dart test/sheriff/b_test.dart
+```
+
+`a_test.dart` holds two `forAll1` properties over `twice(x) => x * 2`: `twice is even` passes, and
+`twice is positive` fails at `x = -1`. `b_test.dart` has a type error (`final int y = 'a';`). It
+exits 1. Unlike `dart test`, Flutter names suites and loading tests by absolute path, and the
+compile error in `b_test.dart` also fails the loading test of `a_test.dart` ("The Dart compiler
+exited unexpectedly"), whose properties still run afterwards.
