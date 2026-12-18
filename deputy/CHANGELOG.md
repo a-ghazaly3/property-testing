@@ -23,3 +23,11 @@
   `git.uncommitted_changes`, `agent.command_missing`, `agent.not_found`,
   `agent.failed`, `guard.outside_test`, `guard.outside_triage_file` and
   `guard.protected_file`.
+- B5 review: the guard also puts back `HEAD`, its branch, the index and git's
+  hooks, config and `info/` files; watches ignored files in `lib/`, `bin/`,
+  `hook/` and the root config files; undoes in a fixed order and checks
+  again; runs git with hooks and the file-system monitor off; survives
+  unreadable directories and pipes; and, on Ctrl-C, waits for the agent and
+  undoes before exiting. Kept ignored files are listed (`ignored` in
+  `deputy.generate/1`). New error codes `git.index_flags`,
+  `guard.git_changed` and `guard.not_undone`.
