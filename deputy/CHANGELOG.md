@@ -14,3 +14,20 @@
   `.dart_tool/deputy/scan.json` (`deputy.scan/1`, with a JSON Schema). New
   error codes `target.not_found`, `target.not_dart`, `target.no_dart_files`,
   `target.outside_package` and `target.syntax_error`.
+- B5: `deputy generate <file>...` with the `claude`, `print` and `custom`
+  agents, and the guard. Each run gets a brief (a placeholder until the full
+  brief builder lands), and any change the agent makes outside `test/` is
+  undone, with exit 3. `generate` needs a git work tree with no uncommitted
+  changes outside `test/` before it runs an agent. Writes the
+  `deputy.generate/1` document. New error codes `git.no_work_tree`,
+  `git.uncommitted_changes`, `agent.command_missing`, `agent.not_found`,
+  `agent.failed`, `guard.outside_test`, `guard.outside_triage_file` and
+  `guard.protected_file`.
+- B5 review: the guard also puts back `HEAD`, its branch, the index and git's
+  hooks, config and `info/` files; watches ignored files in `lib/`, `bin/`,
+  `hook/` and the root config files; undoes in a fixed order and checks
+  again; runs git with hooks and the file-system monitor off; survives
+  unreadable directories and pipes; and, on Ctrl-C, waits for the agent and
+  undoes before exiting. Kept ignored files are listed (`ignored` in
+  `deputy.generate/1`). New error codes `git.index_flags`,
+  `guard.git_changed` and `guard.not_undone`.

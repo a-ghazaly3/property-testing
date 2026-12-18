@@ -79,11 +79,53 @@ enum ErrorCode {
   /// `pubspec.yaml` can't be read as a package's pubspec.
   packageInvalidPubspec('package.invalid_pubspec', ExitCodes.blocked),
 
-  /// A tool deputy runs (`dart`, `flutter`) isn't on `PATH`.
+  /// A tool deputy runs (`dart`, `flutter`, `git`) isn't on `PATH`.
   toolNotFound('tool.not_found', ExitCodes.blocked),
 
   /// A tool deputy ran exited with an error.
   toolFailed('tool.failed', ExitCodes.blocked),
+
+  /// `generate` or `verify` runs an agent, and the package isn't in a git
+  /// work tree, so the guard couldn't restore what the agent changes.
+  gitNoWorkTree('git.no_work_tree', ExitCodes.blocked),
+
+  /// `generate` or `verify` runs an agent, and the package has uncommitted
+  /// changes outside `test/` (or no commit yet).
+  gitUncommittedChanges('git.uncommitted_changes', ExitCodes.blocked),
+
+  /// `generate` or `verify` runs an agent, and git's index marks files
+  /// outside `test/` skip-worktree or assume-unchanged: git hides their
+  /// changes and couldn't restore them.
+  gitIndexFlags('git.index_flags', ExitCodes.blocked),
+
+  /// The `custom` agent is chosen, and `deputy.yaml` sets no `command`.
+  agentCommandMissing('agent.command_missing', ExitCodes.usage),
+
+  /// The agent's command (e.g. `claude`) isn't on `PATH`.
+  agentNotFound('agent.not_found', ExitCodes.blocked),
+
+  /// The agent ran and reported an error, or exited with one.
+  agentFailed('agent.failed', ExitCodes.blocked),
+
+  /// While writing tests, an agent changed files outside `test/`. deputy
+  /// undid the changes.
+  guardOutsideTest('guard.outside_test', ExitCodes.violation),
+
+  /// During triage, an agent changed a file other than
+  /// `.dart_tool/deputy/triage.json`. deputy undid the changes.
+  guardOutsideTriageFile('guard.outside_triage_file', ExitCodes.violation),
+
+  /// An agent changed a file no agent may change: `deputy.lock`, or a test
+  /// file with a locked property. deputy undid the changes.
+  guardProtectedFile('guard.protected_file', ExitCodes.violation),
+
+  /// An agent moved `HEAD` or its branch, or changed git's hooks, config or
+  /// `info/` files. deputy put them back.
+  guardGitChanged('guard.git_changed', ExitCodes.violation),
+
+  /// An agent changed what it may not, and deputy could not undo all of it,
+  /// or the guard itself failed. The hint says how to restore the package.
+  guardNotUndone('guard.not_undone', ExitCodes.violation),
 
   /// A bug in deputy.
   internalError('internal.error', ExitCodes.internal);

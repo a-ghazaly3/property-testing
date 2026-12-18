@@ -1,0 +1,9 @@
+{
+  "schema": "deputy.error/1",
+  "command": "generate",
+  "error": {
+    "code": "guard.outside_test",
+    "message": "The agent made 1 change it may not make: lib/cart.dart (modified). During generation, an agent may change only test/. deputy undid the change.",
+    "hint": "Run `deputy generate lib/cart.dart` again. To change files outside test/, make the change yourself and commit it first."
+  }
+}

@@ -1,0 +1,477 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+import 'errors.dart';
+import 'host.dart';
+
+/// Where `HEAD` pointed: a branch (or none, when detached) and a commit.
+class HeadState {
+  const HeadState(this.ref, this.commit);
+
+  /// The branch `HEAD` is on, e.g. `refs/heads/main`, or null when detached.
+  final String? ref;
+
+  /// The commit, or null when the branch has no commit yet.
+  final String? commit;
+
+  @override
+  bool operator ==(Object other) =>
+      other is HeadState && other.ref == ref && other.commit == commit;
+
+  @override
+  int get hashCode => Object.hash(ref, commit);
+
+  @override
+  String toString() {
+    final at = commit == null ? 'no commit' : commit!.substring(0, 7);
+    return ref == null ? 'detached at $at' : '$ref at $at';
+  }
+}
+
+/// The git work tree a package lives in, seen from the package root.
+///
+/// Every path this class takes or returns is relative to the package root,
+/// with `/` separators, even when the repository root is higher up (a
+/// package in a monorepo).
+///
+/// Every git command runs with hooks switched off (`core.hooksPath` set to
+/// an empty location) and without `core.fsmonitor`, so restoring a file
+/// never runs code an agent planted in the repository.
+class GitWorkTree {
+  GitWorkTree._(
+    this._processes,
+    this.root,
+    this.prefix,
+    this.head,
+    this.gitDirectories,
+  );
+
+  /// Opens the work tree that holds the package at [root].
+  ///
+  /// Throws `git.no_work_tree` when there is none, and `tool.not_found` when
+  /// `git` isn't on `PATH`.
+  static Future<GitWorkTree> open(ProcessRunner processes, String root) async {
+    final where = await _run(processes, root, [
+      'rev-parse',
+      '--is-inside-work-tree',
+      '--show-prefix',
+    ], okExitCodes: null);
+    final lines = where.stdout.split('\n');
+    if (where.exitCode != 0 || lines.first.trim() != 'true') {
+      throw DeputyException(
+        ErrorCode.gitNoWorkTree,
+        'The package at $root is not in a git work tree, so deputy could not '
+        'undo what an agent changes.',
+        hint:
+            'Put the package under git and commit it: `git init && git add -A '
+            '&& git commit -m "Before deputy"`.',
+      );
+    }
+    // Where the user's own git looks for hooks: `.git/hooks`, or wherever
+    // `core.hooksPath` points. So this one call keeps the user's hooks
+    // setting; rev-parse runs no hook.
+    final dirs = await _run(processes, root, [
+      'rev-parse',
+      '--git-path',
+      'hooks',
+      '--git-path',
+      'info',
+      '--git-path',
+      'config',
+    ], hooksOff: false);
+    final git = GitWorkTree._(
+      processes,
+      root,
+      lines.length > 1 ? lines[1].trim() : '',
+      null,
+      [
+        for (final line in dirs.stdout.split('\n'))
+          if (line.trim().isNotEmpty) p.normalize(p.join(root, line.trim())),
+      ],
+    );
+    final head = await git.headState();
+    return GitWorkTree._(
+      processes,
+      root,
+      git.prefix,
+      head.commit,
+      git.gitDirectories,
+    );
+  }
+
+  final ProcessRunner _processes;
+
+  /// The package root.
+  final String root;
+
+  /// The package's directory in the repository, e.g. `examples/cart/`, or
+  /// the empty string at the repository root.
+  final String prefix;
+
+  /// The commit `HEAD` pointed to when the work tree was opened, or null
+  /// when the repository has no commit yet.
+  final String? head;
+
+  /// The absolute paths of `.git/hooks`, `.git/info` and `.git/config`
+  /// (wherever the repository keeps them): code there runs during git
+  /// commands, so the guard watches them.
+  final List<String> gitDirectories;
+
+  /// Where `HEAD` points now.
+  Future<HeadState> headState() async {
+    final ref = await _git(['symbolic-ref', '-q', 'HEAD'], okExitCodes: null);
+    final commit = await _git([
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      'HEAD^{commit}',
+    ], okExitCodes: null);
+    return HeadState(
+      ref.exitCode == 0 ? ref.stdout.trim() : null,
+      commit.exitCode == 0 ? commit.stdout.trim() : null,
+    );
+  }
+
+  /// Puts `HEAD` back on [state]'s branch, and that branch back on its
+  /// commit. Returns why it failed, or null.
+  Future<String?> restoreHead(HeadState state) async {
+    final commit = state.commit;
+    if (commit == null) return 'there was no commit to go back to';
+    final ref = state.ref;
+    final steps = ref == null
+        ? [
+            ['update-ref', '--no-deref', 'HEAD', commit],
+          ]
+        : [
+            ['symbolic-ref', 'HEAD', ref],
+            ['update-ref', ref, commit],
+          ];
+    for (final step in steps) {
+      final result = await _git(step, okExitCodes: null);
+      if (result.exitCode != 0) return _firstLine(result.stderr);
+    }
+    return null;
+  }
+
+  /// The paths in the package that differ from `HEAD`: modified, staged,
+  /// deleted or untracked, but not ignored. A staged rename lists both its
+  /// source and its destination.
+  Future<List<String>> changedPaths() async {
+    final result = await _git([
+      'status',
+      '--porcelain=v1',
+      '-z',
+      '--untracked-files=all',
+      '--',
+      '.',
+    ]);
+    final fields = result.stdout.split('\x00');
+    final paths = <String>{};
+    for (var i = 0; i < fields.length; i++) {
+      final entry = fields[i];
+      if (entry.length < 4) continue;
+      final status = entry.substring(0, 2);
+      final path = _fromRepoRoot(entry.substring(3));
+      if (path != null) paths.add(path);
+      // A rename or copy is followed by its source path.
+      if ((status.contains('R') || status.contains('C')) &&
+          i + 1 < fields.length) {
+        i++;
+        final source = _fromRepoRoot(fields[i]);
+        if (source != null && status.contains('R')) paths.add(source);
+      }
+    }
+    return paths.toList()..sort();
+  }
+
+  /// The files in the package that git's index marks skip-worktree or
+  /// assume-unchanged: git hides their changes, and can't restore them.
+  Future<List<String>> flaggedPaths() async {
+    final result = await _git(['ls-files', '-v', '-z']);
+    return [
+      for (final entry in result.stdout.split('\x00'))
+        if (entry.length > 2 &&
+            (entry[0] == 'S' || entry[0] != entry[0].toUpperCase()))
+          entry.substring(2),
+    ];
+  }
+
+  /// The untracked files and directories in the package that git ignores.
+  /// A directory ends with `/`, and nothing inside it is listed.
+  Future<Set<String>> ignoredPaths() async {
+    final result = await _git([
+      'ls-files',
+      '-z',
+      '--others',
+      '--ignored',
+      '--exclude-standard',
+      '--directory',
+    ]);
+    return {
+      for (final path in result.stdout.split('\x00'))
+        if (path.isNotEmpty) path,
+    };
+  }
+
+  /// Which of [paths] git ignores, by the ignore rules on disk now.
+  ///
+  /// When git can't tell, none of them counts as ignored, so the guard errs
+  /// on the side of undoing a change.
+  Future<Set<String>> ignoredAmong(Iterable<String> paths) async {
+    if (paths.isEmpty) return {};
+    final result = await _git(
+      ['check-ignore', '-z', '--stdin'],
+      stdin: '${paths.join('\x00')}\x00',
+      // check-ignore takes plain paths, and rejects --literal-pathspecs.
+      literalPathspecs: false,
+      okExitCodes: null,
+    );
+    // 1 means none of them is ignored; anything else, that git failed.
+    if (result.exitCode != 0) return {};
+    return {
+      for (final path in result.stdout.split('\x00'))
+        if (path.isNotEmpty) path,
+    };
+  }
+
+  /// The package's entries in git's index: path → `<mode> <object> <stage>`
+  /// lines, one per stage.
+  Future<Map<String, String>> indexEntries() async {
+    final result = await _git(['ls-files', '-s', '-z']);
+    final entries = <String, String>{};
+    for (final entry in result.stdout.split('\x00')) {
+      final tab = entry.indexOf('\t');
+      if (tab < 0) continue;
+      final path = entry.substring(tab + 1);
+      final line = entry.substring(0, tab);
+      entries[path] = entries.containsKey(path)
+          ? '${entries[path]}\n$line'
+          : line;
+    }
+    return entries;
+  }
+
+  /// Puts the index entries for [entries]' paths back: each path gets the
+  /// given lines from [indexEntries], or leaves the index when null.
+  /// Returns why it failed, or null.
+  Future<String?> restoreIndex(Map<String, String?> entries) async {
+    if (entries.isEmpty) return null;
+    const removed = '0 0000000000000000000000000000000000000000';
+    final input = StringBuffer();
+    // update-index takes paths from the repository root.
+    entries.forEach((path, lines) {
+      input.write('$removed\t$prefix$path\x00');
+      for (final line in lines?.split('\n') ?? const <String>[]) {
+        input.write('$line\t$prefix$path\x00');
+      }
+    });
+    final result = await _git(
+      ['update-index', '-z', '--index-info'],
+      stdin: input.toString(),
+      okExitCodes: null,
+    );
+    return result.exitCode == 0 ? null : _firstLine(result.stderr);
+  }
+
+  /// Restores [paths] in the work tree and the index to their content in
+  /// [commit]: `git checkout <commit> -- <paths>`.
+  ///
+  /// Returns the paths it could not restore, with git's reason.
+  Future<Map<String, String>> restore(
+    List<String> paths, {
+    required String commit,
+  }) async {
+    final failed = <String, String>{};
+    Future<ProcessOutput> checkout(List<String> some) =>
+        _git(['checkout', commit, '--', ...some], okExitCodes: null);
+    for (var start = 0; start < paths.length; start += 100) {
+      final chunk = paths.sublist(
+        start,
+        start + 100 < paths.length ? start + 100 : paths.length,
+      );
+      if ((await checkout(chunk)).exitCode == 0) continue;
+      // Find the paths that fail on their own.
+      for (final path in chunk) {
+        final one = await checkout([path]);
+        if (one.exitCode != 0) failed[path] = _firstLine(one.stderr);
+      }
+    }
+    return failed;
+  }
+
+  /// [path] relative to the package root, or null when it's outside it.
+  String? _fromRepoRoot(String path) {
+    if (!path.startsWith(prefix)) return null;
+    final relative = path.substring(prefix.length);
+    return relative.isEmpty ? null : relative;
+  }
+
+  Future<ProcessOutput> _git(
+    List<String> arguments, {
+    String? stdin,
+    bool literalPathspecs = true,
+    Set<int>? okExitCodes = const {0},
+  }) => _run(
+    _processes,
+    root,
+    arguments,
+    stdin: stdin,
+    literalPathspecs: literalPathspecs,
+    okExitCodes: okExitCodes,
+  );
+
+  /// Runs `git` [arguments] in [root]. Throws `tool.failed` when the exit
+  /// code isn't in [okExitCodes]; null accepts any exit code.
+  static Future<ProcessOutput> _run(
+    ProcessRunner processes,
+    String root,
+    List<String> arguments, {
+    String? stdin,
+    bool literalPathspecs = true,
+    bool hooksOff = true,
+    Set<int>? okExitCodes = const {0},
+  }) async {
+    final command = [
+      // No hook or file-system monitor runs, whatever the repository says.
+      if (hooksOff) ...['-c', 'core.hooksPath=$noHooks'],
+      '-c', 'core.fsmonitor=false',
+      // A path is never a glob or pathspec magic (`:(top)`), whatever its
+      // characters.
+      if (literalPathspecs) '--literal-pathspecs',
+      ...arguments,
+    ];
+    final ProcessOutput result;
+    try {
+      result = await processes.run(
+        'git',
+        command,
+        workingDirectory: root,
+        stdin: stdin,
+      );
+    } on ProcessException catch (e) {
+      throw DeputyException(
+        ErrorCode.toolNotFound,
+        '`git` could not be started: ${e.message}. deputy needs git to undo '
+        'what an agent changes.',
+        hint: 'Install git and put it on PATH, then run deputy again.',
+      );
+    }
+    if (okExitCodes != null && !okExitCodes.contains(result.exitCode)) {
+      throw DeputyException(
+        ErrorCode.toolFailed,
+        '`git ${arguments.join(' ')}` failed with exit code '
+        '${result.exitCode}: ${_firstLine(result.stderr)}',
+        hint: 'Run `git status` in $root to see what git reports.',
+      );
+    }
+    return result;
+  }
+
+  /// A hooks location no hook can be in: `/dev/null` (not a directory), or
+  /// on Windows a fresh empty directory.
+  static final String noHooks = Platform.isWindows
+      ? Directory.systemTemp.createTempSync('deputy_no_hooks_').path
+      : '/dev/null';
+}
+
+String _quote(String arg) => RegExp(r'^[A-Za-z0-9_./:=@+-]+$').hasMatch(arg)
+    ? arg
+    : "'${arg.replaceAll("'", r"'\''")}'";
+
+String _firstLine(String text) {
+  final line = text.trim().split('\n').first.trim();
+  return line.isEmpty ? '(no output)' : line;
+}
+
+/// Whether [path], relative to the package root, is one deputy never
+/// snapshots or requires to be committed: anything in `.git/` or
+/// `.dart_tool/` at any depth, and the package's `build/` directory.
+bool isOutsideGuard(String path) {
+  final parts = path.split('/');
+  if (parts.first == 'build') return true;
+  return parts.any((part) => part == '.git' || part == '.dart_tool');
+}
+
+/// Whether [path] is [directory] or inside it. Both are relative to the
+/// package root, with `/` separators.
+bool isWithin(String directory, String path) {
+  final dir = directory.endsWith('/')
+      ? directory.substring(0, directory.length - 1)
+      : directory;
+  return path == dir || path.startsWith('$dir/');
+}
+
+/// The property lock (spec §10.2). The guard always keeps a copy of it, so
+/// the precondition lets it have uncommitted changes.
+const lockFile = 'deputy.lock';
+
+/// Opens the package's git work tree and checks the precondition of
+/// commands that run an agent (spec §6.1): no uncommitted changes outside
+/// `test/`, so the guard can restore any file an agent changes.
+///
+/// [rerun] is the command to run once the work tree is clean, e.g.
+/// `deputy generate lib/cart.dart`.
+Future<GitWorkTree> requireCleanWorkTree(
+  ProcessRunner processes,
+  String root, {
+  required String rerun,
+}) async {
+  final git = await GitWorkTree.open(processes, root);
+  if (git.head == null) {
+    throw DeputyException(
+      ErrorCode.gitUncommittedChanges,
+      'The git repository has no commit yet, so deputy could not undo what '
+      'an agent changes.',
+      hint:
+          'Commit the package first: `git add -A . && git commit -m "Before '
+          'deputy"`. Then run `$rerun` again.',
+    );
+  }
+  bool covered(String path) =>
+      !isWithin('test', path) && !isOutsideGuard(path) && path != lockFile;
+  String list(List<String> paths) {
+    const shown = 10;
+    return [
+      ...paths.take(shown),
+      if (paths.length > shown) '… (${paths.length - shown} more)',
+    ].join(', ');
+  }
+
+  final flagged = [
+    for (final path in await git.flaggedPaths())
+      if (covered(path)) path,
+  ];
+  if (flagged.isNotEmpty) {
+    throw DeputyException(
+      ErrorCode.gitIndexFlags,
+      'git\'s index marks files outside test/ skip-worktree or '
+      'assume-unchanged: ${list(flagged)}. git hides their changes and '
+      'could not restore them, so deputy could not undo an agent\'s change '
+      'to them.',
+      hint:
+          'Clear the flags: `git update-index --no-skip-worktree '
+          '--no-assume-unchanged -- ${flagged.map(_quote).join(' ')}`. Then '
+          'run '
+          '`$rerun` again.',
+    );
+  }
+  final dirty = [
+    for (final path in await git.changedPaths())
+      if (covered(path)) path,
+  ];
+  if (dirty.isNotEmpty) {
+    throw DeputyException(
+      ErrorCode.gitUncommittedChanges,
+      'The package has uncommitted changes outside test/: ${list(dirty)}. '
+      'deputy restores files from git when an agent changes them, so the '
+      'work tree must match a commit first.',
+      hint:
+          'Review them with `git status` and `git diff`. Commit only the '
+          'changes you made yourself, and drop any you didn\'t make (an '
+          'earlier agent run may have left some) with `git checkout -- '
+          '<path>` or by deleting the file. Then run `$rerun` again.',
+    );
+  }
+  return git;
+}

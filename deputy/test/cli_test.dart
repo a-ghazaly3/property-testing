@@ -23,7 +23,6 @@ const _commands = [
 const _planned = {
   'doctor': <String>[],
   'brief': ['lib/cart.dart'],
-  'generate': ['lib/cart.dart', '--agent', 'print', '--rounds', '2'],
   'verify': ['--no-triage', '--agent', 'claude'],
   'prove': ['test/sheriff/discount_test.dart'],
 };

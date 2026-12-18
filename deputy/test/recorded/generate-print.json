@@ -1,0 +1,27 @@
+{
+  "schema": "deputy.generate/1",
+  "package": {
+    "name": "my_app",
+    "root": "/home/me/my_app",
+    "flutter": false
+  },
+  "agent": "print",
+  "targets": [
+    {
+      "target": "lib/cart.dart",
+      "brief": ".dart_tool/deputy/briefs/cart.md",
+      "run": {
+        "status": "handed-off",
+        "command": null,
+        "exitCode": null,
+        "costUsd": null,
+        "summary": null,
+        "error": null
+      },
+      "changes": null,
+      "ignored": null
+    }
+  ],
+  "costUsd": null,
+  "next": "deputy verify"
+}
