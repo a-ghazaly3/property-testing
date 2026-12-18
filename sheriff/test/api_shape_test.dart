@@ -1,7 +1,7 @@
 // The API-shape test: sheriff's public API has the signatures spec §2 gives,
 // and the examples in design §4 compile as written, with the types inferred
 // that the examples rely on. The parts of spec §2 that aren't exported yet
-// (D33), with design §5 and §8.1, are in api_shape_pending_test.dart.
+// (D33), with design §8.1, are in api_shape_pending_test.dart.
 //
 // Compiling this file is the check. `main` never calls the functions below:
 // it only counts them. A wrong signature, or an inference that falls back to
@@ -20,7 +20,7 @@ import 'package:test/test.dart';
 void main() {
   test('the API compiles in the shapes the spec and design use', () {
     // Never called. Compiling them is what this test checks.
-    expect(shapes, hasLength(8));
+    expect(shapes, hasLength(10));
   });
 }
 
@@ -33,6 +33,8 @@ const shapes = <void Function()>[
   testCaseForms,
   settingsForms,
   generatorForms,
+  designSection5,
+  poolForms,
   docExamples,
 ];
 
@@ -126,6 +128,27 @@ typedef ForAll4Signature = void Function<A, B, C, D>(
     Object? tags,
     Map<String, dynamic>? onPlatform});
 
+/// `stateful` (spec §2.5).
+typedef StatefulSignature = void Function<M, S>(
+    String description, Behaviour<M, S> behaviour,
+    {Settings? settings,
+    String? reproduce,
+    String? testOn,
+    Timeout? timeout,
+    Object? skip,
+    Object? tags,
+    Map<String, dynamic>? onPlatform});
+
+/// `action` (spec §2.5).
+typedef ActionSignature = Action<M, S> Function<M, S, A>(
+  String name, {
+  bool Function(M model)? precondition,
+  A Function(TestCase t)? args,
+  required FutureOr<Object?> Function(S sut, A args) run,
+  void Function(M model, A args)? update,
+  void Function(M model, A args, Object? result)? postcondition,
+});
+
 /// Pins every signature in spec §2 that package:sheriff exports.
 void exactSignatures() {
   // §2.1 Declaring properties.
@@ -147,12 +170,14 @@ void exactSignatures() {
           {int runs,
           int? seed,
           int maxShrinks,
+          int maxSteps,
           List<Phase> phases,
           Verbosity verbosity})>(Settings.new.exactType);
   const settings = Settings();
   expectType<int>(settings.runs.exactType);
   expectType<int?>(settings.seed.exactType);
   expectType<int>(settings.maxShrinks.exactType);
+  expectType<int>(settings.maxSteps.exactType);
   expectType<List<Phase>>(settings.phases.exactType);
   expectType<Verbosity>(settings.verbosity.exactType);
   expectType<List<Phase>>(Phase.values.exactType);
@@ -253,6 +278,46 @@ void exactSignatures() {
       deferred.exactType);
   expectType<Generator<T> Function<T>(T Function(TestCase t) body)>(
       composite.exactType);
+
+  // §2.5 Stateful testing.
+  final Behaviour<CounterModel, Counter> behaviour = _unreachable();
+  expectType<Harness<Counter>>(behaviour.harness.exactType);
+  expectType<CounterModel Function()>(behaviour.initial.exactType);
+  expectType<List<Action<CounterModel, Counter>>>(behaviour.actions.exactType);
+  expectType<List<Invariant<CounterModel, Counter>>>(
+      behaviour.properties.exactType);
+  expectType<List<Pool<Object?>>>(behaviour.pools.exactType);
+
+  expectType<
+      Harness<S> Function<S>(
+          {required FutureOr<S> Function() create,
+          FutureOr<void> Function(S sut)? dispose})>(Harness.new.exactType);
+  final Harness<Counter> harness = _unreachable();
+  expectType<FutureOr<Counter> Function()>(harness.create.exactType);
+  expectType<FutureOr<void> Function(Counter sut)?>(harness.dispose.exactType);
+
+  final Action<CounterModel, Counter> anAction = _unreachable();
+  expectType<String>(anAction.name.exactType);
+  expectType<ActionSignature>(action.exactType);
+
+  expectType<
+          Invariant<M, S> Function<M, S>(
+              String name, FutureOr<void> Function(M model, S sut) check)>(
+      Invariant.new.exactType);
+  final Invariant<CounterModel, Counter> invariant = _unreachable();
+  expectType<String>(invariant.name.exactType);
+  expectType<FutureOr<void> Function(CounterModel model, Counter sut)>(
+      invariant.check.exactType);
+
+  expectType<Pool<T> Function<T>(String name)>(Pool.new.exactType);
+  final pool = Pool<int>('ids');
+  expectType<String>(pool.name.exactType);
+  expectType<void Function(int value)>(pool.add.exactType);
+  expectType<Generator<int> Function()>(pool.draw.exactType);
+  expectType<Generator<int> Function()>(pool.consume.exactType);
+  expectType<bool>(pool.isEmpty.exactType);
+
+  expectType<StatefulSignature>(stateful.exactType);
 
   // The exceptions thrown to users (spec §3.3, §3.4).
   expectType<PropertyFailure Function(String message)>(
@@ -393,11 +458,232 @@ void settingsForms() {
     runs: 1000,
     seed: 0xDEADBEEF,
     maxShrinks: 100,
+    maxSteps: 20,
     phases: [Phase.generate, Phase.shrink],
     verbosity: Verbosity.verbose,
   );
   const Settings(phases: Phase.values, verbosity: Verbosity.quiet);
   property('settings are optional', (t) {}, settings: const Settings());
+}
+
+// ---------------------------------------------------------------------------
+// Design §5: the counter behaviour, as written there.
+// ---------------------------------------------------------------------------
+
+/// The system under test in design §5.
+class Counter {
+  /// The current value.
+  int value = 0;
+
+  /// Adds [by] to [value].
+  void add(int by) => value += by;
+
+  /// Sets [value] back to 0.
+  void reset() => value = 0;
+
+  /// Releases the counter.
+  void close() {}
+}
+
+/// The model in design §5.
+class CounterModel {
+  /// The value the counter should have.
+  int value = 0;
+}
+
+/// Design §5, verbatim.
+final class CounterBehaviour extends Behaviour<CounterModel, Counter> {
+  @override
+  Harness<Counter> get harness =>
+      Harness(create: Counter.new, dispose: (c) => c.close());
+
+  @override
+  CounterModel initial() => CounterModel();
+
+  @override
+  List<Action<CounterModel, Counter>> get actions => [
+        action('increment',
+            args: (t) => t.draw(integers(min: 1, max: 10), label: 'by'),
+            run: (sut, by) => sut.add(by),
+            update: (model, by) => model.value += by),
+        action('reset',
+            run: (sut, _) => sut.reset(),
+            update: (model, _) => model.value = 0),
+      ];
+
+  @override
+  List<Invariant<CounterModel, Counter>> get properties => [
+        Invariant('value matches model',
+            (model, sut) => expect(sut.value, model.value)),
+      ];
+}
+
+/// The same behaviour, with block bodies that check what Dart infers inside
+/// each function (D25).
+final class CounterBehaviourInference extends Behaviour<CounterModel, Counter> {
+  @override
+  Harness<Counter> get harness => Harness(
+      create: Counter.new,
+      dispose: (c) {
+        expectType<Counter>(c.exactType);
+        c.close();
+      });
+
+  @override
+  CounterModel initial() => CounterModel();
+
+  @override
+  List<Action<CounterModel, Counter>> get actions => [
+        action('increment', precondition: (model) {
+          expectType<CounterModel>(model.exactType);
+          return model.value < 1000;
+        }, args: (t) {
+          expectType<TestCase>(t.exactType);
+          return t.draw(integers(min: 1, max: 10), label: 'by');
+        }, run: (sut, by) {
+          expectType<Counter>(sut.exactType);
+          expectType<int>(by.exactType);
+          sut.add(by);
+          return sut.value;
+        }, update: (model, by) {
+          expectType<CounterModel>(model.exactType);
+          expectType<int>(by.exactType);
+          model.value += by;
+        }, postcondition: (model, by, result) {
+          expectType<CounterModel>(model.exactType);
+          expectType<int>(by.exactType);
+          expectType<Object?>(result.exactType);
+          expect(result, model.value);
+        }),
+        // Without `args`, the argument type is Object?, and the action's
+        // functions get null.
+        action('reset', run: (sut, args) {
+          expectType<Object?>(args.exactType);
+          sut.reset();
+          return null;
+        }, update: (model, args) {
+          expectType<Object?>(args.exactType);
+          model.value = 0;
+        }),
+      ];
+
+  @override
+  List<Invariant<CounterModel, Counter>> get properties => [
+        Invariant('value matches model', (model, sut) {
+          expectType<CounterModel>(model.exactType);
+          expectType<Counter>(sut.exactType);
+          expect(sut.value, model.value);
+        }),
+      ];
+}
+
+/// Design §5's `main`, and `stateful` with every named argument.
+void designSection5() {
+  stateful('counter matches its model', CounterBehaviour());
+
+  stateful('counter matches its model, typed', CounterBehaviourInference(),
+      settings: const Settings(runs: 20, maxSteps: 20),
+      reproduce: 'sheriff1:AAEC',
+      testOn: 'vm',
+      timeout: const Timeout(Duration(minutes: 1)),
+      skip: false,
+      tags: ['stateful'],
+      onPlatform: {'browser': const Skip('VM only')});
+}
+
+// ---------------------------------------------------------------------------
+// Spec §2.5: pools, async harnesses and postconditions.
+// ---------------------------------------------------------------------------
+
+/// A system under test that hands out ids.
+class Store {
+  /// Stores [name] and returns its id.
+  int add(String name) => 0;
+
+  /// Removes the item with [id].
+  void remove(int id) {}
+
+  /// Looks up the name stored under [id].
+  String? lookup(int id) => null;
+
+  /// How many items are stored.
+  int get length => 0;
+
+  /// Releases the store.
+  Future<void> close() async {}
+}
+
+/// The model of [Store].
+class StoreModel {
+  /// How many items the store should hold.
+  var count = 0;
+}
+
+/// A behaviour whose actions pass ids to each other through a pool.
+final class StoreBehaviour extends Behaviour<StoreModel, Store> {
+  /// The ids the store has handed out.
+  final ids = Pool<int>('ids');
+
+  @override
+  Harness<Store> get harness => Harness(
+      create: () async => Store(), dispose: (store) async => store.close());
+
+  @override
+  StoreModel initial() => StoreModel();
+
+  @override
+  List<Pool<Object?>> get pools => [ids];
+
+  @override
+  List<Action<StoreModel, Store>> get actions => [
+        action('add',
+            args: (t) => t.draw(strings(maxLength: 5), label: 'name'),
+            run: (sut, name) {
+              final id = sut.add(name);
+              ids.add(id);
+              return id;
+            },
+            update: (model, name) => model.count++,
+            postcondition: (model, name, result) => expect(result, isA<int>())),
+        action('lookup',
+            precondition: (_) => !ids.isEmpty,
+            args: (t) => t.draw(ids.draw(), label: 'id'),
+            run: (sut, id) async => sut.lookup(id),
+            postcondition: (model, id, result) => expect(result, isNotNull)),
+        action('remove',
+            precondition: (_) => !ids.isEmpty,
+            args: (t) => t.draw(ids.consume(), label: 'id'),
+            run: (sut, id) => sut.remove(id),
+            update: (model, id) => model.count--),
+        action('add two',
+            args: (t) {
+              final first = t.draw(strings(), label: 'first');
+              final second = t.draw(strings(), label: 'second');
+              return (first, second);
+            },
+            run: (sut, names) {
+              expectType<(String, String)>(names.exactType);
+              final (first, second) = names;
+              ids
+                ..add(sut.add(first))
+                ..add(sut.add(second));
+              return null;
+            },
+            update: (model, names) => model.count += 2),
+      ];
+
+  @override
+  List<Invariant<StoreModel, Store>> get properties => [
+        Invariant('length matches model', (model, sut) async {
+          await Future<void>.delayed(Duration.zero);
+          expect(sut.length, model.count);
+        }),
+      ];
+}
+
+/// Pools in a stateful property.
+void poolForms() {
+  stateful('store matches its model', StoreBehaviour());
 }
 
 // ---------------------------------------------------------------------------
@@ -692,6 +978,11 @@ void docExamples() {
         qty: t.draw(integers(min: 1, max: maxQty), label: 'qty'),
       ));
   expectType<Generator<Item>>(items().exactType);
+
+  // Harness and Invariant.
+  Harness(create: Counter.new, dispose: (c) => c.close());
+  Invariant<CounterModel, Counter>(
+      'value matches model', (model, sut) => expect(sut.value, model.value));
 }
 
 /// A value of any type, for checking member types without a real instance.

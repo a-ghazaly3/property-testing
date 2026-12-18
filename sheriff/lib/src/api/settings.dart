@@ -6,7 +6,7 @@ import 'property.dart';
 /// How sheriff runs one property: how many cases, which seed, how hard to
 /// shrink, and how much to print.
 ///
-/// Pass it to [property] or [forAll1]–[forAll4]:
+/// Pass it to [property], [forAll1]–[forAll4] or [stateful]:
 ///
 /// ```dart
 /// property('sorting twice changes nothing', (t) {

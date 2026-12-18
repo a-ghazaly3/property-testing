@@ -26,6 +26,9 @@
 /// - Declare properties with [property] and [forAll1]–[forAll4].
 /// - Draw inputs through a [TestCase] from a [Generator], such as
 ///   [integers], [lists] or [composite].
+/// - Check a system with state against a model with [stateful]: a
+///   [Behaviour] made of a [Harness], actions made with [action],
+///   [Invariant]s, and [Pool]s that pass values between steps.
 /// - Tune a run with [Settings].
 ///
 /// A property that passes on random cases gets the **tested** verdict.
@@ -39,14 +42,17 @@ import 'src/gen/collections.dart';
 import 'src/gen/composite.dart';
 import 'src/gen/generator.dart';
 import 'src/gen/numbers.dart';
+import 'src/stateful/action.dart';
+import 'src/stateful/behaviour.dart';
+import 'src/stateful/pool.dart';
+import 'src/stateful/stateful.dart';
 
 // Only what works is exported (D33). The rest of spec §2 is in lib/src as
 // stubs, and joins these exports with the ticket that builds it:
-// note, collect, classify and cover on TestCase (A10); stateful, action,
-// Action, Behaviour, Harness, Invariant, Pool and Settings.maxSteps (A11);
-// Exhaustive, `exhaustive:` and Phase.exhaust (A12); law1–law4 and the
-// top-level assume (A13). test/api_shape_pending_test.dart keeps their
-// shapes until then.
+// note, collect, classify and cover on TestCase (A10); Exhaustive,
+// `exhaustive:` and Phase.exhaust (A12); law1–law4 and the top-level assume
+// (A13); `exhaustive:` on stateful (A14). test/api_shape_pending_test.dart
+// keeps their shapes until then.
 export 'src/api/failures.dart' show HealthCheckFailure, PropertyFailure;
 export 'src/api/property.dart'
     show forAll1, forAll2, forAll3, forAll4, property;
@@ -61,3 +67,7 @@ export 'src/gen/selection.dart' show enums, just, nullable, oneOf, sampled;
 export 'src/gen/text.dart' show characters, strings;
 export 'src/gen/tuples.dart'
     show tuples2, tuples3, tuples4, tuples5, tuples6, tuples7, tuples8;
+export 'src/stateful/action.dart' show Action, action;
+export 'src/stateful/behaviour.dart' show Behaviour, Harness, Invariant;
+export 'src/stateful/pool.dart' show Pool;
+export 'src/stateful/stateful.dart' show stateful;
