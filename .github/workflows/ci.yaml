@@ -67,6 +67,8 @@ jobs:
   web:
     name: web
     runs-on: ubuntu-latest
+    # Web isn't required for v0.1 (D34): a failure here doesn't fail the run.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: dart-lang/setup-dart@v1.8.2
