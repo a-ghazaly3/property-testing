@@ -1,16 +1,18 @@
 # v0.1 plan
 
-Status: draft, 2026-12-16. Deadline: **Thursday 2026-12-24**, code freeze at noon.
+Status: draft, 2026-12-18. Deadline: **Thursday 2026-12-24**, code freeze at noon.
 
-This plan cuts the design (`DESIGN.md`) down to what fits in eight days, and splits it into tickets.
-`SPEC.md` says exactly how each piece works: names, files, formats and algorithms. A bare § number
-refers to `DESIGN.md`. "spec §x" refers to `SPEC.md`, and so does the rest of a list it starts. The decisions this plan relies on are D15 to D30 in §10.
+This plan cuts the design (`DESIGN.md`) down to what fits in the remaining days, and splits it into
+tickets. `SPEC.md` says exactly how each piece works: names, files, formats and algorithms. A bare
+§ number refers to `DESIGN.md`. "spec §x" refers to `SPEC.md`, and so does the rest of a list it
+starts. The decisions this plan relies on are D15 to D31 in §10.
 
 ## Goal
 
-A property-based testing solution that runs in a real app's test suite before the end of the year.
-Lean proofs make it stronger, but they're an enhancement. If time runs short, they move to after
-the deadline and nothing else does (D15).
+Ship a modular property-based testing framework for Dart: random and stateful properties people
+and agents can write today, plus a CLI and skills that help an agent drive that work. The engine
+stays a base others can build on. Exhaustive search, Lean proofs, Flutter widget testing and a
+real-app trial come after v0.1 as add-ons on that base (D15, D31).
 
 ## Scope
 
@@ -23,18 +25,19 @@ the deadline and nothing else does (D15).
 | Reproducibility | Seeds, `sheriff1:` reproduce strings, environment variables, JSON records | spec §2.3, §4 |
 | Insight | `assume`, `note`, `collect`, `classify`, `cover`, health checks | spec §2.2, §3.4 |
 | Stateful | Harness, behaviour, actions, invariants, pools | spec §2.5 |
-| Exhaustive | Exhaust phase for functions, representative sets, verdicts and fixed wording | spec §3.6, §4.3 |
-| Laws | `law1`–`law4` as an ordinary property API, so laws written now can be proven later | spec §2.1 |
 | deputy | `init`, `scan`, `generate` (Claude Code, `print`, `custom`), `verify` with triage | spec §6 |
 | Built for agents | Quiet, bounded output and fix-it errors in sheriff. In deputy: `--json` everywhere, `doctor`, `brief`, the property lock and a mode where an agent drives deputy. Two skills. An agent trial on `examples/cart`. | spec §10 |
-| App integration | sheriff properties in the target app's test suite, written through deputy and triaged | none |
 
-**Stretch, in this order:** stateful exhaustive, swarm testing, then the proven slice for laws over
-`int`, `bool` and enums (spec §7).
+**Stretch for v0.1, in this order if a stream finishes early:** the exhaust phase for functions
+(A12), `law1`–`law4` as an ordinary property API (A13), stateful exhaustive, swarm testing, then the
+proven slice for laws over `int`, `bool` and enums (spec §7).
 
-**Not in v0.1:** `sheriff_flutter` (D16), the failure database, `target`, `deadline`, explicit
-examples, behaviour proofs (M9), everything in M10, `bigInts`, the v1.x generators, `any<T>()`,
-an MCP server for deputy (`--json` covers agents until then), and publishing to pub.dev (D17).
+**After v0.1, as modular add-ons:** app integration with a named Flutter target, `sheriff_flutter`
+(D16), and anything still left in the stretch list.
+
+**Not in v0.1:** the failure database, `target`, `deadline`, explicit examples, behaviour proofs
+(M9), everything in M10, `bigInts`, the v1.x generators, `any<T>()`, an MCP server for deputy
+(`--json` covers agents until then), and publishing to pub.dev (D17).
 
 ## Definition of done
 
@@ -43,29 +46,24 @@ an MCP server for deputy (`--json` covers agents until then), and publishing to 
 2. A failing property prints the shrunk counterexample with labels and a reproduce string
    (spec §4.1). Passing that string back replays the same failure on the VM, Chrome and wasm.
 3. With `SHERIFF_REPORT=json`, every property prints one `SHERIFF/1` record (spec §4.2), with a
-   verdict and the fixed wording from spec §4.3.
+   tested verdict and the fixed wording from spec §4.3.
 4. The counter in `examples/cart` fails, and shrinks to the shortest step sequence.
-5. The cart property gets the exhaustive verdict with its case count and bounds. An unbounded draw
-   gets the health-check message that names the draw to bound.
-6. deputy's end-to-end test passes on `examples/cart` (spec §9). One manual run with
+5. deputy's end-to-end test passes on `examples/cart` (spec §9). One manual run with
    `--agent claude` has been recorded. The guard undoes any agent change outside `test/`.
-7. The target app's test suite contains sheriff properties that run with its other tests, and
-   deputy's report for the app lists what was generated and any bugs found. Bugs are reported to
-   the owner, never "fixed" by weakening a property.
-8. A `v0.1.0` tag and GitHub release exist, with READMEs, CHANGELOGs and an example per package.
+6. A `v0.1.0` tag and GitHub release exist, with READMEs, CHANGELOGs and an example per package.
    No text claims "bug-free", "verified" without saying what was checked, or a "percentage
    correct".
+7. The agent trial (spec §10.4) passes with Claude Code: a fresh session with only the skills and
+   deputy finds the planted bugs in `examples/cart` that the engine can check in v0.1, without
+   touching anything outside `test/`. `skills_lint` passes in CI.
 
-9. The agent trial (spec §10.4) passes with Claude Code: a fresh session with only the skills and
-   deputy finds all four planted bugs in `examples/cart` without touching anything outside
-   `test/`. `skills_lint` passes in CI.
-
-If the proven slice lands, a tenth item applies: `deputy prove` gives the discount law the proven
-verdict, and `deputy verify --proofs` reruns the gate and refinement without an agent.
+If a stretch ticket lands before freeze, its definition-of-done item applies: exhaust wording for
+the cart property (A12), laws that fail with "law returned false" (A13), or `deputy prove` for the
+discount law (stream C).
 
 ## How the work runs
 
-Agreed with the user on 2026-12-16:
+Agreed with the user on 2026-12-16, with the 2026-12-18 scope cut (D31):
 
 - **Orchestration.** The planning thread orchestrates. Each ticket runs as its own Claude agent,
   started through T3 in a separate git worktree, and opens one PR. The orchestrator starts
@@ -76,10 +74,9 @@ Agreed with the user on 2026-12-16:
 - **Merging.** The user reviews and merges every PR. Before asking, the orchestrator makes sure
   CI is green and gets the PR reviewed by a separate review agent. Branch protection on `main`
   requires green CI from the moment A1's CI lands.
-- **Stream C** is in: the user agreed to a third stream for proofs.
-- **The target app** is a Flutter app on Flutter 3.41.9, whose `flutter_test` pins `test_api`
-  0.7.10, `matcher` 0.12.19 and `meta` 1.17.0. sheriff's dependency ranges must include these.
-  sheriff tests the app's logic under `flutter test`. Widget testing stays out (D16).
+- **Stream C** stays stretch. Proofs are an add-on on the law API, not part of the v0.1 bar.
+- **Flutter compatibility** still matters: sheriff must resolve next to `flutter_test` on Flutter
+  3.41.9 (A4). A named app trial waits until after the package (D31).
 - Agents work through the weekend.
 
 ## Contracts between streams
@@ -89,7 +86,7 @@ The streams run in parallel because they meet only at these interfaces:
 - sheriff's public API (spec §2)
 - the JSON record (spec §4.2)
 - the reproduce-string format (spec §4.4)
-- the law subset (spec §7)
+- the law subset (spec §7), only if A13 or stream C is picked up
 
 Changing one takes a PR that updates `SPEC.md` first, reviewed by the owners of the other streams.
 
@@ -105,35 +102,35 @@ reviewer checks.
 | A1 | Rename the packages, add `examples/cart` to the workspace, CI (spec §1, §5), and set sheriff's SDK floor to `^3.5.0` (D30) | none | CI is green, including the min-sdk job. The rules job fails on a planted `dart:io` import. | Thu |
 | A2 | Public API stubs with dartdoc (spec §2) | A1 | `dart analyze --fatal-infos` is clean with `public_member_api_docs` on, and every name in spec §2 exists | Thu |
 | A3 | PRNG (spec §3.1) | A1 | The golden vectors match on VM, Chrome and wasm | Thu |
-| A4 | Dependency smoke test in a throwaway Flutter app on Flutter 3.41.9, the target app's version, kept as the flutter-compat CI job (spec §5; risks R3, R8) | A2 | One property runs under `flutter test`, and the env var and `--dart-define` both reach sheriff. D20 records the outcome. | Thu |
+| A4 | Dependency smoke test in a throwaway Flutter app on Flutter 3.41.9, kept as the flutter-compat CI job (spec §5; risks R3, R8) | A2 | One property runs under `flutter test`, and the env var and `--dart-define` both reach sheriff. D20 records the outcome. | Thu |
 | A5 | Choices, `TestCase`, spans, replay, overrun, and edge bias for integer and float draws (spec §3.2, §3.3) | A3 | Unit tests cover clamping on replay, the simplest-value fill and overrun. Over many seeded draws, every edge value in range appears. A seed gives the same choices on VM, Chrome and wasm. | Fri |
 | A6 | Generators and collection sizing (spec §2.4, §3.2). Integer and float edge bias comes from A5's choices. | A5 | Per generator: bounds respected, simplest value correct, `bounds` text correct | Fri |
 | A7 | `property`, `forAll1`–`forAll4`, `Settings`, env overrides, reproduce phase, human report (spec §2.1, §2.3, §3.3, §4.1) | A6 | A planted failing property fails with the spec §4.1 output. Passing properties print nothing. Long values and step lists are cut (spec §10.1). | Fri–Sat |
-| A8 | Shrinker (spec §3.5) | A7 | The shrink targets in spec §8 pass | Sat |
+| A8 | Shrinker (spec §3.5) | A7 | The shrink targets in spec §8 pass, except the stateful counter, which is A11 | Sat |
 | A9 | Reproduce strings, JSON records, tested wording (spec §4.2–§4.4) | A7 | Encode/decode is the identity. A string replays on Chrome. Golden JSON matches. | Sat |
 | A10 | `assume`, `note`, `collect`, `classify`, `cover`, health checks, misuse errors (spec §3.4, §10.1) | A7 | Each health check and each misuse error in spec §10.1 has a golden test that shows the fix as code | Sun |
 | A11 | Stateful testing (spec §2.5) | A8 | The `examples/cart` counter bug shrinks to the shortest sequence | Sun |
-| A12 | Exhaust phase, representative sets, exhaustive wording (spec §3.6, §4.3) | A8, A9 | The exhaust tests in spec §8 pass. The cart property gets the exhaustive verdict. | Mon |
-| A13 | `law1`–`law4` and top-level `assume` (spec §2.1) | A7 | A false law fails with "law returned false" and a shrunk counterexample | Mon |
-| A14 | Stretch: stateful exhaustive (spec §3.6) | A11, A12 | The counter is searched exhaustively within 5 steps | Tue |
-| A15 | Stretch: swarm testing (§5) | A11 | Each case disables a random subset of actions, and shrinking still works | Tue |
-| A16 | READMEs, dartdoc, CHANGELOG | A13 | `dart doc` runs without warnings | Wed |
-| A17 | One example file per pattern in `example/`, pulled into dartdoc with `{@example}`, and the record's JSON Schema (spec §10.1) | A13 | The examples run in CI. The golden records validate against the schema. | Tue |
-| A18 | The two skills, with references, `skills_lint` and the example sync check in CI (spec §10.3) | A13 for the draft, A17 for the final | `skills_lint` passes. Draft by Mon for the first trial, final by Wed. | Mon–Wed |
+| A12 | Stretch: exhaust phase, representative sets, exhaustive wording (spec §3.6, §4.3) | A8, A9 | The exhaust tests in spec §8 pass. The cart property gets the exhaustive verdict. | after core |
+| A13 | Stretch: `law1`–`law4` and top-level `assume` (spec §2.1) | A7 | A false law fails with "law returned false" and a shrunk counterexample | after core |
+| A14 | Stretch: stateful exhaustive (spec §3.6) | A11, A12 | The counter is searched exhaustively within 5 steps | after core |
+| A15 | Stretch: swarm testing (§5) | A11 | Each case disables a random subset of actions, and shrinking still works | after core |
+| A16 | READMEs, dartdoc, CHANGELOG | A11 | `dart doc` runs without warnings | Wed |
+| A17 | One example file per pattern in `example/`, pulled into dartdoc with `{@example}`, and the record's JSON Schema (spec §10.1) | A11 | The examples run in CI. The golden records validate against the schema. | Tue |
+| A18 | The two skills, with references, `skills_lint` and the example sync check in CI (spec §10.3) | A11 for the draft, A17 for the final | `skills_lint` passes. Draft by Mon for the first trial, final by Wed. | Mon–Wed |
 
-### Stream B: deputy and the app (`deputy/`, `examples/cart/`)
+### Stream B: deputy (`deputy/`, `examples/cart/`)
 
 | # | Ticket | Needs | Done when | Day |
 |---|---|---|---|---|
 | B1 | `CommandRunner`, `deputy.yaml`, `init`, Flutter detection, `--json` output and coded errors for every command (spec §6.1, §6.2, §10.2) | A1 | `deputy init` on a fresh package adds sheriff, and `pub get` resolves. Running it twice changes nothing. Without a terminal, nothing prompts. | Thu |
 | B2 | `scan` (spec §6.3) | B1 | Fixture tests cover every pattern and reach tag, and `scan.json` matches schema 1 | Thu–Fri |
-| B3 | `examples/cart`, with hand-written properties for each planted bug (spec §9) | A2 | It compiles against the stubs. Once A12 lands, each property fails with the expected counterexample. | Sat |
+| B3 | `examples/cart`, with hand-written properties for each planted bug the engine can check in v0.1 (spec §9) | A2 | It compiles against the stubs. Once A11 lands, the counter property fails with the expected sequence. Exhaust-only bugs wait on A12. | Sat |
 | B4 | Brief builder, API sheet, pattern catalogue, `tool/embed_assets.dart` (spec §6.4) | A2 | The brief for `lib/cart.dart` has all 8 sections | Sat |
 | B5 | Adapters and guard (spec §6.5, §6.6) | B1 | A fake agent that edits `lib/` is undone, and deputy exits with 3 | Sat |
 | B6 | `verify` without an agent and with rounds: tool runs, test-event parsing, `SHERIFF/1` extraction (spec §6.7) | B5; A9 for real records, mocked before that | Recorded event streams parse. The round limit exits with 2. `--json` output validates against its schema. | Sun |
 | B7 | Triage, the property lock, `approve`, and the report (spec §6.7, §10.2) | B6 | Changing a failed property makes `verify` exit 3. `approve` refuses to run without a terminal. A fixed bug clears its lock entry. The report lists bugs with reproduce strings. | Sun–Mon |
-| B8 | End-to-end test on `examples/cart`, plus one manual Claude Code run (spec §9) | B3, B7, A12 | Every planted bug is reported with the right counterexample | Mon |
-| B9 | **App integration** | B8, the app named | The app's suite runs sheriff properties, and deputy's report for the app exists | Tue–Wed |
+| B8 | End-to-end test on `examples/cart`, plus one manual Claude Code run (spec §9) | B3, B7, A11 | Every planted bug the engine can check in v0.1 is reported with the right counterexample | Mon |
+| B9 | **App integration** (after the package) | B8, the app named | The app's suite runs sheriff properties, and deputy's report for the app exists | after v0.1 |
 | B10 | deputy README, including every error code and exit code | B8 | It covers `init` to report on a sample package | Wed |
 | B11 | `doctor` and `brief` (spec §10.2) | B4, B5 | `doctor` reports each failing check with a hint, and exits 4 on a blocking one | Mon |
 | B12 | `init --skills` through `dart run skills@ get` (spec §10.3) | B1, A18 draft | In a Flutter app with sheriff as a git dev-dependency, the skills land in `.claude/skills/` and `.agents/skills/`. When nothing gets installed, `init` fails with `skills.not_installed`, even though `skills get` exits 0. | Tue |
@@ -142,13 +139,13 @@ reviewer checks.
 
 | # | Ticket | Needs | Done when | Day |
 |---|---|---|---|---|
-| C1 | Pinned toolchain and the `proofs/` template (spec §7). elan and Lean v4.37.0 are already installed, and the spike's project in `/tmp/claude-1000/sheriff-spike-lean/` is a starting point. | A1 | `lake build` succeeds on the template from an empty `.lake` | Thu |
-| C2 | Parser for the law subset, with diagnostics for unsupported code | none | Supported fixtures parse. Each unsupported construct is reported with its line. | Thu–Fri |
-| C3 | Translator: prelude, `Statement`, `Check` and `Theorems` files | C2 | Golden Lean output for 5 laws, and it builds | Fri |
-| C4 | Gate (spec §7) | C1, C3 | Each banned token, extra axiom, or edited `Generated/` file fails the gate, and so does the spike's `debug.skipKernelTC` proof of `1 = 2` | Sat |
-| C5 | Model server, plus generated refinement and translation-check properties | C3, A7 | Refinement runs against a hand-written model, and catches a planted mismatch | Sun |
-| C6 | `deputy prove`: agent rounds, assumption proposals, `deputy.lock` | C4, C5, B5 | A law with a hand-written proof gets through prove end to end | Mon |
-| C7 | Discount demo, and `verify --proofs` | C6 | Definition-of-done item 9 | Tue |
+| C1 | Pinned toolchain and the `proofs/` template (spec §7). elan and Lean v4.37.0 are already installed, and the spike's project in `/tmp/claude-1000/sheriff-spike-lean/` is a starting point. | A1 | `lake build` succeeds on the template from an empty `.lake` | stretch |
+| C2 | Parser for the law subset, with diagnostics for unsupported code | none | Supported fixtures parse. Each unsupported construct is reported with its line. | stretch |
+| C3 | Translator: prelude, `Statement`, `Check` and `Theorems` files | C2 | Golden Lean output for 5 laws, and it builds | stretch |
+| C4 | Gate (spec §7) | C1, C3 | Each banned token, extra axiom, or edited `Generated/` file fails the gate, and so does the spike's `debug.skipKernelTC` proof of `1 = 2` | stretch |
+| C5 | Model server, plus generated refinement and translation-check properties | C3, A7 | Refinement runs against a hand-written model, and catches a planted mismatch | stretch |
+| C6 | `deputy prove`: agent rounds, assumption proposals, `deputy.lock` | C4, C5, B5 | A law with a hand-written proof gets through prove end to end | stretch |
+| C7 | Discount demo, and `verify --proofs` | C6 | The discount law gets the proven verdict | stretch |
 
 ### Shared
 
@@ -156,43 +153,45 @@ reviewer checks.
 |---|---|---|---|---|
 | S1 | Merge this plan (PR #3) | none | Merged | Wed 16 |
 | S4 | Agent trial (spec §10.4): a first run with the draft skills, then the final run with Claude Code and Codex | B8, B11, B12, A18 | Results in `docs/trials/`. The Claude Code run passes. | Mon 21, Wed 23 |
-| S2 | Release candidate: tag `v0.1.0-rc.1` | A16, B9, B10, S4 | Definition-of-done items 1 to 9 hold | Wed 23 |
+| S2 | Release candidate: tag `v0.1.0-rc.1` | A16, B10, S4 | Definition-of-done items 1 to 7 hold | Wed 23 |
 | S3 | Release `v0.1.0` with GitHub release notes. The tagged commit switches `deputy init --ref`'s default from `main` to `v0.1.0` (`SheriffSource.defaultRef` in `deputy/lib/src/package.dart`). | S2 | The tag and release exist, and `deputy init` from the tag pins sheriff at `v0.1.0` | Thu 24 |
 
 ## Checkpoints
 
 - **CP1, Sat 19 evening.** A1 to A9 are merged. `property` finds and shrinks a planted bug on the
   VM and Chrome, and the reproduce string replays it.
-- **CP2, Mon 21 evening.** A12, A13 and B8 are merged, and engine features freeze, except A14,
-  A15 and fixes. The first agent trial (S4) has run, and its findings are filed as fixes. **Cut line for proofs:** if C3 and C4 aren't merged, stream C stops, and proofs
-  move to after the deadline.
-- **CP3, Wed 23 evening.** The final agent trial passes, S2 is tagged, and the integration (B9) is
-  merged in the app's repo.
+- **CP2, Mon 21 evening.** A11 and B8 are merged, and the engine freezes except stretch tickets and
+  fixes. The first agent trial (S4) has run, and its findings are filed as fixes. **Cut line for
+  proofs:** if C3 and C4 aren't merged by then, stream C stops for the deadline.
+- **CP3, Wed 23 evening.** The final agent trial passes and S2 is tagged. App integration (B9)
+  stays after the package.
 
 If a stream falls behind, drop work in this order:
 
 1. stream C
-2. A14 (stateful exhaustive)
-3. A15 (swarm testing)
-4. the Codex run in S4
-5. triage in B7 (report the raw failures instead)
-6. `cover` and `classify` from A10
+2. A12 (exhaust)
+3. A13 (laws)
+4. A14 (stateful exhaustive)
+5. A15 (swarm testing)
+6. the Codex run in S4
+7. triage in B7 (report the raw failures instead)
+8. `cover` and `classify` from A10
 
-Never drop shrinking, reproduce strings, the JSON records, the exhaust phase for functions, web CI,
-the guard, the property lock, the fixed wording, the skills, or the Claude Code trial.
+Never drop shrinking, reproduce strings, the JSON records, stateful testing, web CI, the guard, the
+property lock, the fixed wording, the skills, or the Claude Code trial.
 
 ## Risks
 
 | # | Risk | Mitigation |
 |---|---|---|
-| R1 | Stream A is the critical path and has no slack before Tuesday. The shrinker is the part most likely to overrun. | Follow Hypothesis's design, and its minimal reimplementation minithesis, instead of inventing one. Use the drop order. |
+| R1 | Stream A is the critical path and has little slack. The shrinker and stateful testing are the parts most likely to overrun. | Follow Hypothesis's design, and its minimal reimplementation minithesis, instead of inventing one. Use the drop order. |
 | R2 | dart2js ints are exact only to ±2^53. | Unbounded draws stay within ±2^53 on JS, and the report records the platform (spec §3.2, §11). |
-| R3 | `flutter_test` pins `test_api` to one exact version: 0.7.10 in Flutter 3.41.9, the target app's version. Each `package:test` release pins its own, and `test_api`'s README says it isn't meant for direct use yet. | Both options resolve for Flutter 3.41.9: `test_api: '>=0.7.0 <0.8.0'` directly (D20), or `test: '>=1.25.0 <2.0.0'`, which picks `test` 1.30.0 (it pins 0.7.10). A4 runs the check on Flutter 3.41.9 and keeps it in CI. |
-| R4 | Agents may not write Lean proofs reliably. | A spike on 2026-12-17 proved the demo law and a second + law with `grind`, with no banned tactic, in under a second. `*`, `~/` and `%` are untested. Stream C is still a stretch with a cut line (CP2). |
+| R3 | `flutter_test` pins `test_api` to one exact version: 0.7.10 in Flutter 3.41.9. Each `package:test` release pins its own, and `test_api`'s README says it isn't meant for direct use yet. | Both options resolve for Flutter 3.41.9: `test_api: '>=0.7.0 <0.8.0'` directly (D20), or `test: '>=1.25.0 <2.0.0'`, which picks `test` 1.30.0 (it pins 0.7.10). A4 runs the check on Flutter 3.41.9 and keeps it in CI. |
+| R4 | Agents may not write Lean proofs reliably. | A spike on 2026-12-17 proved the demo law and a second + law with `grind`, with no banned tactic, in under a second. `*`, `~/` and `%` are untested. Stream C stays a stretch with a cut line (CP2). |
 | R12 | The gate as first written could be fooled: an agent file using `set_option debug.skipKernelTC` with `run_cmd` added a false theorem that passed every check (spike, 2026-12-17). | Fixed in spec §7: `leanchecker` from a clean build, and a longer banned list that includes metaprogramming. C4's tests include the exploit. |
-| R5 | The target app isn't named yet. | Name it by Thursday, so B9 can start on time. |
+| R5 | ~~The target app isn't named yet.~~ **Closed 2026-12-18:** B9 waits until after the package (D31). Naming the app is no longer on the v0.1 critical path. | Pick the app when packaging the trial after freeze. |
 | R6 | About 40 PRs, and the user reviews and merges every one. | One ticket per PR. CI green and a review agent's pass before the user is asked. PRs that unblock other tickets are flagged first. |
-| R7 | The deadline falls on Christmas Eve. | Code freeze at noon on Thursday. The year-end goal leaves room for integration follow-ups up to Dec 31. |
+| R7 | The deadline falls on Christmas Eve. | Code freeze at noon on Thursday. The modular cut (D31) leaves room after freeze for exhaust, laws, proofs and the app trial. |
 | R8 | ~~`flutter test` may not pass environment variables through to the test process.~~ **Closed 2026-12-17:** a spike showed both environment variables and `--dart-define` reach the test under `flutter test`. Under `dart test`, only environment variables do, as spec §2.3 says. | A4 keeps checking it in CI. |
 | R9 | ~~`dart run skills@ get` may not find skills in a git dev-dependency.~~ **Closed 2026-12-17:** a spike installed skills from both a git and a path dev-dependency. | No fallback needed (spec §10.3). |
 | R10 | The agent trial could fail too late to fix. | A first trial runs Monday with the draft skills, which leaves two days for fixes. |
@@ -200,6 +199,4 @@ the guard, the property lock, the fixed wording, the skills, or the Claude Code 
 
 ## Still needed from the user
 
-- **The target app:** where its repository is, and which logic to cover first. B9 starts Tuesday,
-  so this is needed by Monday.
 - **Reviews and merges**, ideally twice a day, so dependent tickets don't wait.
