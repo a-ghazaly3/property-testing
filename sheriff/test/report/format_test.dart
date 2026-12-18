@@ -40,6 +40,63 @@ void main() {
     );
   });
 
+  test('the stateful tested wording is the spec §4.3 sentence', () {
+    expect(
+      statefulTestedWording(100, 50, 0x4f2a9c11),
+      'held on 100 random action sequences of up to 50 steps (seed 4f2a9c11). '
+      'With 95% confidence, fewer than 3.0% of generated sequences break it.',
+    );
+    expect(
+      statefulTestedWording(33684, 1000, 0x4f2a9c11),
+      'held on 33,684 random action sequences of up to 1,000 steps '
+      '(seed 4f2a9c11). With 95% confidence, fewer than 0.0089% of '
+      'generated sequences break it.',
+    );
+  });
+
+  test('a step lists its arguments, labelled or not', () {
+    expect(const StepView('reset', []).text(), 'reset()');
+    expect(
+      const StepView('increment', [(label: 'by', value: '10')]).text(),
+      'increment(by: 10)',
+    );
+    expect(
+      const StepView('put', [
+        (label: 'key', value: 'a'),
+        (label: null, value: '0'),
+      ]).text(),
+      'put(key: a, 0)',
+    );
+    final long = StepView('add', [(label: 'name', value: 'a' * 600)]);
+    expect(long.text(), 'add(name: ${'a' * 500}… (100 more characters))');
+    expect(long.text(cut: false), 'add(name: ${'a' * 600})');
+  });
+
+  test('a stateful failure report lists the steps, then how it failed', () {
+    final text = formatFailure(
+      error: 'Expected: <0> Actual: <10>',
+      cases: 12,
+      shrinks: 40,
+      draws: const [],
+      reproduce: 'sheriff1:AAEC',
+      declarer: 'stateful',
+      description: 'counter matches its model',
+      steps: ['increment(by: 10)', 'reset()'],
+      stepFailure: "invariant 'value matches model' failed after step 2",
+    );
+    expect(
+      text,
+      'Expected: <0> Actual: <10>\n'
+      '\n'
+      'Falsified after 12 cases, shrunk 40 times.\n'
+      '  1. increment(by: 10)\n'
+      '  2. reset()\n'
+      "  invariant 'value matches model' failed after step 2\n"
+      "Reproduce: add reproduce: 'sheriff1:AAEC' to "
+      "stateful('counter matches its model')",
+    );
+  });
+
   test('a failure report uses the spec §4.1 prefixes', () {
     final text = formatFailure(
       error: 'Expected: <= 5 Actual: 6',

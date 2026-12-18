@@ -348,7 +348,9 @@ final class _Shrink {
 
   /// Deletes spans, largest first, moving the value of each integer in the
   /// span onto the nearest integers outside it that have the same label, so
-  /// the sum of that label's integers stays the same.
+  /// the sum of that label's integers stays the same. A span is also tried
+  /// with the unforced boolean just before it, such as a collection's
+  /// "continue?" choice.
   ///
   /// Plain deletion can't shorten a case whose failure needs a total: once
   /// every value is at its bound, removing one drops the total. This keeps
@@ -363,11 +365,24 @@ final class _Shrink {
       var accepted = false;
       for (final span in ordered) {
         if (span.length == 0 || span.end > choices.length) continue;
-        final candidate = _withoutMoving(span.start, span.end, labels);
-        if (candidate != null && await _accept(candidate)) {
-          accepted = true;
-          break;
+        // A collection draws a "continue?" boolean before each element,
+        // outside the element's span, so also try deleting that with it.
+        final before = span.start - 1;
+        final starts = [
+          span.start,
+          if (before >= 0 &&
+              choices[before] is BooleanChoice &&
+              !choices[before].forced)
+            before,
+        ];
+        for (final start in starts) {
+          final candidate = _withoutMoving(start, span.end, labels);
+          if (candidate != null && await _accept(candidate)) {
+            accepted = true;
+            break;
+          }
         }
+        if (accepted) break;
       }
       if (!accepted) return;
     }
