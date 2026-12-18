@@ -46,22 +46,33 @@ String twoSignificantFigures(double value) {
 /// The tested-verdict sentence (spec §4.3).
 ///
 /// [cases] is the number of valid cases that passed. [seed] is the seed the
-/// run used.
-String testedWording(int cases, int seed) {
-  final percent = twoSignificantFigures(300 / cases);
-  return 'held on ${grouped(cases)} random cases (seed ${seedText(seed)}). '
-      'With 95% confidence, fewer than $percent% of generated inputs break it.';
-}
+/// run used. With 3 or fewer cases the rule-of-three bound would be 100% or
+/// more, so the confidence sentence is left out.
+String testedWording(int cases, int seed) => _tested(
+      cases,
+      cases == 1 ? 'random case' : 'random cases',
+      seed,
+      'generated inputs',
+    );
 
 /// The stateful tested-verdict sentence (spec §4.3).
 ///
 /// [cases] is the number of action sequences that passed, [maxSteps] the
-/// longest a sequence could be, and [seed] the seed the run used.
-String statefulTestedWording(int cases, int maxSteps, int seed) {
+/// longest a sequence could be, and [seed] the seed the run used. As in
+/// [testedWording], 3 or fewer cases get no confidence sentence.
+String statefulTestedWording(int cases, int maxSteps, int seed) => _tested(
+      cases,
+      '${cases == 1 ? 'random action sequence' : 'random action sequences'} '
+          'of up to ${grouped(maxSteps)} ${maxSteps == 1 ? 'step' : 'steps'}',
+      seed,
+      'generated sequences',
+    );
+
+String _tested(int cases, String what, int seed, String population) {
+  final held = 'held on ${grouped(cases)} $what (seed ${seedText(seed)}).';
+  if (cases <= 3) return held;
   final percent = twoSignificantFigures(300 / cases);
-  return 'held on ${grouped(cases)} random action sequences of up to '
-      '${grouped(maxSteps)} steps (seed ${seedText(seed)}). '
-      'With 95% confidence, fewer than $percent% of generated sequences '
+  return '$held With 95% confidence, fewer than $percent% of $population '
       'break it.';
 }
 

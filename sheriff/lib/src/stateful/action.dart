@@ -105,7 +105,8 @@ final class ActionImpl<M, S, A> extends Action<M, S> {
     required A Function(TestCase t)? args,
     required FutureOr<Object?> Function(S sut, A args) run,
     required FutureOr<void> Function(M model, A args)? update,
-    required FutureOr<void> Function(M model, A args, Object? result)? postcondition,
+    required FutureOr<void> Function(M model, A args, Object? result)?
+        postcondition,
   })  : _precondition = precondition,
         _args = args,
         _run = run,
@@ -120,7 +121,8 @@ final class ActionImpl<M, S, A> extends Action<M, S> {
   final A Function(TestCase t)? _args;
   final FutureOr<Object?> Function(S sut, A args) _run;
   final FutureOr<void> Function(M model, A args)? _update;
-  final FutureOr<void> Function(M model, A args, Object? result)? _postcondition;
+  final FutureOr<void> Function(M model, A args, Object? result)?
+      _postcondition;
 
   /// Whether the action may run on [model]: its precondition, or `true`.
   bool enabled(M model) => _precondition?.call(model) ?? true;
