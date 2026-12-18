@@ -308,11 +308,14 @@ class GuardReport {
     }
 
     final aside = _quote(undoneDir);
+    final swapped = left.any((v) => v.change.path == '.git');
     final restore = [
       if (left.any((v) => v.fix == null && v.change.kind == ChangeKind.added))
         'mkdir -p $aside',
       for (final v in left)
-        if (v.fix != null)
+        if (v.fix == '')
+          ...[]
+        else if (v.fix != null)
           v.fix!
         else if (v.change.kind == ChangeKind.added)
           'mv -- ${_quote(v.change.path)} $aside/'
@@ -328,8 +331,12 @@ class GuardReport {
         : ErrorCode.guardGitChanged;
     final hint = switch (code) {
       ErrorCode.guardNotUndone =>
-        'Undo what deputy could not, e.g. `${restore.join(' && ')}`, and '
-            'check `git status`.$keep Then run `$rerun` again.',
+        '${swapped ? 'The agent replaced the repository\'s .git, so git now '
+                      'works on another repository: put yours back first (it '
+                      'may be where the new .git points). ' : ''}'
+            'Undo what deputy could not'
+            '${restore.isEmpty ? '' : ', e.g. `${restore.join(' && ')}`,'} '
+            'and check `git status`.$keep Then run `$rerun` again.',
       ErrorCode.guardProtectedFile =>
         '${_join(policy.protected.toList()..sort())} change only through '
             '`deputy verify` and `deputy approve`.$keep Run `$rerun` again.',
@@ -410,6 +417,7 @@ class Guard {
     this._index,
     this._gitFiles,
     this._refs,
+    this._location,
   );
 
   /// Takes the snapshot. Call [requireCleanWorkTree] first: the guard
@@ -422,6 +430,7 @@ class Guard {
     if (head == null) {
       throw StateError('The guard needs a commit to restore files from.');
     }
+    final location = await git.location();
     final headState = await git.headState();
     final gitFiles = _GitFiles.take(git.root, git.gitDirectories);
     final ignored = await git.ignoredPaths();
@@ -455,6 +464,7 @@ class Guard {
       await git.indexEntries(),
       gitFiles,
       await git.refs(),
+      location,
     );
   }
 
@@ -468,6 +478,7 @@ class Guard {
   final Map<String, String> _index;
   final _GitFiles _gitFiles;
   final Map<String, String> _refs;
+  final String _location;
 
   /// Where new files go, relative to the package root.
   late final String _undoneDir = () {
@@ -499,10 +510,29 @@ class Guard {
           notUndone: notUndone,
         );
 
+    // 0. The repository itself. An agent that swapped `.git` (for a link to
+    //    a copy, or a `gitdir:` file) took the user's repository away, and
+    //    deputy can't bring it back. Undo the rest as far as git allows.
+    final locationNow = await git.location();
+    final swapped = locationNow != _location;
+    if (swapped) {
+      add(
+        GuardViolation(
+          const FileChange('.git', ChangeKind.modified),
+          rule: ViolationRule.git,
+          detail: 'before: $_location; after: $locationNow',
+          notUndone: 'deputy does not put a repository back',
+          fix: '',
+        ),
+      );
+    }
+
     // 1. git's hooks, config and info files first: they run code during
     //    the git commands below, and on the user's next commit.
+    //    (When the repository was swapped, they went with it.)
     final gitNow = _GitFiles.take(_root, git.gitDirectories);
-    for (final change in _gitFiles.diff(gitNow)) {
+    for (final change
+        in swapped ? const <FileChange>[] : _gitFiles.diff(gitNow)) {
       add(
         GuardViolation(
           change,
@@ -722,9 +752,10 @@ class Guard {
       }
     }
 
-    for (final change in _gitFiles.diff(
-      _GitFiles.take(_root, git.gitDirectories),
-    )) {
+    for (final change
+        in swapped
+            ? const <FileChange>[]
+            : _gitFiles.diff(_GitFiles.take(_root, git.gitDirectories))) {
       stillDiffers(change, ViolationRule.git);
     }
     if (_headMoved(await git.headState())) {

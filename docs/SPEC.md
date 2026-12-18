@@ -680,7 +680,11 @@ that carries the `run` and the `report` when they exist, so `verify` and the rep
 get the agent's cost and the violations.
 
 - **Snapshot.** Before each agent run, deputy records:
-  - where `HEAD` points (`git symbolic-ref -q HEAD`) and its commit;
+  - where the repository is: `git rev-parse --absolute-git-dir --git-common-dir`, and what is at
+    `.git` in the work tree's top level (a directory, a link and its target, or a `gitdir:` file).
+    If that changes, an agent swapped the repository (say, for a link to a copy): deputy can't
+    put a repository back, so this is `guard.not_undone`, and the hint says to restore the
+    user's `.git` first;  - where `HEAD` points (`git symbolic-ref -q HEAD`) and its commit;
   - every ref (`git for-each-ref`): branches, tags, remote branches, notes, the stash and
     `refs/replace/`;
   - the package's entries in git's index, with their flags (`git ls-files -s -v`);

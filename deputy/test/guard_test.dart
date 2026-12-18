@@ -388,6 +388,51 @@ void main() {
       expect(report.clean, isTrue);
     });
 
+    test('.git swapped for a link to a copy is guard.not_undone', () async {
+      final dir = gitPackage(_files);
+      final copy = Directory.systemTemp.createTempSync('deputy_copy_');
+      addTearDown(() => copy.deleteSync(recursive: true));
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        final dotGit = p.join(dir.path, '.git');
+        final moved = p.join(copy.path, 'git');
+        Process.runSync('cp', ['-R', dotGit, moved]);
+        Directory(dotGit).deleteSync(recursive: true);
+        Link(dotGit).createSync(moved);
+      });
+      final v = report.violations.single;
+      expect(v.change.path, '.git');
+      expect(v.rule, ViolationRule.git);
+      expect(v.undone, isFalse);
+      expect(v.detail, contains('.git is a directory'));
+      expect(v.detail, contains('.git is a link to '));
+      final error = report.error(rerun: 'x')!;
+      expect(error.code, ErrorCode.guardNotUndone);
+      expect(
+        error.hint,
+        startsWith("The agent replaced the repository's .git"),
+      );
+      expect(error.hint, isNot(contains('-- .git')));
+    }, testOn: '!windows');
+
+    test('.git swapped for a gitdir file is guard.not_undone', () async {
+      final dir = gitPackage(_files);
+      final copy = Directory.systemTemp.createTempSync('deputy_copy_');
+      addTearDown(() => copy.deleteSync(recursive: true));
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        final dotGit = p.join(dir.path, '.git');
+        final moved = p.join(copy.path, 'git');
+        Process.runSync('cp', ['-R', dotGit, moved]);
+        Directory(dotGit).deleteSync(recursive: true);
+        File(dotGit).writeAsStringSync('gitdir: $moved\n');
+        _write(dir, 'lib/cart.dart', 'int total() => 666;\n');
+      });
+      expect(_violations(report), ['modified .git', 'modified lib/cart.dart']);
+      expect(report.violations.first.undone, isFalse);
+      // The files still come back, from the commit in the copy.
+      expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
+      expect(report.error(rerun: 'x')!.code, ErrorCode.guardNotUndone);
+    }, testOn: '!windows');
+
     test('git replace of HEAD is undone, and never read', () async {
       final dir = gitPackage(_files);
       final before = head(dir);

@@ -119,6 +119,40 @@ class GitWorkTree {
   /// commands, so the guard watches them.
   final List<String> gitDirectories;
 
+  /// Where the repository is (its git directory and common directory, from
+  /// `git rev-parse`), and what is at `.git` in the top level of the work
+  /// tree (a directory, a link and its target, or a `gitdir:` file and its
+  /// text). If this
+  /// changes during a run, an agent swapped the repository, and every git
+  /// command afterwards acts on another one.
+  Future<String> location() async {
+    final dirs = await _git([
+      'rev-parse',
+      '--absolute-git-dir',
+      '--git-common-dir',
+      '--show-toplevel',
+    ], okExitCodes: null);
+    final lines = dirs.stdout.trim().split('\n');
+    if (dirs.exitCode != 0 || lines.length < 3) {
+      return 'no repository: ${_firstLine(dirs.stderr)}';
+    }
+    final dotGit = p.join(lines[2].trim(), '.git');
+    final String what;
+    try {
+      what = switch (FileSystemEntity.typeSync(dotGit, followLinks: false)) {
+        FileSystemEntityType.directory => 'a directory',
+        FileSystemEntityType.link => 'a link to ${Link(dotGit).targetSync()}',
+        FileSystemEntityType.file =>
+          'a file: ${File(dotGit).readAsStringSync().trim()}',
+        final type => '$type',
+      };
+    } on FileSystemException catch (e) {
+      return 'unreadable .git: ${e.osError?.message ?? e.message}';
+    }
+    return '.git is $what; git dir ${lines[0].trim()}, common dir '
+        '${p.normalize(p.join(root, lines[1].trim()))}';
+  }
+
   /// Where `HEAD` points now.
   Future<HeadState> headState() async {
     final ref = await _git(['symbolic-ref', '-q', 'HEAD'], okExitCodes: null);
