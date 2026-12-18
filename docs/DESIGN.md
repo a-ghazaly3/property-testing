@@ -165,7 +165,11 @@ The shrinker runs these passes over choices and spans until nothing changes or t
 - **Minimise integers**: binary search toward 0 or `min`.
 - **Simplify floats**: move toward 0, integers, and fewer digits.
 - **Reorder**: sort or swap adjacent spans that have the same label.
-- **Redistribute**: move value between adjacent integers while keeping their sum.
+- **Redistribute**: move value between adjacent integers, or integers with the same label,
+  while keeping their sum.
+- **Delete and redistribute**: remove a span and add its integers' values to the nearest integers
+  with the same label, so a failure that needs a total (the counter's adds) still shrinks to the
+  fewest steps.
 
 Candidates are ranked shortlex: fewer choices first, then the lexicographically smaller sequence.
 This makes the shrunk result deterministic.
@@ -365,7 +369,10 @@ void main() {
   `List<Action<M, S>>`, Dart would otherwise infer each action's argument type from the list,
   and `run: (sut, by) => sut.add(by)` wouldn't compile (D25).
 - **Shrinking:** steps are spans, so deleting spans removes steps and the normal passes simplify
-  arguments.
+  arguments. An action is picked by its index among the enabled actions, so a shrunk or replayed
+  sequence never runs an action whose precondition is false.
+- **Generation:** random cases nearly always run `maxSteps` steps, and each case weights the
+  actions differently, so some cases run one action far more than the others (spec §2.5).
 - **Swarm testing:** each run disables a random subset of actions.
 - **Exhaustive:** with `exhaustive:` bounds, every action sequence up to `maxSteps` is checked
   (§3.5).
