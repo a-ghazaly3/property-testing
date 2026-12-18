@@ -153,9 +153,14 @@ deputy generate lib/ --agent custom --json
   when only git's state did, and `guard.not_undone` when something is still
   different, with the commands that finish the job. A link under `test/`
   that points outside it counts as a change outside it.
+- **`.dart_tool/`:** a changed `package_config.json` or `package_graph.json`
+  comes back, and anything new or changed in `.dart_tool/pub/` and
+  `.dart_tool/test/` (caches such as the compiled test runner) is deleted,
+  so the tests run the package's own code.
 - **Files git ignores** are watched like any other in `lib/`, `bin/` and
-  `hook/`, and in the root files `pubspec.yaml`, `pubspec_overrides.yaml`,
-  `analysis_options.yaml`, `dart_test.yaml` and `build.yaml`. Elsewhere, a
+  `hook/`, and in the root files `pubspec.yaml`, `pubspec.lock`,
+  `pubspec_overrides.yaml`, `analysis_options.yaml`, `dart_test.yaml` and
+  `build.yaml`. Elsewhere, a
   new or changed ignored file, like `.flutter-plugins-dependencies` after
   `flutter test`, is tool output and may stay. deputy lists each one on
   stderr and in the JSON output (`ignored`).

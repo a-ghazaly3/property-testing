@@ -685,9 +685,20 @@ get the agent's cost and the violations.
   - a copy of git's hooks directory (`.git/hooks`, or wherever `core.hooksPath` points), `config`
     and `info/` (`exclude`, `attributes`);
   - the SHA-256 and executable bit of every file in the package, and the target of every link,
-    skipping `.git/` and `.dart_tool/` at any depth and the package's `build/`. Anything that is
-    neither a file nor a link (a pipe, a socket) is recorded by its type and never opened, and a
-    directory deputy can't read is recorded as unreadable.
+    skipping the package's own `.git`, `build/` and `.dart_tool/` (a `.git` or `.dart_tool`
+    deeper down, such as `lib/.git/`, is an ordinary path). Anything that is neither a file nor a
+    link (a pipe, a socket) is recorded by its type and never opened, and a directory deputy can't
+    read is recorded as unreadable.
+- **`.dart_tool/`.** Two parts of it decide which code `dart test` runs, so the guard watches them
+  although they aren't the package's files:
+  - `.dart_tool/package_config.json` and `package_graph.json` (where each package's code is): a
+    changed or deleted one comes back from a copy, and a new one is deleted. This isn't a
+    violation, since `pub get` rewrites them too, but it is logged.
+  - `.dart_tool/pub/` and `.dart_tool/test/` (caches such as the compiled test runner, recorded
+    by size, mode and times): anything new or changed in them is deleted, and the tools rebuild
+    it. The count is logged.
+  - The rest of `.dart_tool/` (deputy's own files, other tools' caches) is outside the guard.
+  - `pubspec.lock` is watched even when git ignores it.
 - **Files git ignores.** In `lib/`, `bin/` and `hook/`, and in the root files `pubspec.yaml`,
   `pubspec_overrides.yaml`, `analysis_options.yaml`, `dart_test.yaml` and `build.yaml`, an ignored
   file is watched like any other: a changed one comes back from a copy deputy took before the run,
@@ -762,6 +773,12 @@ write the report
     deputy asks "Apply this change to the property? [y/N]". On yes, it applies the diff with
     `git apply` and runs the file again. Without a terminal, the proposal stays pending in the
     report.
+- **Before the tests run** (B6), on every round: `verify` checks the precondition again (§6.1),
+  runs `<tool> pub get --enforce-lockfile`, and deletes `.dart_tool/pub/bin/` and
+  `.dart_tool/test/`, so the tests run against the locked dependencies, with a test runner
+  built from them. The guard puts `package_config.json` back after each agent run, but a
+  workspace member's `package_config.json` sits at the workspace root, outside the guard, so this
+  step is needed either way.
 - **Report** (`.dart_tool/deputy/report.md` and `report.json`):
   - per target: each property with its file and line, pattern, verdict and wording
   - bugs, with counterexamples and reproduce strings

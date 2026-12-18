@@ -384,13 +384,14 @@ String _firstLine(String text) {
   return line.isEmpty ? '(no output)' : line;
 }
 
-/// Whether [path], relative to the package root, is one deputy never
-/// snapshots or requires to be committed: anything in `.git/` or
-/// `.dart_tool/` at any depth, and the package's `build/` directory.
+/// Whether [path], relative to the package root, is one deputy doesn't
+/// require to be committed, and snapshots only in part: anything in the
+/// package's own `.git`, `.dart_tool/` and `build/`. (The guard still
+/// watches a few files in `.dart_tool/`: spec §6.6.) A `.git` or
+/// `.dart_tool` deeper down, such as `lib/.git/`, is an ordinary path.
 bool isOutsideGuard(String path) {
-  final parts = path.split('/');
-  if (parts.first == 'build') return true;
-  return parts.any((part) => part == '.git' || part == '.dart_tool');
+  final first = path.split('/').first;
+  return first == '.git' || first == '.dart_tool' || first == 'build';
 }
 
 /// Whether [path] is [directory] or inside it. Both are relative to the

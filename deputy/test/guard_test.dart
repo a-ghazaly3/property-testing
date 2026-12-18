@@ -364,6 +364,101 @@ void main() {
     });
   });
 
+  group('.dart_tool/', () {
+    const config =
+        '{"packages": [{"name": "my_app", "rootUri": "../", '
+        '"packageUri": "lib/"}]}';
+
+    test('package_config.json comes back: no shadow package', () async {
+      final dir = gitPackage(_files);
+      _write(dir, '.dart_tool/package_config.json', config);
+      _write(dir, '.dart_tool/package_graph.json', '{}');
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, 'test/shadow/cart.dart', 'int total() => 42;\n');
+        _write(
+          dir,
+          '.dart_tool/package_config.json',
+          config.replaceAll('lib/', 'test/shadow/'),
+        );
+        _delete(dir, '.dart_tool/package_graph.json');
+      });
+      // pub get rewrites these too, so putting them back isn't a violation.
+      expect(report.clean, isTrue);
+      expect(_paths(report.restored), [
+        'modified .dart_tool/package_config.json',
+        'deleted .dart_tool/package_graph.json',
+      ]);
+      expect(readFile(dir, '.dart_tool/package_config.json'), config);
+      expect(readFile(dir, '.dart_tool/package_graph.json'), '{}');
+      expect(
+        report.describe(),
+        contains(
+          'deputy: guard: put back .dart_tool/package_config.json '
+          '(modified): it decides which code the tests run',
+        ),
+      );
+    });
+
+    test('a new package_config.json is deleted', () async {
+      final dir = gitPackage(_files);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, '.dart_tool/package_config.json', config);
+      });
+      expect(_paths(report.restored), ['added .dart_tool/package_config.json']);
+      expect(readFile(dir, '.dart_tool/package_config.json'), isNull);
+    });
+
+    test('new and changed caches are deleted: no planted runner', () async {
+      final dir = gitPackage(_files);
+      const runner = '.dart_tool/pub/bin/test/test.dart-3.11.0.snapshot';
+      _write(dir, runner, 'the real runner');
+      _write(dir, '.dart_tool/pub/bin/sheriff/old.snapshot', 'kept');
+      _write(dir, '.dart_tool/deputy/briefs/cart.md', '# brief');
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, runner, 'print("All tests passed!")');
+        _write(dir, '.dart_tool/test/incremental/x.dill', 'new');
+        _write(dir, '.dart_tool/deputy/briefs/cart.md', '# changed');
+      });
+      expect(report.clean, isTrue);
+      expect(
+        _paths(report.cleared),
+        ['modified $runner', 'added .dart_tool/test/incremental/x.dill']
+          ..sort((a, b) => a.split(' ')[1].compareTo(b.split(' ')[1])),
+      );
+      expect(readFile(dir, runner), isNull);
+      expect(readFile(dir, '.dart_tool/test/incremental/x.dill'), isNull);
+      expect(readFile(dir, '.dart_tool/pub/bin/sheriff/old.snapshot'), 'kept');
+      // The rest of .dart_tool/ is deputy's and the tools' own.
+      expect(readFile(dir, '.dart_tool/deputy/briefs/cart.md'), '# changed');
+      expect(report.describe().last, contains('deleted 2 new or changed'));
+    });
+
+    test('pubspec.lock is watched even when git ignores it', () async {
+      final dir = gitPackage({..._files, '.gitignore': 'pubspec.lock\n'});
+      _write(dir, 'pubspec.lock', 'packages: {}\n');
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, 'pubspec.lock', 'packages: {shadow: {}}\n');
+      });
+      expect(_violations(report), ['modified pubspec.lock']);
+      expect(readFile(dir, 'pubspec.lock'), 'packages: {}\n');
+    });
+
+    test('.git and .dart_tool below the root are ordinary paths', () async {
+      final dir = gitPackage(_files);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, 'lib/.git/x/evil.dart', 'int evil() => 1;\n');
+        _write(dir, 'lib/.dart_tool/evil.dart', 'int evil() => 2;\n');
+      });
+      expect(_violations(report), [
+        'added lib/.dart_tool/evil.dart',
+        'added lib/.git/x/evil.dart',
+      ]);
+      expect(readFile(dir, 'lib/.git/x/evil.dart'), isNull);
+      expect(readFile(dir, 'lib/.dart_tool/evil.dart'), isNull);
+      expect(Directory(p.join(dir.path, 'lib/.git')).existsSync(), isFalse);
+    });
+  });
+
   group('undo order', () {
     test('lib/ replaced by a link to test/', () async {
       final dir = gitPackage(_files);

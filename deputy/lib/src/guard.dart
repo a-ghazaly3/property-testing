@@ -14,11 +14,21 @@ const watchedDirectories = ['lib', 'bin', 'hook'];
 /// them: they decide how the package resolves, builds and runs its tests.
 const watchedRootFiles = {
   'pubspec.yaml',
+  'pubspec.lock',
   'pubspec_overrides.yaml',
   'analysis_options.yaml',
   'dart_test.yaml',
   'build.yaml',
 };
+
+/// The files in `.dart_tool/` that decide which code `dart test` runs: a
+/// changed one comes back from a copy, and a new one is deleted (spec §6.6).
+const toolConfigFiles = ['package_config.json', 'package_graph.json'];
+
+/// The directories in `.dart_tool/` that hold caches `dart` and `flutter`
+/// rebuild, such as the compiled test runner: anything new or changed in
+/// them is deleted after a run (spec §6.6).
+const toolCacheDirectories = ['pub', 'test'];
 
 /// Whether the guard watches [path] like any other file even when git
 /// ignores it. Elsewhere, a new or changed ignored file may stay: it's tool
@@ -184,6 +194,8 @@ class GuardReport {
     required this.head,
     this.allowed = const [],
     this.ignored = const [],
+    this.restored = const [],
+    this.cleared = const [],
     this.violations = const [],
   });
 
@@ -200,6 +212,14 @@ class GuardReport {
   /// `.flutter-plugins-dependencies` after `flutter test`. They may stay,
   /// and are listed so nothing changes unseen.
   final List<FileChange> ignored;
+
+  /// Changes to [toolConfigFiles] that deputy put back. They aren't
+  /// violations: `pub get` rewrites them too.
+  final List<FileChange> restored;
+
+  /// New or changed files in the [toolCacheDirectories] that deputy deleted,
+  /// so a planted test runner can't run. Tools rebuild them.
+  final List<FileChange> cleared;
 
   /// The changes the policy doesn't allow. deputy undid each one it could.
   final List<GuardViolation> violations;
@@ -304,12 +324,22 @@ class GuardReport {
           '${v.undone ? 'undone' : 'could not undo: ${v.notUndone}'}',
     for (final c in ignored)
       'deputy: guard: kept ${c.path} (${c.kind.name}): git ignores it',
+    for (final c in restored)
+      'deputy: guard: put back ${c.path} (${c.kind.name}): it decides which '
+          'code the tests run',
+    if (cleared.isNotEmpty)
+      'deputy: guard: deleted ${cleared.length} new or changed '
+          '${cleared.length == 1 ? 'file' : 'files'} in '
+          '${toolCacheDirectories.map((d) => '.dart_tool/$d/').join(' and ')}'
+          ': caches that dart and flutter rebuild',
   ];
 
   Map<String, Object?> toJson() => {
     'phase': policy.phase,
     'allowed': [for (final c in allowed) c.toJson()],
     'ignored': [for (final c in ignored) c.toJson()],
+    'restored': [for (final c in restored) c.toJson()],
+    'cleared': [for (final c in cleared) c.toJson()],
     'violations': [for (final v in violations) v.toJson()],
   };
 }
@@ -322,10 +352,12 @@ class GuardReport {
 /// doesn't allow, then checks again that everything outside the allowed
 /// paths is as it was.
 ///
-/// The snapshot skips `.git/` and `.dart_tool/` at any depth and the
-/// package's `build/`. Files git ignores are watched like any other in
-/// `lib/`, `bin/`, `hook/` and the root config files; elsewhere a new or
-/// changed ignored file may stay, and is reported.
+/// The snapshot skips the package's `.git`, `build/` and most of
+/// `.dart_tool/`: only [toolConfigFiles] (put back when changed) and the
+/// [toolCacheDirectories] (whose new and changed files are deleted) count.
+/// Files git ignores are watched like any other in `lib/`, `bin/`, `hook/`
+/// and the root config files; elsewhere a new or changed ignored file may
+/// stay, and is reported.
 class Guard {
   Guard._(
     this.git,
@@ -364,9 +396,10 @@ class Guard {
       copies[path] = _Copy.read(p.join(git.root, path));
     }
     for (final MapEntry(key: path, value: entry) in snapshot.files.entries) {
-      if (entry.ignored &&
-          isWatchedEvenIfIgnored(path) &&
-          !policy.allows(path)) {
+      if (entry.role == _Role.toolConfig ||
+          (entry.ignored &&
+              isWatchedEvenIfIgnored(path) &&
+              !policy.allows(path))) {
         copies[path] = _Copy.read(p.join(git.root, path));
       }
     }
@@ -440,8 +473,19 @@ class Guard {
     final restore = <FileChange>[]; // modified or deleted: bring back
     final delete = <FileChange>[]; // added: delete
     final maybe = <FileChange>[]; // added: delete, unless git ignores it
+    final toolConfigs = <FileChange>[]; // put back, quietly
+    final cleared = <FileChange>[]; // caches: delete, quietly
     for (final change in _before.diff(now)) {
       final path = change.path;
+      switch ((now.files[path] ?? _before.files[path])!.role) {
+        case _Role.cache:
+          if (change.kind != ChangeKind.deleted) cleared.add(change);
+          continue;
+        case _Role.toolConfig:
+          toolConfigs.add(change);
+          continue;
+        case _Role.file:
+      }
       if (policy.allows(path) && !_linksOutside(path, now)) {
         allowed.add(change);
         continue;
@@ -485,7 +529,13 @@ class Guard {
     for (final change in delete) {
       add(violation(change, _delete(change.path)));
     }
-    _removeNewEmptyDirectories([for (final c in delete) c.path]);
+    for (final change in cleared) {
+      final reason = _delete(change.path);
+      if (reason != null) add(violation(change, reason));
+    }
+    _removeNewEmptyDirectories([
+      for (final c in [...delete, ...cleared]) c.path,
+    ]);
     // 3c. Then bring back what was changed or deleted.
     final others = [
       for (final c in restore)
@@ -495,6 +545,10 @@ class Guard {
       others,
     )).entries) {
       add(violation(change, reason));
+    }
+    for (final change in toolConfigs) {
+      final reason = _restoreCopy(change.path, _copies[change.path]);
+      if (reason != null) add(violation(change, reason));
     }
 
     // 4. The index: a change staged or committed (and then put back in the
@@ -540,6 +594,8 @@ class Guard {
     for (final change in _before.diff(again)) {
       final path = change.path;
       if (keptPaths.contains(path)) continue;
+      final role = (again.files[path] ?? _before.files[path])!.role;
+      if (role == _Role.cache && change.kind == ChangeKind.deleted) continue;
       if (policy.allows(path) && !_linksOutside(path, again)) continue;
       stillDiffers(change, _ruleFor(path));
     }
@@ -553,6 +609,8 @@ class Guard {
       head: _head,
       allowed: allowed..sort(byPath),
       ignored: kept..sort(byPath),
+      restored: toolConfigs..sort(byPath),
+      cleared: cleared..sort(byPath),
       violations: violations.values.toList()
         ..sort((a, b) => byPath(a.change, b.change)),
     );
@@ -800,9 +858,26 @@ class _GitFiles {
   }
 }
 
+/// How the guard treats a path.
+enum _Role {
+  /// A file of the package: the policy decides.
+  file,
+
+  /// One of [toolConfigFiles]: put back when changed.
+  toolConfig,
+
+  /// In one of [toolCacheDirectories]: deleted when new or changed.
+  cache,
+}
+
+/// The fingerprint of a directory deputy couldn't list.
+const unreadableDirectory = 'unreadable-directory:';
+
 /// One file in a snapshot.
 class _Entry {
-  _Entry(this.fingerprint, {required this.ignored});
+  _Entry(this.fingerprint, {required this.ignored, this.role = _Role.file});
+
+  final _Role role;
 
   /// `sha256:<hex>`, plus `+x` when executable; `link:<target>`;
   /// `stat:<size>:<modified>` for ignored files outside the watched code;
@@ -823,9 +898,9 @@ class _Snapshot {
   final Map<String, _Entry> files;
   final Set<String> directories;
 
-  /// Walks [root], skipping what [isOutsideGuard] names. [ignored] lists
-  /// git's ignored files and directories (ending in `/`) from before the
-  /// run.
+  /// Walks [root], skipping what [isOutsideGuard] names, except the parts
+  /// of `.dart_tool/` the guard watches. [ignored] lists git's ignored
+  /// files and directories (ending in `/`) from before the run.
   static Future<_Snapshot> take(
     String root,
     Set<String> ignored,
@@ -833,38 +908,89 @@ class _Snapshot {
   ) async {
     final files = <String, _Entry>{};
     final directories = <String>{};
-    Future<void> walk(Directory dir, String relative, bool inIgnored) async {
+    late final Future<void> Function(Directory) dartTool;
+    Future<void> walk(
+      Directory dir,
+      String relative,
+      bool inIgnored, [
+      _Role role = _Role.file,
+    ]) async {
       final List<FileSystemEntity> entries;
       try {
         entries = dir.listSync(followLinks: false);
       } on FileSystemException catch (e) {
         // A directory deputy can't read shows up as a file of its own.
         files[relative] = _Entry(
-          'unreadable-directory:${e.osError?.message ?? e.message}',
+          '$unreadableDirectory${e.osError?.message ?? e.message}',
           ignored: inIgnored,
+          role: role,
         );
         return;
       }
       for (final entity in entries) {
         final name = p.basename(entity.path);
         final path = relative.isEmpty ? name : '$relative/$name';
-        if (isOutsideGuard(path)) continue;
+        if (path == '.dart_tool' && entity is Directory) {
+          directories.add(path);
+          await dartTool(entity);
+          continue;
+        }
+        // A `.dart_tool` that isn't a directory is an ordinary path.
+        if (role == _Role.file &&
+            isOutsideGuard(path) &&
+            path != '.dart_tool') {
+          continue;
+        }
         if (entity is Directory) {
           directories.add(path);
-          await walk(entity, path, inIgnored || ignored.contains('$path/'));
+          await walk(
+            entity,
+            path,
+            inIgnored || ignored.contains('$path/'),
+            role,
+          );
           continue;
         }
         final isIgnored = inIgnored || ignored.contains(path);
         final cheap =
-            isIgnored &&
-            !isWatchedEvenIfIgnored(path) &&
-            !protected.contains(path);
+            role == _Role.cache ||
+            (isIgnored &&
+                !isWatchedEvenIfIgnored(path) &&
+                !protected.contains(path));
         files[path] = _Entry(
           await _fingerprint(entity, cheap: cheap),
           ignored: isIgnored,
+          role: role,
         );
       }
     }
+
+    dartTool = (Directory dir) async {
+      for (final name in toolConfigFiles) {
+        final path = '.dart_tool/$name';
+        final entity = _entity(p.join(root, path));
+        if (entity == null) continue;
+        files[path] = _Entry(
+          await _fingerprint(entity, cheap: false),
+          ignored: true,
+          role: _Role.toolConfig,
+        );
+      }
+      for (final name in toolCacheDirectories) {
+        final path = '.dart_tool/$name';
+        final entity = _entity(p.join(root, path));
+        if (entity is Directory) {
+          directories.add(path);
+          await walk(entity, path, true, _Role.cache);
+        } else if (entity != null) {
+          files[path] = _Entry(
+            await _fingerprint(entity, cheap: true),
+            ignored: true,
+            role: _Role.cache,
+          );
+        }
+      }
+    };
 
     await walk(Directory(root), '', false);
     // Protected files count even inside skipped directories.
@@ -884,8 +1010,18 @@ class _Snapshot {
     return _Snapshot(files, directories);
   }
 
+  /// The entity at [path], not following links, or null when there's none.
+  static FileSystemEntity? _entity(String path) =>
+      switch (FileSystemEntity.typeSync(path, followLinks: false)) {
+        FileSystemEntityType.notFound => null,
+        FileSystemEntityType.directory => Directory(path),
+        FileSystemEntityType.link => Link(path),
+        _ => File(path),
+      };
+
   /// The fingerprint of [entity], which isn't a directory. [cheap] uses the
-  /// size and modification time in place of the content.
+  /// size, mode and modification and change times in place of the
+  /// content.
   static Future<String> _fingerprint(
     FileSystemEntity entity, {
     required bool cheap,
@@ -899,7 +1035,9 @@ class _Snapshot {
       }
       final x = _isExecutable(stat) ? '+x' : '';
       if (cheap) {
-        return 'stat:${stat.size}:${stat.modified.microsecondsSinceEpoch}$x';
+        return 'stat:${stat.size}:${stat.mode}:'
+            '${stat.modified.microsecondsSinceEpoch}:'
+            '${stat.changed.microsecondsSinceEpoch}';
       }
       final digest = await sha256.bind(File(entity.path).openRead()).first;
       return 'sha256:$digest$x';
