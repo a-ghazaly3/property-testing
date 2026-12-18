@@ -610,7 +610,7 @@ largest `int`. Each verdict handles this differently:
 
 | Verdict | What happens |
 |---|---|
-| tested | Edge bias (§4) makes sheriff very likely to draw the smallest `int` and find this, then shrink it to exactly that pair. Likely, but not guaranteed. |
+| tested | Edge bias (§4) makes sheriff very likely to draw the smallest `int` and find this. Likely, but not guaranteed: with the default 100 runs, B3 measured a miss on about 2% of seeds. The shrinker changes one input at a time, so it stops at the first overflowing pair it reaches. That is often the smallest `int` with `discount = 1`, but can be another pair, such as `(-2, maxInt)`. |
 | exhaustive | Finds it only if the bounds include the smallest `int`. Bounds that skip it never run it (§3.5). |
 | proven | The Lean model uses `Int64`, which wraps around exactly like Dart, and the theorem covers all 2¹²⁸ inputs. The proof **can't be completed**, because the overflow case is a real counterexample. sheriff reproduces it against the Dart code. |
 
