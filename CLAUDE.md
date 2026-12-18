@@ -50,7 +50,8 @@ dart analyze --fatal-infos                         # all packages, as CI runs it
 ```
 
 CI (`.github/workflows/ci.yaml`, spec §5) runs these as the jobs `check`, `rules`, `vm` and `web`,
-plus `min-sdk`, which tests a standalone copy of sheriff on Dart 3.5.0.
+plus `min-sdk`, which tests a standalone copy of sheriff on Dart 3.5.0. The `web` job isn't
+required for v0.1 (D34): it runs, but a failure there doesn't block a merge.
 
 The web runs need Chrome. If only Chromium is installed, set `CHROME_EXECUTABLE` to its path
 first (for example `/usr/bin/chromium`).
@@ -63,10 +64,10 @@ These are design decisions, not style preferences. Breaking one is a bug.
   it, never as a stub. Stubs stay in `lib/src`, and `test/api_shape_pending_test.dart` pins their
   signatures until the ticket moves them to `test/api_shape_test.dart`.
 - **The engine stays pure Dart.** `sheriff/lib` must not import `dart:io`. Code that needs files (the
-  failure database) goes behind a conditional import. Everything must run on the VM, JS and wasm.
+  failure database) goes behind a conditional import, so web stays possible after v0.1.
 - **Android and iOS come first (D34).** Flutter apps on mobile are the main target. Web (JS and
-  wasm) is secondary: keep it passing in CI, but when the two compete for time or design, mobile
-  wins.
+  wasm) isn't required for v0.1: if a failure shows up only on Chrome or wasm, note it in the PR
+  instead of spending time on it. When mobile and web compete for time or design, mobile wins.
 - **Determinism.** Generators never call `Random` directly. Every random decision goes through the
   test case as a recorded choice (§3.1). The PRNG uses only 32-bit operations, so a seed gives the
   same sequence on every platform (§3.2).

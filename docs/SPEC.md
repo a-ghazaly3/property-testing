@@ -435,7 +435,7 @@ the workspace's floor (D32).
 | check | `dart pub get`, `dart format --set-exit-if-changed .`, `dart analyze --fatal-infos` |
 | rules | fail if `sheriff/lib` imports `dart:io` outside `platform/env_io.dart`; fail if `sheriff/lib` uses `Random` from `dart:math`; `skills_lint` on `sheriff/skills/`; `tool/sync_skill_examples.dart --check` (§10) |
 | vm | `dart test` in `sheriff`, `deputy` and `examples/cart` |
-| web | `dart test -p chrome` and `dart test -p chrome --compiler dart2wasm` in `sheriff` |
+| web | `dart test -p chrome` and `dart test -p chrome --compiler dart2wasm` in `sheriff`. Not required for v0.1 (D34): the job runs with `continue-on-error`, and branch protection doesn't require it. |
 | min-sdk | resolve, analyze and test `sheriff` with Dart 3.5.0, its lowest supported SDK (D30) |
 | flutter-compat | on Flutter 3.41.9, whose `flutter_test` pins `test_api` 0.7.10 (R3): create a throwaway app, add `sheriff` as a path dev-dependency, and run a property under `flutter test` (ticket A4) |
 
