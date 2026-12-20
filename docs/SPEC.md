@@ -764,9 +764,10 @@ report.
   anything deputy couldn't undo, is `guard.not_undone`, and the hint gives the commands that
   finish the job. So is a guard that fails while checking: its hint is
   `git checkout <commit> -- .`.
-- **git runs with hooks and the file-system monitor off** (`-c core.hooksPath=<empty> -c
-  core.fsmonitor=false`), with `--no-replace-objects` and with literal pathspecs, so restoring a
-  file never runs code an agent planted or reads an object it swapped in, and no path is read as
+- **git runs with hooks and the file-system monitor off** (`-c core.hooksPath=/dev/null -c
+  core.fsmonitor=false`; on Windows the hooks path is a fresh empty directory, made for each git
+  call and deleted after it), with `--no-replace-objects` and with literal pathspecs, so restoring
+  a file never runs code an agent planted or reads an object it swapped in, and no path is read as
   a glob.
 - **Codes** (all exit 3): `guard.outside_test` (generation and compile-fix),
   `guard.outside_triage_file` (triage), `guard.protected_file` (below), `guard.git_changed` when

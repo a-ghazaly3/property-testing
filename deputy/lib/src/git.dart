@@ -457,24 +457,26 @@ class GitWorkTree {
     bool hooksOff = true,
     Set<int>? okExitCodes = const {0},
   }) async {
-    final command = [
-      // No hook or file-system monitor runs, whatever the repository says,
-      // and an object is never swapped for a `refs/replace/` one.
-      if (hooksOff) ...['-c', 'core.hooksPath=$noHooks'],
-      '-c', 'core.fsmonitor=false',
-      '--no-replace-objects',
-      // A path is never a glob or pathspec magic (`:(top)`), whatever its
-      // characters.
-      if (literalPathspecs) '--literal-pathspecs',
-      ...arguments,
-    ];
     final ProcessOutput result;
     try {
-      result = await processes.run(
-        'git',
-        command,
-        workingDirectory: root,
-        stdin: stdin,
+      result = await withNoHooks(
+        (noHooks) => processes.run(
+          'git',
+          [
+            // No hook or file-system monitor runs, whatever the repository
+            // says, and an object is never swapped for a `refs/replace/` one.
+            if (hooksOff) ...['-c', 'core.hooksPath=$noHooks'],
+            '-c', 'core.fsmonitor=false',
+            '--no-replace-objects',
+            // A path is never a glob or pathspec magic (`:(top)`), whatever
+            // its characters.
+            if (literalPathspecs) '--literal-pathspecs',
+            ...arguments,
+          ],
+          workingDirectory: root,
+          stdin: stdin,
+        ),
+        create: hooksOff,
       );
     } on ProcessException catch (e) {
       throw DeputyException(
@@ -494,12 +496,28 @@ class GitWorkTree {
     }
     return result;
   }
+}
 
-  /// A hooks location no hook can be in: `/dev/null` (not a directory), or
-  /// on Windows a fresh empty directory.
-  static final String noHooks = Platform.isWindows
-      ? Directory.systemTemp.createTempSync('deputy_no_hooks_').path
-      : '/dev/null';
+/// Runs [body] with a hooks location no hook can be in: `/dev/null`, which
+/// is not a directory, or on [windows] a fresh empty directory, made for
+/// this one call (when [create]) and deleted after it, so nothing can be
+/// planted in it ahead of time.
+Future<T> withNoHooks<T>(
+  Future<T> Function(String noHooks) body, {
+  bool create = true,
+  bool? windows,
+}) async {
+  if (!(windows ?? Platform.isWindows) || !create) return body('/dev/null');
+  final directory = Directory.systemTemp.createTempSync('deputy_no_hooks_');
+  try {
+    return await body(directory.path);
+  } finally {
+    try {
+      directory.deleteSync(recursive: true);
+    } on FileSystemException {
+      // Only a leftover empty directory in the system temp directory.
+    }
+  }
 }
 
 /// The shell command that clears the skip-worktree and assume-unchanged

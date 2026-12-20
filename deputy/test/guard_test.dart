@@ -214,6 +214,39 @@ void main() {
     });
   });
 
+  group('withNoHooks', () {
+    test('is /dev/null, which is not a directory, on POSIX', () async {
+      expect(
+        await withNoHooks((path) async => path, windows: false),
+        '/dev/null',
+      );
+    });
+
+    test('on Windows, is a fresh empty directory for each call', () async {
+      final seen = <String>[];
+      Future<void> look(String path) async {
+        seen.add(path);
+        expect(Directory(path).listSync(), isEmpty);
+        // Something planted during one call doesn't reach the next.
+        File(p.join(path, 'post-checkout')).writeAsStringSync('planted');
+      }
+
+      await withNoHooks(look, windows: true);
+      await expectLater(
+        withNoHooks((path) async {
+          await look(path);
+          throw StateError('git failed');
+        }, windows: true),
+        throwsStateError,
+      );
+      expect(seen, hasLength(2));
+      expect(seen.first, isNot(seen.last));
+      for (final path in seen) {
+        expect(Directory(path).existsSync(), isFalse);
+      }
+    });
+  });
+
   group('git state', () {
     String head(Directory dir) => git(dir, ['rev-parse', 'HEAD']).trim();
     String branch(Directory dir) => git(dir, ['symbolic-ref', 'HEAD']).trim();
