@@ -1,9 +1,23 @@
+import '../agents/agent.dart';
+import '../agents/print.dart';
 import '../config.dart';
+import '../git.dart';
+import '../output.dart';
+import '../package.dart';
+import '../verify/outcome.dart';
+import '../verify/test_events.dart';
+import '../verify/test_files.dart';
+import '../verify/tools.dart';
+import '../verify/verifier.dart';
 import 'deputy_command.dart';
 
 /// `deputy verify`: formats, analyzes and runs the property tests, checks the
-/// property lock, and reports (spec §6.7). Tickets B6 and B7 build it.
-class VerifyCommand extends PlannedCommand {
+/// property lock, and reports (spec §6.7).
+///
+/// Ticket B6 built the tool runs, the test-event parsing and the rounds.
+/// Ticket B7 adds the property lock, triage and the report, in
+/// [Verifier.verify].
+class VerifyCommand extends DeputyCommand {
   VerifyCommand(super.session) {
     argParser
       ..addOption(
@@ -35,7 +49,8 @@ class VerifyCommand extends PlannedCommand {
       'Format, analyze and run the property tests, check the property lock, '
       'and report.\n\n'
       'Without test files, verify runs every test under `tests` from '
-      'deputy.yaml. Exits with 1 when a property fails.';
+      'deputy.yaml. Exits with 1 when a property fails, and with 2 when the '
+      'tests don\'t compile (with --agent: still, after `rounds` rounds).';
 
   @override
   String get arguments => '[<test file>...]';
@@ -45,4 +60,196 @@ class VerifyCommand extends PlannedCommand {
     'deputy verify --json',
     'deputy verify test/sheriff/cart_test.dart --agent claude --rounds 2',
   ];
+
+  @override
+  Future<CommandResult> execute() async {
+    // Check everything before running anything.
+    final package = DartPackage.read(host.workingDirectory);
+    final config = DeputyConfig.read(package.root) ?? const DeputyConfig();
+    final rounds = roundsOption(config);
+    final agentName = argResults!.option('agent');
+    final files = resolveTestFiles(
+      package.root,
+      argResults!.rest,
+      tests: config.tests,
+      underTest: agentName != null,
+    );
+    final agent = agentName == null
+        ? null
+        : agentAdapter(
+            AgentName.byName(agentName)!,
+            config: config,
+            package: package,
+            processes: host.processes,
+          );
+    final rerun = [
+      'deputy verify',
+      ...argResults!.rest.map(shellQuote),
+      if (agentName != null) '--agent $agentName',
+      if (argResults!.option('rounds') case final String n) '--rounds $n',
+    ].join(' ');
+    // The print agent runs nothing, so there's nothing to guard.
+    final git = agent == null || agent is PrintAdapter
+        ? null
+        : await requireCleanWorkTree(
+            host.processes,
+            package.root,
+            rerun: rerun,
+          );
+
+    final outcome = await Verifier(
+      package: package,
+      files: files,
+      tools: VerifyTools(
+        processes: host.processes,
+        package: package,
+        log: output.log,
+      ),
+      processes: host.processes,
+      rerun: rerun,
+      log: output.log,
+      agent: agent,
+      git: git,
+      rounds: rounds,
+      triage: argResults!.flag('triage'),
+      interrupts: host.interrupts,
+    ).verify();
+    return VerifyResult(package: package, outcome: outcome, rerun: rerun);
+  }
 }
+
+/// The result of `deputy verify` (`deputy.verify/1`).
+class VerifyResult implements CommandResult {
+  VerifyResult({
+    required this.package,
+    required this.outcome,
+    required this.rerun,
+  });
+
+  final DartPackage package;
+  final VerifyOutcome outcome;
+
+  /// The command that runs this verification again.
+  final String rerun;
+
+  @override
+  String get command => 'verify';
+
+  @override
+  int get exitCode => outcome.exitCode;
+
+  /// The command to run next, or null when every test passed.
+  String? get next => outcome.status == VerifyStatus.passed ? null : rerun;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'package': {
+      'name': package.name,
+      'root': package.root,
+      'flutter': package.isFlutter,
+    },
+    ...outcome.toJson(),
+    'next': next,
+  };
+
+  @override
+  List<String> toLines(Style style) => [
+    ...verifyLines(outcome, style),
+    if (next case final String next)
+      switch (outcome.status) {
+        VerifyStatus.compileErrors => 'Next: fix the errors, then `$next`.',
+        _ =>
+          'Each failed property is a bug in the code under test or a wrong '
+              'property. Don\'t change a failed property to make it pass. '
+              'Fix the code, then `$next`.',
+      },
+  ];
+}
+
+/// What `verify` found, for a person: one line per test, with a failed
+/// property's counterexample and reproduce string, then the totals.
+List<String> verifyLines(VerifyOutcome outcome, Style style) {
+  final lines = <String>[];
+  for (final d in outcome.diagnostics) {
+    lines.add('${style.red('error')} $d');
+  }
+  for (final e in outcome.loadErrors) {
+    lines.add('${style.red('load error')} ${e.file}:');
+    lines.addAll(_indented(e.message, 2));
+  }
+  for (final t in outcome.tests) {
+    final where = t.file == null
+        ? ''
+        : ' (${t.file}${t.line == null ? '' : ':${t.line}'})';
+    final label = switch (t.status) {
+      TestStatus.passed => style.green('passed'),
+      TestStatus.skipped => style.dim('skipped'),
+      TestStatus.healthCheck => style.yellow('health check failed'),
+      TestStatus.failed => style.red('FAILED'),
+      TestStatus.didNotFinish => style.red('did not finish'),
+    };
+    lines.add('$label ${style.bold(t.name)}$where');
+    final record = t.record;
+    if (record == null) {
+      if (t.status.fails) lines.addAll(_indented(t.errors.join('\n'), 2));
+      continue;
+    }
+    if (t.status == TestStatus.passed && record.wording != null) {
+      lines.add('  ${record.wording}');
+    }
+    if (record.healthCheck case final String message) {
+      lines.addAll(_indented(message, 2));
+    }
+    if (record.failure case final failure?) {
+      for (final c in failure.counterexample) {
+        lines.add('  ${c.label} = ${c.value}');
+      }
+      final steps = failure.steps ?? const [];
+      for (var i = 0; i < steps.length; i++) {
+        lines.add('  ${i + 1}. ${steps[i]}');
+      }
+      if (failure.stepFailure case final String line) lines.add('  $line');
+      if (failure.error case final String error) {
+        lines.addAll(_indented(error, 2));
+      }
+      if (failure.reproduce case final String reproduce) {
+        lines.add('  Reproduce: $reproduce');
+      }
+    }
+  }
+
+  final failed = outcome.failures.length;
+  if (outcome.status == VerifyStatus.compileErrors) {
+    final agent = outcome.agent;
+    lines.add(
+      agent == null || agent == 'print'
+          ? 'The tests don\'t compile or load.'
+          : 'The tests still don\'t compile or load after '
+                '${outcome.roundsUsed} of ${outcome.roundLimit} rounds with '
+                'the $agent agent.',
+    );
+  } else {
+    final properties = outcome.properties.length;
+    final others = outcome.tests.length - properties;
+    lines.add(
+      '${_count(properties, 'property', 'properties')}'
+      '${others == 0 ? '' : ' and ${_count(others, 'other test', 'other tests')}'}'
+      ': ${failed == 0 ? style.green('all passed') : style.red('$failed failed')}.',
+    );
+  }
+  if (outcome.roundsUsed > 0) {
+    lines.add(
+      'Compile-fix rounds: ${outcome.roundsUsed} of ${outcome.roundLimit}.',
+    );
+  }
+  if (outcome.costUsd case final num cost) {
+    lines.add('Cost: \$${cost.toStringAsFixed(2)}');
+  }
+  return lines;
+}
+
+Iterable<String> _indented(String text, int spaces) => [
+  for (final line in text.trimRight().split('\n')) '${' ' * spaces}$line',
+];
+
+String _count(int n, String one, String many) => '$n ${n == 1 ? one : many}';

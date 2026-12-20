@@ -144,3 +144,9 @@ class Output {
     host.stdout.writeln(jsonEncode(document));
   }
 }
+
+/// [arg] as one word of a POSIX shell command: as it is when that's safe,
+/// otherwise in single quotes.
+String shellQuote(String arg) => RegExp(r'^[A-Za-z0-9_./:=@+-]+$').hasMatch(arg)
+    ? arg
+    : "'${arg.replaceAll("'", r"'\''")}'";
