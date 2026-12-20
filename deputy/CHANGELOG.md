@@ -31,3 +31,16 @@
   undoes before exiting. Kept ignored files are listed (`ignored` in
   `deputy.generate/1`). New error codes `git.index_flags`,
   `guard.git_changed` and `guard.not_undone`.
+- B5 review 2: the guard also watches `.dart_tool/package_config.json` and
+  `package_graph.json` (put back), the `.dart_tool/pub/` and
+  `.dart_tool/test/` caches (cleared) and `pubspec.lock` even when git
+  ignores it; puts back every ref, not just `HEAD`'s branch, and runs git
+  with `--no-replace-objects`; moves a new file to
+  `.dart_tool/deputy/undone/<time>/` instead of deleting it; copies links as
+  links and follows a linked hooks directory; clears skip-worktree and
+  assume-unchanged flags set during the run; reports a swapped `.git` as
+  `guard.not_undone`; and judges new files only by the ignore rules from
+  before the run. deputy writes its own files without following a planted
+  link, passes Ctrl-C and SIGTERM on to the agent (a second one kills it),
+  and refuses a `custom` placeholder inside a script word. New error code
+  `guard.link_planted`.
