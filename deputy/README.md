@@ -328,6 +328,7 @@ Codes are stable: agents match on them, and they are never renamed.
 | `guard.outside_triage_file` | 3 | During triage, the agent changed a file other than `.dart_tool/deputy/triage.json`. deputy undid the changes. |
 | `guard.protected_file` | 3 | The agent changed `deputy.lock`, or a test file with a locked property. deputy undid the changes. |
 | `guard.git_changed` | 3 | The agent moved `HEAD`, created, moved or deleted a ref (a branch, a tag, `refs/replace/`), or changed git's hooks, config or `info/` files, and nothing else. deputy put them back. |
+| `guard.test_deleted` | 3 | In a `verify` compile-fix round, the agent deleted a test file deputy was checking. The hint gives the `git checkout` that brings it back. |
 | `guard.not_undone` | 3 | The agent changed what it may not, and deputy could not undo all of it, or the guard itself failed. The hint gives the commands that finish the job. |
 | `guard.link_planted` | 3 | A directory on the way to one of deputy's own files under `.dart_tool/deputy/` (a brief) is a link, which an earlier agent run may have planted. deputy won't write through it; the hint removes the link. |
 | `internal.error` | 70 | A bug in deputy. |

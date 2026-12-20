@@ -5,9 +5,11 @@ import 'package:path/path.dart' as p;
 import '../agents/agent.dart';
 import '../agents/guarded_run.dart';
 import '../agents/print.dart';
+import '../errors.dart';
 import '../git.dart';
 import '../guard.dart';
 import '../host.dart';
+import '../output.dart';
 import '../package.dart';
 import 'diagnostics.dart';
 import 'fix_brief.dart';
@@ -158,6 +160,12 @@ class Verifier {
           'deputy: ${_count(report.loadErrors.length, 'test file')} failed '
           'to load.',
         );
+        // A property that ran and failed is a result: lock its file for the
+        // next rounds, so the agent can't change the property to pass.
+        _failedInLoop.addAll([
+          for (final t in report.tests)
+            if (t.isProperty && t.status.fails && t.file != null) t.file!,
+        ]);
         if (await _fix(
           round + 1,
           RoundReason.load,
@@ -213,7 +221,7 @@ class Verifier {
         rounds: handOff ? round : rounds,
         diagnostics: diagnostics,
         loadErrors: loadErrors,
-        locked: locked,
+        locked: _locked,
       ),
     );
     if (handOff) {
@@ -243,7 +251,7 @@ class Verifier {
       final (:run, :report) = await runGuarded(
         agent: agent,
         git: git!,
-        policy: GuardPolicy.compileFix(locked: locked),
+        policy: GuardPolicy.compileFix(locked: _locked),
         briefPath: briefFile.path,
         target: 'compile-fix round $round',
         rerun: rerun,
@@ -271,8 +279,57 @@ class Verifier {
       );
       rethrow;
     }
+    await _requireTestFiles(agentRounds.last);
     return true;
   }
+
+  /// Throws `guard.test_deleted` when the agent deleted one of [files]: the
+  /// guard allows that under `test/`, but verify would then check less than
+  /// it was asked to.
+  Future<void> _requireTestFiles(AgentRound round) async {
+    final missing = [
+      for (final f in files)
+        if (!File(p.join(package.root, f)).existsSync()) f,
+    ];
+    if (missing.isEmpty) return;
+    final tracked = await git!.indexEntries();
+    final restorable = [
+      for (final f in missing)
+        if (tracked.containsKey(f)) f,
+    ];
+    final lost = [
+      for (final f in missing)
+        if (!tracked.containsKey(f)) f,
+    ];
+    throw GuardedRunException(
+      ErrorCode.guardTestDeleted,
+      'In compile-fix round ${round.round}, the ${agent!.name} agent deleted '
+      '${missing.length == 1 ? 'a test file' : 'test files'} deputy was '
+      'verifying: ${missing.join(', ')}. An agent may fix a test file, not '
+      'remove it.',
+      hint: [
+        if (restorable.isNotEmpty)
+          'Bring ${restorable.length == 1 ? 'it' : 'them'} back with `git '
+              'checkout -- ${restorable.map(shellQuote).join(' ')}`.',
+        if (lost.isNotEmpty)
+          '${lost.join(', ')} ${lost.length == 1 ? 'was' : 'were'} never '
+              'committed, so git can\'t bring ${lost.length == 1 ? 'it' : 'them'} '
+              'back: write ${lost.length == 1 ? 'it' : 'them'} again, or leave '
+              '${lost.length == 1 ? 'it' : 'them'} out.',
+        'Then run `$rerun` again.',
+      ].join(' '),
+      run: round.run,
+      report: round.report,
+    );
+  }
+
+  /// The test files no compile-fix round may change: [locked], and the files
+  /// of properties that failed in an earlier round of this run.
+  Set<String> get _locked => {...locked, ..._failedInLoop};
+
+  /// Files of properties that ran and failed during the loop, while another
+  /// file failed to load.
+  final _failedInLoop = <String>{};
 
   VerifyOutcome _outcome(
     VerifyStatus status,

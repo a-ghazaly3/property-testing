@@ -628,6 +628,120 @@ void main() {
       expect(readFile(dir, 'lib/codec.dart'), 'int twice(int x) => x * 2;\n');
     });
 
+    test('an agent that deletes a test file stops the run, exit 3', () async {
+      final dir = repo();
+      final tools = FakeTools(
+        dir,
+        analyses: [(_typeError, 3)],
+        agent: (call) async {
+          File(
+            p.join(call.arguments.last, 'test', 'sheriff', 'codec_test.dart'),
+          ).deleteSync();
+          return const ProcessOutput(0, stdout: 'Removed the broken file.\n');
+        },
+      );
+      final run = await deputy(
+        ['verify', '--agent', 'custom', '--json'],
+        directory: dir.path,
+        processes: tools.runner,
+      );
+      expect(run.exitCode, 3, reason: run.stderr);
+      expect(run.error['code'], 'guard.test_deleted');
+      expect(
+        run.error['message'],
+        contains(
+          'deleted a test file deputy was verifying: '
+          'test/sheriff/codec_test.dart',
+        ),
+      );
+      expect(
+        run.error['hint'],
+        startsWith(
+          'Bring it back with `git checkout -- test/sheriff/codec_test.dart`.',
+        ),
+      );
+      expect(
+        tools.runner.calls.where((c) => c.arguments.first == 'analyze'),
+        hasLength(1),
+        reason: 'verify stops before analyzing a missing file',
+      );
+    });
+
+    test('an uncommitted test file the agent deleted cannot come back from '
+        'git', () async {
+      final dir = repo();
+      writeFiles(dir, {'test/sheriff/new_test.dart': _testFile});
+      final tools = FakeTools(
+        dir,
+        analyses: [(_typeError, 3)],
+        agent: (call) async {
+          File(
+            p.join(call.arguments.last, 'test', 'sheriff', 'new_test.dart'),
+          ).deleteSync();
+          return const ProcessOutput(0);
+        },
+      );
+      final run = await deputy(
+        ['verify', 'test/sheriff/new_test.dart', '--agent', 'custom', '--json'],
+        directory: dir.path,
+        processes: tools.runner,
+      );
+      expect(run.exitCode, 3);
+      expect(
+        run.error['hint'],
+        startsWith(
+          'test/sheriff/new_test.dart was never committed, so git can\'t '
+          'bring it back',
+        ),
+      );
+    });
+
+    test('locks the file of a property that failed while another file did '
+        'not load', () async {
+      final dir = gitPackage(
+        {
+          'lib/twice.dart': 'int twice(int x) => x * 2;\n',
+          'test/sheriff/a_test.dart': _testFile,
+          'test/sheriff/b_test.dart': _testFile,
+          '.gitignore': '.dart_tool/\n',
+        },
+        deputyYaml: _customYaml,
+        pubspec: flutterPubspec,
+      );
+      final tools = FakeTools(
+        dir,
+        streamRoot: '/home/me/fl_app',
+        tests: [('flutter_mixed', 1)],
+        agent: (call) async {
+          writeFiles(Directory(call.arguments.last), {
+            'test/sheriff/a_test.dart': '// weakened\n$_testFile',
+          });
+          return const ProcessOutput(0);
+        },
+      );
+      final run = await deputy(
+        ['verify', '--agent', 'custom', '--json'],
+        directory: dir.path,
+        processes: tools.runner,
+      );
+
+      final brief = readFile(
+        dir,
+        '.dart_tool/deputy/briefs/verify-round-1.md',
+      )!;
+      expect(
+        brief,
+        contains(
+          "- Don't change these files: each holds a property that failed, and "
+          'only a\n  person may change it (`deputy approve`):\n'
+          '  - `test/sheriff/a_test.dart`\n- Fix only',
+        ),
+      );
+      expect(run.exitCode, 3, reason: run.stderr);
+      expect(run.error['code'], 'guard.protected_file');
+      expect(readFile(dir, 'test/sheriff/a_test.dart'), _testFile);
+    });
+
     test('a failing agent is agent.failed', () async {
       final dir = repo();
       final tools = FakeTools(

@@ -55,10 +55,9 @@ $what. Fix them so that `${_analyze(tool, files)}` reports no errors and
 
 - Change only files under `test/`. Never touch `lib/` or any other file:
   deputy undoes every change outside `test/` and fails the run.
-- Never edit `deputy.lock`.${lockedFiles.isEmpty ? '' : '''
-
-- Don't change these files: each holds a property that failed before, and
-  only a person may change it (`deputy approve`):
+- Never edit `deputy.lock`, and never delete a test file.${lockedFiles.isEmpty ? '' : '''
+- Don't change these files: each holds a property that failed, and only a
+  person may change it (`deputy approve`):
 ${lockedFiles.map((f) => '  - `$f`').join('\n')}'''}
 - Fix only what stops the tests from compiling or loading. Don't change what
   a property checks, and don't weaken or delete a property to make it pass.

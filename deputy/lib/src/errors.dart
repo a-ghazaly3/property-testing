@@ -133,6 +133,10 @@ enum ErrorCode {
   /// nothing else. deputy put them back.
   guardGitChanged('guard.git_changed', ExitCodes.violation),
 
+  /// In a compile-fix round, the agent deleted a test file `verify` was
+  /// checking. The guard allows changes under `test/`, but not this one.
+  guardTestDeleted('guard.test_deleted', ExitCodes.violation),
+
   /// An agent changed what it may not, and deputy could not undo all of it,
   /// or the guard itself failed. The hint says how to restore the package.
   guardNotUndone('guard.not_undone', ExitCodes.violation),
