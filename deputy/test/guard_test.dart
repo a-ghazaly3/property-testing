@@ -525,6 +525,56 @@ void main() {
       expect(readFile(dir, '.git/info/exclude'), exclude);
     });
 
+    test('a new .gitignore cannot hide a new file', () async {
+      final dir = gitPackage(_files);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        _write(dir, 'android/app/src/main/kotlin/.gitignore', '*\n');
+        _write(dir, 'android/app/src/main/kotlin/Evil.kt', 'class Evil\n');
+      });
+      expect(_violations(report), [
+        'added android/app/src/main/kotlin/.gitignore',
+        'added android/app/src/main/kotlin/Evil.kt',
+      ]);
+      expect(report.ignored, isEmpty);
+      expect(readFile(dir, 'android/app/src/main/kotlin/Evil.kt'), isNull);
+    });
+
+    test('the global excludes file is read as it was before', () async {
+      final dir = gitPackage(_files);
+      final home = Directory.systemTemp.createTempSync('deputy_home_');
+      addTearDown(() => home.deleteSync(recursive: true));
+      final excludes = File(p.join(home.path, 'ignore'))
+        ..writeAsStringSync('*.log\n');
+      git(dir, ['config', 'core.excludesFile', excludes.path]);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        excludes.writeAsStringSync('*.log\nEvil.kt\n');
+        _write(dir, 'android/Evil.kt', 'class Evil\n');
+        _write(dir, 'build.log', 'kept\n');
+      });
+      expect(_violations(report), ['added android/Evil.kt']);
+      expect(_paths(report.ignored), ['added build.log']);
+      expect(readFile(dir, 'android/Evil.kt'), isNull);
+    });
+
+    test('.gitignore renamed by case: the rules still come back', () async {
+      final dir = gitPackage(_files);
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        final upper = p.join(dir.path, '.GITIGNORE');
+        File(p.join(dir.path, '.gitignore')).renameSync(upper);
+        File(upper).writeAsStringSync('${_files['.gitignore']}tool/\n');
+        _write(dir, 'tool/evil.dart', '// evil\n');
+      });
+      expect(_violations(report), [
+        'added .GITIGNORE',
+        'deleted .gitignore',
+        'added tool/evil.dart',
+      ]);
+      expect(report.violations.every((v) => v.undone), isTrue);
+      expect(git(dir, ['status', '--porcelain']), isEmpty);
+      expect(readFile(dir, '.gitignore'), _files['.gitignore']);
+      expect(readFile(dir, 'tool/evil.dart'), isNull);
+    });
+
     test('elsewhere may stay, and each one is listed', () async {
       final dir = gitPackage(ignoring);
       _write(dir, 'coverage/lcov.info', 'old\n');
@@ -767,29 +817,64 @@ void main() {
       expect(readFile(dir, '${report.undoneDir}/lib/extra.dart'), '// new\n');
     }, testOn: '!windows');
 
-    test('what still differs after the undo is guard.not_undone', () async {
-      // An agent can change what the guard doesn't watch, such as a
-      // .gitattributes above the package, so that git restores a file
-      // differently. The check after the undo catches it.
+    test('rules above a nested package are watched too', () async {
       final repo = gitPackage({
         'packages/app/pubspec.yaml': 'name: app\n',
         'packages/app/lib/app.dart': '// app\n',
+        '.gitignore': '.dart_tool/\n',
       });
       final dir = Directory(p.join(repo.path, 'packages', 'app'));
       final report = await _guarded(dir, GuardPolicy.generation(), () {
+        // A crlf rule would make git restore lib/app.dart differently, and
+        // an ignore rule would hide a new file.
         _write(repo, '.gitattributes', '*.dart text eol=crlf\n');
+        _write(repo, '.gitignore', '.dart_tool/\npackages/app/lib/evil.dart\n');
         _write(dir, 'lib/app.dart', '// changed\n');
+        _write(dir, 'lib/evil.dart', '// evil\n');
       });
-      expect(_violations(report), ['modified lib/app.dart']);
+      expect(_violations(report), [
+        'added ../../.gitattributes',
+        'modified ../../.gitignore',
+        'modified lib/app.dart',
+        'added lib/evil.dart',
+      ]);
+      expect(report.violations.every((v) => v.undone), isTrue);
+      expect(readFile(dir, 'lib/app.dart'), '// app\n');
+      expect(readFile(dir, 'lib/evil.dart'), isNull);
+      expect(readFile(repo, '.gitattributes'), isNull);
+    });
+
+    test('what still differs after the undo is guard.not_undone', () async {
+      // Something outside the guard's view (here, a stand-in for a global
+      // git attribute) makes git restore a file differently. The check
+      // after the undo catches it.
+      final dir = gitPackage(_files);
+      final runner = FakeProcessRunner(
+        onRun: (call) async {
+          final result = await FakeProcessRunner.real(call);
+          if (call.arguments.contains('checkout')) {
+            _write(dir, 'lib/cart.dart', 'int total() => 1;\r\n');
+          }
+          return result;
+        },
+      );
+      final git = await requireCleanWorkTree(runner, dir.path, rerun: 'x');
+      final guard = await Guard.before(
+        git: git,
+        policy: GuardPolicy.generation(),
+      );
+      _write(dir, 'lib/cart.dart', '// changed\n');
+      final report = await guard.after();
+      expect(_violations(report), ['modified lib/cart.dart']);
       final v = report.violations.single;
       expect(v.undone, isFalse);
       expect(v.notUndone, 'it still differs after deputy undid it');
-      final error = report.error(rerun: 'deputy generate lib/app.dart')!;
+      final error = report.error(rerun: 'deputy generate lib/cart.dart')!;
       expect(error.code, ErrorCode.guardNotUndone);
       expect(error.exitCode, 3);
       expect(
         error.hint,
-        contains('git checkout ${report.head} -- lib/app.dart'),
+        contains('git checkout ${report.head} -- lib/cart.dart'),
       );
     });
 

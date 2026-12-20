@@ -713,8 +713,16 @@ get the agent's cost and the violations.
   and a new one is deleted. Everywhere else, a new or changed ignored file may stay: `flutter test`
   writes `.flutter-plugins-dependencies`, for example. Each one kept is listed on stderr and in
   the JSON output (`ignored` per target in `deputy.generate/1`). A new file counts as ignored only
-  by the ignore rules from before the run: deputy asks git after it has put `.gitignore` files
-  and `.git/info/exclude` back, and a new `.gitignore` is always a violation.
+  by the ignore rules from before the run:
+  - deputy asks git (`check-ignore`) only after it has moved new `.gitignore` files aside and put
+    changed ones back, along with `.git/info/exclude`, `.git/config`, and the `.gitignore` and
+    `.gitattributes` files in the directories above a nested package (watched with git's files);
+  - it passes `-c core.excludesFile=<a copy of the global excludes file taken before the run>`,
+    so a line an agent adds to `~/.config/git/ignore` hides nothing;
+  - `.gitignore` and `.gitattributes` match whatever their case (`.GITIGNORE` is the same file
+    on a case-insensitive file system);
+  - after the undo, every new file kept as ignored is checked again, and one no longer ignored is
+    `guard.not_undone`.
 - **Violations.** After the run, any change outside the allowed paths is a violation: a modified,
   new or deleted file, a changed executable bit, a link under the allowed paths that points
   outside them, an index entry that differs (a change staged, or committed and put back, or a
@@ -729,7 +737,9 @@ get the agent's cost and the violations.
      `git update-ref -d` for a new one), then the skip-worktree and assume-unchanged flags set
      during the run are cleared, so git sees and restores those files (one `update-index` call
      per flag: given both, git applies only the last);
-  3. `.gitignore` and `.gitattributes` files;
+  3. `.gitignore` and `.gitattributes` files: new ones are moved aside first (a case-only rename
+     shows as a new file and a deleted one that are the same file), then changed and deleted ones
+     come back;
   4. new paths are moved to `.dart_tool/deputy/undone/<run>/`, keeping their place in the package
      (`lib/x.dart` goes to `<run>/lib/x.dart`), never deleted: a "new" file may be the user's own
      uncommitted work that the agent moved, e.g. from `test/` into `lib/`. An empty directory the

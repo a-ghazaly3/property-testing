@@ -418,6 +418,7 @@ class Guard {
     this._gitFiles,
     this._refs,
     this._location,
+    this._excludes,
   );
 
   /// Takes the snapshot. Call [requireCleanWorkTree] first: the guard
@@ -431,6 +432,15 @@ class Guard {
       throw StateError('The guard needs a commit to restore files from.');
     }
     final location = await git.location();
+    // The global excludes file as it is now: check-ignore reads this copy
+    // after the run, so an agent can't hide a new file by adding to it.
+    final excludes = Directory.systemTemp.createTempSync('deputy_excludes_');
+    final global = await git.globalExcludesFile();
+    File(p.join(excludes.path, 'ignore')).writeAsBytesSync(
+      global != null && File(global).existsSync()
+          ? File(global).readAsBytesSync()
+          : const [],
+    );
     final headState = await git.headState();
     final gitFiles = _GitFiles.take(git.root, git.gitDirectories);
     final ignored = await git.ignoredPaths();
@@ -465,6 +475,7 @@ class Guard {
       gitFiles,
       await git.refs(),
       location,
+      excludes,
     );
   }
 
@@ -479,6 +490,11 @@ class Guard {
   final _GitFiles _gitFiles;
   final Map<String, String> _refs;
   final String _location;
+
+  /// Holds `ignore`, the copy of the global excludes file.
+  final Directory _excludes;
+
+  String get _excludesFile => p.join(_excludes.path, 'ignore');
 
   /// Where new files go, relative to the package root.
   late final String _undoneDir = () {
@@ -501,6 +517,18 @@ class Guard {
   /// Compares the package with the snapshot, undoes every change the policy
   /// doesn't allow, and checks again.
   Future<GuardReport> after() async {
+    try {
+      return await _after();
+    } finally {
+      try {
+        _excludes.deleteSync(recursive: true);
+      } on FileSystemException {
+        // A temporary file: the system cleans it up.
+      }
+    }
+  }
+
+  Future<GuardReport> _after() async {
     final violations = <String, GuardViolation>{};
     void add(GuardViolation v) => violations[v.change.path] = v;
     GuardViolation violation(FileChange change, String? notUndone) =>
@@ -657,7 +685,17 @@ class Guard {
     }
 
     // 3a. `.gitignore` and `.gitattributes` first, so git reads the rules
-    //     from before the run.
+    //     from before the run: new ones go first (a case-only rename shows
+    //     as a new file and a deleted one that are the same file), then
+    //     changed and deleted ones come back.
+    final newControls = [
+      for (final c in delete)
+        if (_isGitControlFile(c.path)) c,
+    ];
+    for (final change in newControls) {
+      add(violation(change, _moveAside(change.path)));
+    }
+    delete.removeWhere(newControls.contains);
     final controls = [
       for (final c in restore)
         if (_isGitControlFile(c.path)) c,
@@ -669,7 +707,9 @@ class Guard {
     }
     // 3b. Delete what's new, before anything is restored in its place: a
     //     directory replaced by a link, or a file by a directory.
-    final ignoredNow = await git.ignoredAmong([for (final c in maybe) c.path]);
+    final ignoredNow = await git.ignoredAmong([
+      for (final c in maybe) c.path,
+    ], excludesFile: _excludesFile);
     for (final change in maybe) {
       (ignoredNow.contains(change.path) ? kept : delete).add(change);
     }
@@ -766,6 +806,23 @@ class Guard {
     }
     for (final name in _refChanges(await git.refs())) {
       stillDiffers(FileChange(name, ChangeKind.modified), ViolationRule.git);
+    }
+    // A new file kept as ignored must still be ignored, now that every rule
+    // is back.
+    final keptNew = [
+      for (final c in kept)
+        if (c.kind == ChangeKind.added && !_before.files.containsKey(c.path))
+          c.path,
+    ];
+    final stillIgnored = await git.ignoredAmong(
+      keptNew,
+      excludesFile: _excludesFile,
+    );
+    for (final path in keptNew) {
+      if (!stillIgnored.contains(path)) {
+        kept.removeWhere((c) => c.path == path);
+        stillDiffers(FileChange(path, ChangeKind.added), _ruleFor(path));
+      }
     }
     final keptPaths = {for (final c in kept) c.path};
     final again = await _Snapshot.take(_root, _ignored, policy.protected);
@@ -960,9 +1017,10 @@ class Guard {
   }
 }
 
-/// Whether [path] holds git rules for the files near it.
+/// Whether [path] holds git rules for the files near it. Case doesn't
+/// matter: on a case-insensitive file system, `.GITIGNORE` is `.gitignore`.
 bool _isGitControlFile(String path) {
-  final name = p.posix.basename(path);
+  final name = p.posix.basename(path).toLowerCase();
   return name == '.gitignore' || name == '.gitattributes';
 }
 

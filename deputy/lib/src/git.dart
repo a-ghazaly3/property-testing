@@ -81,16 +81,24 @@ class GitWorkTree {
       '--git-path',
       'config',
     ], hooksOff: false);
-    final git = GitWorkTree._(
-      processes,
-      root,
-      lines.length > 1 ? lines[1].trim() : '',
-      null,
-      [
-        for (final line in dirs.stdout.split('\n'))
-          if (line.trim().isNotEmpty) p.normalize(p.join(root, line.trim())),
-      ],
-    );
+    final prefix = lines.length > 1 ? lines[1].trim() : '';
+    // The ignore and attribute rules in the directories between the
+    // package and the top level apply to the package's files too.
+    final above = <String>[];
+    var dir = p.normalize(root);
+    for (
+      var i = 0;
+      i < p.posix.split(prefix).length && prefix.isNotEmpty;
+      i++
+    ) {
+      dir = p.dirname(dir);
+      above.addAll([p.join(dir, '.gitignore'), p.join(dir, '.gitattributes')]);
+    }
+    final git = GitWorkTree._(processes, root, prefix, null, [
+      for (final line in dirs.stdout.split('\n'))
+        if (line.trim().isNotEmpty) p.normalize(p.join(root, line.trim())),
+      ...above,
+    ]);
     final head = await git.headState();
     return GitWorkTree._(
       processes,
@@ -115,9 +123,31 @@ class GitWorkTree {
   final String? head;
 
   /// The absolute paths of `.git/hooks`, `.git/info` and `.git/config`
-  /// (wherever the repository keeps them): code there runs during git
-  /// commands, so the guard watches them.
+  /// (wherever the repository keeps them), and of the `.gitignore` and
+  /// `.gitattributes` files in the directories above the package up to the
+  /// top level: code there runs during git commands, and rules there decide
+  /// what git ignores and how it writes files, so the guard watches them.
   final List<String> gitDirectories;
+
+  /// The global excludes file git reads now (`core.excludesFile`, or
+  /// `$XDG_CONFIG_HOME/git/ignore`, or `~/.config/git/ignore`), or null.
+  Future<String?> globalExcludesFile() async {
+    final configured = await _git([
+      'config',
+      '--path',
+      '--get',
+      'core.excludesFile',
+    ], okExitCodes: null);
+    if (configured.exitCode == 0 && configured.stdout.trim().isNotEmpty) {
+      return p.normalize(p.join(root, configured.stdout.trim()));
+    }
+    final env = Platform.environment;
+    final xdg = env['XDG_CONFIG_HOME'] ?? '';
+    final home = env['HOME'] ?? env['USERPROFILE'] ?? '';
+    if (xdg.isNotEmpty) return p.join(xdg, 'git', 'ignore');
+    if (home.isNotEmpty) return p.join(home, '.config', 'git', 'ignore');
+    return null;
+  }
 
   /// Where the repository is (its git directory and common directory, from
   /// `git rev-parse`), and what is at `.git` in the top level of the work
@@ -295,14 +325,24 @@ class GitWorkTree {
     };
   }
 
-  /// Which of [paths] git ignores, by the ignore rules on disk now.
+  /// Which of [paths] git ignores, by the ignore rules on disk now, and
+  /// with [excludesFile] in place of the global excludes file.
   ///
   /// When git can't tell, none of them counts as ignored, so the guard errs
   /// on the side of undoing a change.
-  Future<Set<String>> ignoredAmong(Iterable<String> paths) async {
+  Future<Set<String>> ignoredAmong(
+    Iterable<String> paths, {
+    required String excludesFile,
+  }) async {
     if (paths.isEmpty) return {};
     final result = await _git(
-      ['check-ignore', '-z', '--stdin'],
+      [
+        '-c',
+        'core.excludesFile=$excludesFile',
+        'check-ignore',
+        '-z',
+        '--stdin',
+      ],
       stdin: '${paths.join('\x00')}\x00',
       // check-ignore takes plain paths, and rejects --literal-pathspecs.
       literalPathspecs: false,
