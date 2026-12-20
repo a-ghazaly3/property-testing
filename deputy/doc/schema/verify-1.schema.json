@@ -17,6 +17,7 @@
     "rounds",
     "agentRounds",
     "costUsd",
+    "lock",
     "next"
   ],
   "additionalProperties": false,
@@ -49,6 +50,7 @@
     "rounds": { "$ref": "#/$defs/rounds" },
     "agentRounds": { "$ref": "#/$defs/agentRounds" },
     "costUsd": { "$ref": "#/$defs/costUsd" },
+    "lock": { "$ref": "#/$defs/lock" },
     "next": {
       "description": "The command that runs the verification again, once the errors or the code are fixed, or null when every test passed.",
       "type": ["string", "null"],
@@ -79,7 +81,8 @@
         "agent",
         "rounds",
         "agentRounds",
-        "costUsd"
+        "costUsd",
+        "lock"
       ],
       "additionalProperties": false,
       "properties": {
@@ -92,9 +95,58 @@
         "agent": { "$ref": "#/$defs/agent" },
         "rounds": { "$ref": "#/$defs/rounds" },
         "agentRounds": { "$ref": "#/$defs/agentRounds" },
-        "costUsd": { "$ref": "#/$defs/costUsd" }
+        "costUsd": { "$ref": "#/$defs/costUsd" },
+        "lock": { "$ref": "#/$defs/lock" }
       },
       "allOf": [{ "$ref": "#/$defs/consistent" }]
+    },
+    "lock": {
+      "description": "What verify did with deputy.lock (spec §10.2). A locked property that changed since it failed is a deputy.error/1 document instead (property.changed_after_failure, exit 3).",
+      "type": "object",
+      "required": ["locked", "added", "cleared", "changed"],
+      "additionalProperties": false,
+      "properties": {
+        "locked": {
+          "description": "Every property in deputy.lock after the run, the newly locked included. Changing one needs `deputy approve <id>`.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "file", "name", "seed", "reproduce"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+              "file": { "type": "string", "minLength": 1 },
+              "name": { "type": "string" },
+              "seed": { "type": ["string", "null"] },
+              "reproduce": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "added": {
+          "description": "The ids of the properties that failed for the first time in this run and were locked.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[0-9a-f]{8}$" }
+        },
+        "cleared": {
+          "description": "The locked properties that passed unchanged, also with the seed of their locked failure: the bug is fixed, and their entries were removed.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "file", "name"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+              "file": { "type": "string", "minLength": 1 },
+              "name": { "type": "string" }
+            }
+          }
+        },
+        "changed": {
+          "description": "Always empty here: a changed locked property ends the run with an error. report.json lists them.",
+          "type": "array",
+          "maxItems": 0
+        }
+      }
     },
     "consistent": {
       "description": "Analysis errors stop a run before the tests: then no test ran. A passed or failed run had no compile or load errors.",

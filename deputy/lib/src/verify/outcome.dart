@@ -2,6 +2,7 @@ import '../agents/agent.dart';
 import '../errors.dart';
 import '../guard.dart';
 import 'diagnostics.dart';
+import 'lock.dart';
 import 'test_events.dart';
 
 /// How a `verify` run ended.
@@ -87,7 +88,26 @@ class VerifyOutcome {
     this.roundsUsed = 0,
     this.roundLimit = 0,
     this.agentRounds = const [],
+    this.lock = const LockSummary(),
   });
+
+  /// [this] with [tests], [status] or [lock] replaced.
+  VerifyOutcome copyWith({
+    List<TestOutcome>? tests,
+    VerifyStatus? status,
+    LockSummary? lock,
+  }) => VerifyOutcome(
+    files: files,
+    status: status ?? this.status,
+    tests: tests ?? this.tests,
+    diagnostics: diagnostics,
+    loadErrors: loadErrors,
+    agent: agent,
+    roundsUsed: roundsUsed,
+    roundLimit: roundLimit,
+    agentRounds: agentRounds,
+    lock: lock ?? this.lock,
+  );
 
   /// The test files, relative to the package root.
   final List<String> files;
@@ -119,6 +139,9 @@ class VerifyOutcome {
 
   /// One entry per compile-fix round, in order.
   final List<AgentRound> agentRounds;
+
+  /// What verify did with `deputy.lock` (spec §10.2).
+  final LockSummary lock;
 
   int get exitCode => status.exitCode;
 
@@ -155,6 +178,7 @@ class VerifyOutcome {
     'rounds': {'used': roundsUsed, 'limit': roundLimit},
     'agentRounds': [for (final r in agentRounds) r.toJson()],
     'costUsd': costUsd,
+    'lock': lock.toJson(),
   };
 
   Map<String, int> _totals() {

@@ -14,6 +14,7 @@ import '../output.dart';
 import '../package.dart';
 import 'diagnostics.dart';
 import 'fix_brief.dart';
+import 'lock.dart';
 import 'outcome.dart';
 import 'test_events.dart';
 import 'tools.dart';
@@ -81,9 +82,9 @@ class Verifier {
   final int rounds;
 
   /// Test files that hold a locked property (spec §10.2), which compile-fix
-  /// rounds may not change.
-  ///
-  /// B7 (the property lock): pass the files from `deputy.lock`.
+  /// rounds may not change: [PropertyLock.files] from `deputy.lock`. verify
+  /// reads the lock again itself, so this only needs to be given when the
+  /// caller already read it.
   final Iterable<String> locked;
 
   /// Whether to triage failed properties (`--no-triage` turns it off).
@@ -104,7 +105,8 @@ class Verifier {
   /// Throws a [GuardedRunException] when an agent round breaks the guard
   /// (exit 3) or fails (exit 4), and a `DeputyException` when a tool fails.
   Future<VerifyOutcome> verify() async {
-    final VerifyOutcome outcome;
+    _lockedAtStart = PropertyLock.read(package.root).files;
+    VerifyOutcome outcome;
     try {
       outcome = await _loop();
     } on GuardedRunException {
@@ -113,18 +115,153 @@ class Verifier {
       // before the error ends the run.
       rethrow;
     }
-    // B7 (the property lock): check `outcome.tests` against deputy.lock.
-    // A locked property whose fingerprint changed is
-    // `property.changed_after_failure` (exit 3). Add an entry for each newly
-    // failed property, and drop the entry of a locked property that passed
-    // unchanged.
-    //
+    outcome = await _applyLock(outcome);
+    final lockError = outcome.lock.error();
     // B7 (triage): unless `!triage`, triage `outcome.failures` in one agent
     // call under `GuardPolicy.triage()`.
     //
     // B7 (report): write .dart_tool/deputy/report.md and report.json from
     // `outcome` (spec §6.7).
+    if (lockError != null) throw lockError;
     return outcome;
+  }
+
+  /// Checks [outcome] against `deputy.lock`, updates the lock, and returns
+  /// [outcome] with what changed (spec §10.2):
+  ///
+  /// - a locked property whose fingerprint changed, or that is gone, is a
+  ///   violation ([LockSummary.changed]); the caller throws its error;
+  /// - a property that failed with a counterexample, and isn't locked yet,
+  ///   is locked, with its fingerprint, seed and reproduce string;
+  /// - a locked property that passed unchanged runs again with the seed that
+  ///   failed. When it passes again, the bug is fixed and its entry is
+  ///   removed. When it fails, the first pass was luck: it counts as failed.
+  Future<VerifyOutcome> _applyLock(VerifyOutcome outcome) async {
+    final lock = PropertyLock.read(package.root);
+    TestOutcome? ran(LockEntry e) => outcome.tests
+        .where((t) => t.file == e.file && t.name == e.name)
+        .firstOrNull;
+
+    final changed = <LockViolation>[];
+    final fixed = <LockEntry>[];
+    for (final entry in lock.entries.values) {
+      final test = ran(entry);
+      final current = currentSource(package.root, entry, test: test);
+      if (current == null || current.fingerprint != entry.fingerprint) {
+        changed.add(LockViolation(entry, current));
+      } else if (test?.status == TestStatus.passed) {
+        fixed.add(entry);
+      }
+    }
+
+    final added = <LockEntry>[];
+    for (final test in outcome.tests) {
+      final record = test.record;
+      final file = test.file;
+      if (test.status != TestStatus.failed ||
+          record?.failure == null ||
+          file == null) {
+        continue;
+      }
+      final id = LockEntry.idFor(file, test.name);
+      if (lock.entries.containsKey(id)) continue;
+      final source = sourceToLock(package.root, test);
+      if (source == null) continue;
+      final entry = LockEntry(
+        id: id,
+        file: file,
+        name: test.name,
+        fingerprint: source.fingerprint,
+        source: source.source,
+        wholeFile: source.wholeFile,
+        property: record!.property,
+        kind: record.kind,
+        seed: record.seed,
+        reproduce: record.failure!.reproduce,
+      );
+      lock.entries[id] = entry;
+      added.add(entry);
+    }
+
+    // A changed property ends the run, so nothing is cleared then.
+    final cleared = <LockEntry>[];
+    final tests = List.of(outcome.tests);
+    if (changed.isEmpty) {
+      for (final entry in fixed) {
+        final again = await _replay(entry);
+        if (again == null || again.status == TestStatus.passed) {
+          lock.entries.remove(entry.id);
+          cleared.add(entry);
+          continue;
+        }
+        log(
+          'deputy: "${entry.name}" passed, but failed again with seed '
+          '${entry.seed}, the seed of its locked failure.',
+        );
+        final i = tests.indexWhere(
+          (t) => t.file == entry.file && t.name == entry.name,
+        );
+        tests[i] = again;
+      }
+    }
+
+    if (added.isNotEmpty || cleared.isNotEmpty) {
+      lock.write(package.root);
+      log(
+        [
+          if (added.isNotEmpty)
+            'deputy: locked ${_count(added.length, 'failed property', 'failed properties')} '
+                'in $lockFile.',
+          if (cleared.isNotEmpty)
+            'deputy: removed ${_count(cleared.length, 'fixed property', 'fixed properties')} '
+                'from $lockFile.',
+        ].join(' '),
+      );
+    }
+    final status =
+        outcome.status == VerifyStatus.passed &&
+            tests.any((t) => t.status.fails)
+        ? VerifyStatus.failed
+        : outcome.status;
+    return outcome.copyWith(
+      tests: tests,
+      status: status,
+      lock: LockSummary(
+        locked: [
+          for (final id in lock.entries.keys.toList()..sort())
+            lock.entries[id]!,
+        ],
+        added: added,
+        cleared: cleared,
+        changed: changed,
+      ),
+    );
+  }
+
+  /// Runs [entry]'s property again with the seed of its locked failure, and
+  /// returns how it ended, or null when there's no seed to replay.
+  Future<TestOutcome?> _replay(LockEntry entry) async {
+    final seed = entry.seed;
+    if (seed == null) return null;
+    log(
+      'deputy: "${entry.name}" passed. Running it again with seed $seed, '
+      'the seed of its locked failure.',
+    );
+    final report = await tools.test(
+      [entry.file],
+      rerun: rerun,
+      name: entry.name,
+      seed: seed,
+    );
+    return report.tests.where((t) => t.name == entry.name).firstOrNull ??
+        (throw DeputyException(
+          ErrorCode.toolFailed,
+          'deputy ran "${entry.name}" in ${entry.file} again with seed '
+          '$seed, and it didn\'t run.',
+          hint:
+              'Run `${package.tool} test ${entry.file}` yourself to see '
+              'why, then run `$rerun` again.',
+        ));
   }
 
   Future<VerifyOutcome> _loop() async {
@@ -329,7 +466,10 @@ class Verifier {
 
   /// The test files no compile-fix round may change: [locked], and the files
   /// of properties that failed in an earlier round of this run.
-  Set<String> get _locked => {...locked, ..._failedInLoop};
+  Set<String> get _locked => {...locked, ..._lockedAtStart, ..._failedInLoop};
+
+  /// The files in `deputy.lock` when [verify] started.
+  Set<String> _lockedAtStart = const {};
 
   /// Files of properties that ran and failed during the loop, while another
   /// file failed to load.
@@ -354,4 +494,5 @@ class Verifier {
   );
 }
 
-String _count(int n, String noun) => n == 1 ? '1 $noun' : '$n ${noun}s';
+String _count(int n, String noun, [String? nouns]) =>
+    n == 1 ? '1 $noun' : '$n ${nouns ?? '${noun}s'}';

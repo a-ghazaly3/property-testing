@@ -100,7 +100,13 @@
       "limit": 3
     },
     "agentRounds": [],
-    "costUsd": null
+    "costUsd": null,
+    "lock": {
+      "locked": [],
+      "added": [],
+      "cleared": [],
+      "changed": []
+    }
   },
   "costUsd": null,
   "next": null

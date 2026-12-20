@@ -224,9 +224,15 @@ class VerifyTools {
   /// Throws `tool.timed_out` when the run takes too long, naming the tests
   /// still running; `verify.no_tests` when the files declare no tests; and
   /// `tool.failed` when the runner stopped without finishing.
+  ///
+  /// With [name], only the test with that full name runs, and [seed] sets
+  /// `SHERIFF_SEED`: how verify replays a locked property's failing run
+  /// (spec §10.2).
   Future<TestRunReport> test(
     List<String> files, {
     required String rerun,
+    String? name,
+    String? seed,
   }) async {
     final arguments = [
       'test',
@@ -235,17 +241,19 @@ class VerifyTools {
         '--reporter',
         'json',
         '--dart-define=SHERIFF_REPORT=json',
+        if (seed != null) '--dart-define=SHERIFF_SEED=$seed',
       ] else ...[
         '--reporter',
         'json',
       ],
+      if (name != null) ...['--name', '^${RegExp.escape(name)}\$'],
       ...files,
     ];
     final result = await _run(
       package.tool,
       arguments,
       timeout: timeouts.test,
-      environment: const {'SHERIFF_REPORT': 'json'},
+      environment: {'SHERIFF_REPORT': 'json', 'SHERIFF_SEED': ?seed},
     );
     final report = parseTestEvents(result.stdout, packageRoot: package.root);
     final command = '${package.tool} test ${files.join(' ')}';

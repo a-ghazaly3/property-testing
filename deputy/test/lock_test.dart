@@ -1,0 +1,503 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:deputy/src/host.dart';
+import 'package:deputy/src/verify/lock.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+import 'support.dart';
+
+void main() {
+  group('findProperty', () {
+    final codec = _fixture('codec');
+
+    test('finds a property by its groups and description', () {
+      final found = findProperty(
+        codec,
+        name: 'encode and decode decode undoes encode',
+      )!;
+      expect(found.source, startsWith('forAll1(\n'));
+      expect(found.source, endsWith(')'));
+      expect(found.wholeFile, isFalse);
+      expect(found.fingerprint, hasLength(64));
+    });
+
+    test('finds a property by its line when its name isn\'t a plain '
+        'string', () {
+      final interpolated = codec.replaceFirst(
+        "'decode undoes encode'",
+        "'decode undoes \${'encode'}'",
+      );
+      const name = 'encode and decode decode undoes encode';
+      expect(findProperty(interpolated, name: name), isNull);
+      final found = findProperty(interpolated, name: name, line: 10)!;
+      expect(found.source, startsWith('forAll1('));
+      // A plain name that differs is another property, whatever the line.
+      expect(findProperty(codec, name: 'something else', line: 10), isNull);
+    });
+
+    test('ignores formatting and comments', () {
+      final before = findProperty(
+        codec,
+        name: 'encode and decode decode undoes encode',
+      )!;
+      final reformatted = codec
+          .replaceFirst(
+            '      (xs) {\n',
+            '      // a comment\n      (xs)    {\n\n',
+          )
+          .replaceFirst("labels: ['xs'],", "labels: [\n'xs'],");
+      final after = findProperty(
+        reformatted,
+        name: 'encode and decode decode undoes encode',
+      )!;
+      expect(after.source, isNot(before.source));
+      expect(after.fingerprint, before.fingerprint);
+    });
+
+    test('changes when the property changes', () {
+      final before = findProperty(
+        codec,
+        name: 'encode and decode decode undoes encode',
+      )!;
+      final after = findProperty(
+        codec.replaceFirst('lists(integers())', 'lists(integers(min: 0))'),
+        name: 'encode and decode decode undoes encode',
+      )!;
+      expect(after.fingerprint, isNot(before.fingerprint));
+    });
+
+    test('covers the declarations a stateful property uses', () {
+      final counter = _fixture('counter');
+      const name = 'Counter add and reset match a plain running sum';
+      final before = findProperty(counter, name: name)!;
+      expect(before.source, contains('class CounterBehaviour'));
+      // Weakening an invariant in the behaviour changes the fingerprint,
+      // though the stateful(...) call stays the same.
+      final weakened = counter.replaceFirst(
+        '(model, sut) => expect(sut.value, model.value)',
+        '(model, sut) {}',
+      );
+      expect(weakened, isNot(counter));
+      expect(
+        findProperty(weakened, name: name)!.fingerprint,
+        isNot(before.fingerprint),
+      );
+    });
+  });
+
+  group('verify', () {
+    test('locks each failed property, with its seed and reproduce '
+        'string', () async {
+      final dir = _cart();
+      final run = await _verify(dir, [('failing', 1)]);
+
+      expect(run.exitCode, 1, reason: run.stderr);
+      final lock = _lock(dir);
+      expect(lock['schema'], 'deputy.lock/1');
+      final entries = (lock['properties']! as Map).values
+          .cast<Map<String, Object?>>();
+      expect(entries.map((e) => e['file']), unorderedEquals(_files));
+      final codec = entries.singleWhere(
+        (e) => e['file'] == 'properties/codec_test.dart',
+      );
+      expect(codec['name'], 'encode and decode decode undoes encode');
+      expect(codec['seed'], '00000396');
+      expect(codec['reproduce'], 'sheriff1:AgABAQ');
+      expect(codec['scope'], 'property');
+      expect(codec['source'], startsWith('forAll1('));
+      final json = run.json['lock']! as Map<String, Object?>;
+      expect(json['added'], hasLength(4));
+      expect(json['locked'], hasLength(4));
+      expect(run.stderr, contains('locked 4 failed properties'));
+    });
+
+    test('a changed locked property exits 3, and the hint names '
+        '`deputy approve`', () async {
+      final dir = _cart();
+      await _verify(dir, [('failing', 1)]);
+      final id = _idOf(dir, 'properties/codec_test.dart');
+      final lockBefore = readFile(dir, 'deputy.lock');
+      writeFiles(dir, {
+        'properties/codec_test.dart': _fixture(
+          'codec',
+        ).replaceFirst('lists(integers())', 'lists(integers(min: 0))'),
+      });
+
+      final run = await _verify(dir, [('failing', 1)]);
+      expect(run.exitCode, 3, reason: run.stderr);
+      expect(run.error['code'], 'property.changed_after_failure');
+      expect(run.error['message'], contains('(id $id) changed'));
+      expect(run.error['hint'], contains('`deputy approve $id`'));
+      expect(
+        run.error['hint'],
+        contains('git checkout -- properties/codec_test.dart'),
+      );
+      expect(readFile(dir, 'deputy.lock'), lockBefore);
+    });
+
+    test('a reformatted locked property is not a change', () async {
+      final dir = _cart();
+      await _verify(dir, [('failing', 1)]);
+      writeFiles(dir, {
+        'properties/codec_test.dart': _fixture(
+          'codec',
+        ).replaceFirst('(xs) {', '// still the same\n(xs)   {'),
+      });
+      final run = await _verify(dir, [('failing', 1)]);
+      expect(run.exitCode, 1, reason: run.stderr);
+      expect((run.json['lock']! as Map)['added'], isEmpty);
+    });
+
+    test('a removed or renamed locked property exits 3', () async {
+      final dir = _cart();
+      await _verify(dir, [('failing', 1)]);
+      writeFiles(dir, {
+        'properties/codec_test.dart': _fixture(
+          'codec',
+        ).replaceFirst("'decode undoes encode'", "'decode mostly undoes'"),
+      });
+      final run = await _verify(dir, [('failing', 1)]);
+      expect(run.exitCode, 3);
+      expect(run.error['message'], contains('was removed or renamed'));
+    });
+
+    test('a fixed bug clears its entry, once it also passes with the '
+        'locked seed', () async {
+      final dir = _cart();
+      await _verify(dir, [('failing', 1)]);
+      final id = _idOf(dir, 'properties/codec_test.dart');
+      final tools = FakeTools(
+        dir,
+        testOutputs: [
+          _stream(dir, _codecPasses),
+          _stream(dir, [_codec]),
+        ],
+      );
+      final run = await deputy(
+        ['verify', 'properties/codec_test.dart', '--json'],
+        directory: dir.path,
+        processes: tools.runner,
+      );
+
+      expect(run.exitCode, 0, reason: run.stderr);
+      final replay = tools.runner.calls.last;
+      expect(replay.arguments, [
+        'test',
+        '--reporter',
+        'json',
+        '--name',
+        r'^encode and decode decode undoes encode$',
+        'properties/codec_test.dart',
+      ]);
+      expect(replay.environment, {
+        'SHERIFF_REPORT': 'json',
+        'SHERIFF_SEED': '00000396',
+      });
+      final lock = run.json['lock']! as Map<String, Object?>;
+      expect(lock['cleared'], [
+        {
+          'id': id,
+          'file': 'properties/codec_test.dart',
+          'name': 'encode and decode decode undoes encode',
+        },
+      ]);
+      expect(lock['locked'], hasLength(3));
+      expect(_lock(dir)['properties'], isNot(contains(id)));
+    });
+
+    test('a locked property that passes by luck, and fails with the locked '
+        'seed, stays locked and fails the run', () async {
+      final dir = _cart();
+      await _verify(dir, [('failing', 1)]);
+      final id = _idOf(dir, 'properties/codec_test.dart');
+      final tools = FakeTools(
+        dir,
+        testOutputs: [
+          _stream(dir, _codecPasses),
+          _stream(dir, [_codec.failing()], exitCode: 1),
+        ],
+      );
+      final run = await deputy(
+        ['verify', 'properties/codec_test.dart', '--json'],
+        directory: dir.path,
+        processes: tools.runner,
+      );
+
+      expect(run.exitCode, 1, reason: run.stderr);
+      expect(run.json['status'], 'failed');
+      expect(run.stderr, contains('failed again with seed 00000396'));
+      expect((run.json['lock']! as Map)['cleared'], isEmpty);
+      expect(_lock(dir)['properties'], contains(id));
+    });
+
+    test('the last fixed bug deletes deputy.lock', () async {
+      final dir = _cart();
+      writeFiles(dir, {'properties/codec_test.dart': _fixture('codec')});
+      await _verify(
+        dir,
+        [('failing', 1)],
+        args: ['properties/codec_test.dart'],
+      );
+      // Only the codec ran, but the stream locks all four; keep the codec.
+      final lock = _lock(dir);
+      final properties = lock['properties']! as Map<String, Object?>;
+      properties.removeWhere(
+        (_, e) => (e! as Map)['file'] != 'properties/codec_test.dart',
+      );
+      writeFiles(dir, {'deputy.lock': jsonEncode(lock)});
+
+      await deputy(
+        ['verify', 'properties/codec_test.dart', '--json'],
+        directory: dir.path,
+        processes: FakeTools(
+          dir,
+          testOutputs: [
+            _stream(dir, _codecPasses),
+            _stream(dir, [_codec]),
+          ],
+        ).runner,
+      );
+      expect(readFile(dir, 'deputy.lock'), isNull);
+    });
+
+    test('a compile-fix round may not change a locked test file, and its '
+        'brief says so', () async {
+      final codec = _fixture('codec');
+      const name = 'encode and decode decode undoes encode';
+      final source = findProperty(codec, name: name)!;
+      const file = 'test/sheriff/codec_test.dart';
+      final lock = PropertyLock({
+        LockEntry.idFor(file, name): LockEntry(
+          id: LockEntry.idFor(file, name),
+          file: file,
+          name: name,
+          fingerprint: source.fingerprint,
+          source: source.source,
+          seed: '00000396',
+        ),
+      });
+      final dir = gitPackage({
+        file: codec,
+        'test/sheriff/other_test.dart': 'void main() {}\n',
+        '.gitignore': '.dart_tool/\n',
+      }, deputyYaml: 'agent: custom\ncommand: fake-agent {brief} {project}\n');
+      lock.write(dir.path);
+      git(dir, ['add', '-A']);
+      git(dir, ['commit', '-q', '-m', 'lock']);
+
+      final run = await deputy(
+        ['verify', 'test/sheriff', '--agent', 'custom', '--json'],
+        directory: dir.path,
+        processes: FakeTools(
+          dir,
+          analyses: [
+            (
+              'ERROR|COMPILE_TIME_ERROR|UNDEFINED_IDENTIFIER|{root}/'
+                  'test/sheriff/other_test.dart|1|1|1|Undefined name.',
+              3,
+            ),
+          ],
+          agent: (call) async {
+            writeFiles(Directory(call.arguments.last), {
+              file: '// weakened\nvoid main() {}\n',
+            });
+            return const ProcessOutput(0, stdout: 'Fixed.\n');
+          },
+        ).runner,
+      );
+      expect(run.exitCode, 3, reason: run.stderr);
+      expect(run.error['code'], 'guard.protected_file');
+      expect(readFile(dir, file), codec);
+      expect(
+        readFile(dir, '.dart_tool/deputy/briefs/verify-round-1.md'),
+        contains('`$file`'),
+      );
+    });
+
+    test('a hand-edited deputy.lock is lock.invalid', () async {
+      final dir = _cart();
+      writeFiles(dir, {'deputy.lock': 'locked: []\n'});
+      final run = await _verify(dir, [('failing', 1)]);
+      expect(run.exitCode, 3);
+      expect(run.error['code'], 'lock.invalid');
+      expect(run.error['hint'], contains('git checkout -- deputy.lock'));
+    });
+  });
+}
+
+const _files = [
+  'properties/cart_test.dart',
+  'properties/codec_test.dart',
+  'properties/counter_test.dart',
+  'properties/discount_test.dart',
+];
+
+/// The prepared property [name] from examples/cart, as recorded.
+String _fixture(String name) => File(
+  p.join('test', 'fixtures', 'verify', 'properties', '${name}_test.dart.txt'),
+).readAsStringSync();
+
+/// A package with examples/cart's four prepared properties.
+Directory _cart() {
+  final dir = package(dartPubspec);
+  writeFiles(dir, {
+    for (final name in ['cart', 'codec', 'counter', 'discount'])
+      'properties/${name}_test.dart': _fixture(name),
+  });
+  return dir;
+}
+
+Future<Run> _verify(
+  Directory dir,
+  List<(String, int)> tests, {
+  List<String> args = const ['properties'],
+}) => deputy(
+  ['verify', ...args, '--json'],
+  directory: dir.path,
+  processes: FakeTools(dir, tests: tests).runner,
+);
+
+Map<String, Object?> _lock(Directory dir) =>
+    jsonDecode(readFile(dir, 'deputy.lock')!) as Map<String, Object?>;
+
+String _idOf(Directory dir, String file) =>
+    (_lock(dir)['properties']! as Map<String, Object?>).entries
+        .singleWhere((e) => (e.value! as Map)['file'] == file)
+        .key;
+
+/// One property in a made-up test-event stream.
+class _Property {
+  const _Property(
+    this.file,
+    this.groups,
+    this.description,
+    this.line, {
+    this.failed = false,
+  });
+
+  final String file;
+  final String groups;
+  final String description;
+  final int line;
+  final bool failed;
+
+  String get name => '$groups $description';
+
+  _Property failing() =>
+      _Property(file, groups, description, line, failed: true);
+}
+
+const _codec = _Property(
+  'properties/codec_test.dart',
+  'encode and decode',
+  'decode undoes encode',
+  10,
+);
+
+/// The codec property passing with a seed other than the locked one.
+const _codecPasses = [_codec];
+
+/// A `dart test --reporter json` stream in which [properties] ran.
+ProcessOutput _stream(
+  Directory dir,
+  List<_Property> properties, {
+  int exitCode = 0,
+}) {
+  final root = p.normalize(dir.path);
+  final events = <Map<String, Object?>>[
+    {'protocolVersion': '0.1.2', 'type': 'start', 'time': 0},
+  ];
+  var id = 0;
+  for (final prop in properties) {
+    final suite = id++;
+    events
+      ..add({
+        'suite': {'id': suite, 'platform': 'vm', 'path': prop.file},
+        'type': 'suite',
+      })
+      ..add({
+        'test': {
+          'id': id,
+          'name': 'loading ${prop.file}',
+          'suiteID': suite,
+          'groupIDs': [],
+          'line': null,
+          'url': null,
+        },
+        'type': 'testStart',
+      })
+      ..add({
+        'testID': id,
+        'result': 'success',
+        'hidden': true,
+        'type': 'testDone',
+      });
+    final test = ++id;
+    id++;
+    final record = {
+      'schema': 1,
+      'property': prop.description,
+      'kind': 'forAll',
+      'status': prop.failed ? 'failed' : 'passed',
+      'verdict': prop.failed ? null : 'tested',
+      'wording': prop.failed
+          ? null
+          : 'held on 100 random cases (seed 00000396). With 95% confidence, '
+                'fewer than 3.0% of generated inputs break it.',
+      'evidence': {
+        'cases': prop.failed ? 0 : 100,
+        'invalid': 0,
+        'seed': '00000396',
+        'platform': 'vm',
+        'exhaustive': null,
+      },
+      'failure': prop.failed
+          ? {
+              'error': 'Expected: [-1] Actual: [1]',
+              'errorType': 'TestFailure',
+              'counterexample': [
+                {'label': 'xs', 'value': '[-1]'},
+              ],
+              'steps': null,
+              'notes': [],
+              'casesBeforeFailure': 1,
+              'shrinks': 3,
+              'reproduce': 'sheriff1:AgABAQ',
+            }
+          : null,
+      'statistics': {'collect': {}, 'classify': {}, 'cover': []},
+      'healthCheck': null,
+    };
+    events
+      ..add({
+        'test': {
+          'id': test,
+          'name': prop.name,
+          'suiteID': suite,
+          'groupIDs': [],
+          'line': 408,
+          'url': 'package:sheriff/src/api/property.dart',
+          'root_line': prop.line,
+          'root_column': 5,
+          'root_url': 'file://$root/${prop.file}',
+        },
+        'type': 'testStart',
+      })
+      ..add({
+        'testID': test,
+        'messageType': 'print',
+        'message': 'SHERIFF/1 ${jsonEncode(record)}',
+        'type': 'print',
+      })
+      ..add({
+        'testID': test,
+        'result': prop.failed ? 'failure' : 'success',
+        'hidden': false,
+        'type': 'testDone',
+      });
+  }
+  events.add({'success': exitCode == 0, 'type': 'done'});
+  return ProcessOutput(exitCode, stdout: events.map(jsonEncode).join('\n'));
+}

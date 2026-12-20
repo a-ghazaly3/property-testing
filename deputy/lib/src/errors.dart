@@ -151,6 +151,21 @@ enum ErrorCode {
   /// may have planted. deputy won't write through it.
   guardLinkPlanted('guard.link_planted', ExitCodes.violation),
 
+  /// A property in `deputy.lock` changed, or was removed or renamed, since
+  /// it failed. A person must review the change and run `deputy approve`
+  /// with its id.
+  propertyChangedAfterFailure(
+    'property.changed_after_failure',
+    ExitCodes.violation,
+  ),
+
+  /// `deputy.lock` isn't a property lock deputy can read: someone edited it
+  /// by hand.
+  lockInvalid('lock.invalid', ExitCodes.violation),
+
+  /// `deputy approve` was given an id that isn't in `deputy.lock`.
+  lockUnknownId('lock.unknown_id', ExitCodes.usage),
+
   /// A bug in deputy.
   internalError('internal.error', ExitCodes.internal);
 

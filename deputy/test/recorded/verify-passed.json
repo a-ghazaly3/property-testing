@@ -74,5 +74,11 @@
   },
   "agentRounds": [],
   "costUsd": null,
+  "lock": {
+    "locked": [],
+    "added": [],
+    "cleared": [],
+    "changed": []
+  },
   "next": null
 }

@@ -13,6 +13,7 @@ import '../guard.dart';
 import '../output.dart';
 import '../package.dart';
 import '../scan/targets.dart';
+import '../verify/lock.dart';
 import '../verify/outcome.dart';
 import '../verify/tools.dart';
 import '../verify/verifier.dart';
@@ -108,6 +109,8 @@ class GenerateCommand extends DeputyCommand {
             rerun: rerun,
           );
     if (git != null) VerifyTools.requireLockfile(package, rerun: rerun);
+    // A test file with a locked property is protected (spec §10.2).
+    final locked = PropertyLock.read(package.root).files;
 
     final results = <TargetResult>[];
     for (final target in targets) {
@@ -140,7 +143,7 @@ class GenerateCommand extends DeputyCommand {
       final (:run, :report) = await runGuarded(
         agent: agent,
         git: git,
-        policy: GuardPolicy.generation(),
+        policy: GuardPolicy.generation(locked: locked),
         briefPath: briefFile.path,
         target: target,
         rerun: rerun,
@@ -186,6 +189,7 @@ class GenerateCommand extends DeputyCommand {
       agent: agent,
       git: git,
       rounds: rounds,
+      locked: locked,
       interrupts: host.interrupts,
     ).verify();
     return GenerateResult(

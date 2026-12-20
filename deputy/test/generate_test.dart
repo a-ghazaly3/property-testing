@@ -634,14 +634,14 @@ Next: give each brief to your agent. It may write only under test/. Then run `de
 
     test('a changed deputy.lock is not uncommitted work', () async {
       final dir = _package();
-      writeFiles(dir, {'deputy.lock': 'locked: []\n'});
+      writeFiles(dir, {'deputy.lock': _emptyLock});
       final run = await deputy(
         ['generate', 'lib/cart.dart', '--json'],
         directory: dir.path,
         processes: _agent({'test/sheriff/cart_test.dart': 'void main() {}\n'}),
       );
       expect(run.exitCode, 0);
-      expect(readFile(dir, 'deputy.lock'), 'locked: []\n');
+      expect(readFile(dir, 'deputy.lock'), _emptyLock);
     });
 
     test('no git work tree', () async {
@@ -695,3 +695,5 @@ Next: give each brief to your agent. It may write only under test/. Then run `de
     expect(briefPath('lib/src/cart.dart'), '.dart_tool/deputy/briefs/cart.md');
   });
 }
+
+const _emptyLock = '{"schema": "deputy.lock/1", "properties": {}}\n';

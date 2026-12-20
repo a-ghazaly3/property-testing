@@ -64,5 +64,11 @@
     }
   ],
   "costUsd": null,
+  "lock": {
+    "locked": [],
+    "added": [],
+    "cleared": [],
+    "changed": []
+  },
   "next": "deputy verify --agent custom --rounds 1"
 }
