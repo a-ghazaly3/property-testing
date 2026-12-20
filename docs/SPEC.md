@@ -706,11 +706,13 @@ get the agent's cost and the violations.
     by size, mode and times): anything new or changed in them is deleted, and the tools rebuild
     it. The count is logged.
   - The rest of `.dart_tool/` (deputy's own files, other tools' caches) is outside the guard.
-  - `pubspec.lock` is watched even when git ignores it.
+  - `pubspec.lock` is watched even when git ignores it (libraries often do), since `verify` runs
+    `pub get --enforce-lockfile` after an agent run (§6.7) and would trust a tampered lock.
 - **Files git ignores.** In `lib/`, `bin/` and `hook/`, and in the root files `pubspec.yaml`,
-  `pubspec_overrides.yaml`, `analysis_options.yaml`, `dart_test.yaml` and `build.yaml`, an ignored
+  `pubspec.lock`, `pubspec_overrides.yaml`, `analysis_options.yaml`, `dart_test.yaml` and
+  `build.yaml`, an ignored
   file is watched like any other: a changed one comes back from a copy deputy took before the run,
-  and a new one is deleted. Everywhere else, a new or changed ignored file may stay: `flutter test`
+  and a new one is moved aside (below). Everywhere else, a new or changed ignored file may stay: `flutter test`
   writes `.flutter-plugins-dependencies`, for example. Each one kept is listed on stderr and in
   the JSON output (`ignored` per target in `deputy.generate/1`). A new file counts as ignored only
   by the ignore rules from before the run:

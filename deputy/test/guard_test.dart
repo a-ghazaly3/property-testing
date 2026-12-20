@@ -680,6 +680,27 @@ void main() {
       expect(readFile(dir, 'pubspec.lock'), 'packages: {}\n');
     });
 
+    test(
+      'an ignored pubspec.lock the agent adds or deletes is undone',
+      () async {
+        final added = gitPackage({..._files, '.gitignore': 'pubspec.lock\n'});
+        var report = await _guarded(added, GuardPolicy.generation(), () {
+          _write(added, 'pubspec.lock', 'packages: {shadow: {}}\n');
+        });
+        expect(_violations(report), ['added pubspec.lock']);
+        expect(report.ignored, isEmpty);
+        expect(readFile(added, 'pubspec.lock'), isNull);
+
+        final deleted = gitPackage({..._files, '.gitignore': 'pubspec.lock\n'});
+        _write(deleted, 'pubspec.lock', 'packages: {}\n');
+        report = await _guarded(deleted, GuardPolicy.generation(), () {
+          _delete(deleted, 'pubspec.lock');
+        });
+        expect(_violations(report), ['deleted pubspec.lock']);
+        expect(readFile(deleted, 'pubspec.lock'), 'packages: {}\n');
+      },
+    );
+
     test('.git and .dart_tool below the root are ordinary paths', () async {
       final dir = gitPackage(_files);
       final report = await _guarded(dir, GuardPolicy.generation(), () {
