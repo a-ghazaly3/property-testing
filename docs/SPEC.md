@@ -516,10 +516,10 @@ deputy prove    <test file>...      (stretch)
 ```
 
 Every command takes `--json` (§10.2). Exit codes: 0 means everything ran and passed, 1 means a
-property failed (a bug was reported), 2 means the agent didn't produce compiling tests within
-`rounds`, 3 means a guard or lock violation, 4 means a blocking problem in the setup (`doctor`
-found one, or a command hit one: no package, a missing SDK, a tool deputy ran failed), 64 means
-a usage error (the command line or `deputy.yaml` is wrong, or the command can't run that way:
+property failed (a bug was reported), 2 means the tests don't compile or load (with `--agent`,
+the agent didn't fix them within `rounds`), 3 means a guard or lock violation, 4 means a
+blocking problem in the setup (`doctor` found one, or a command hit one: no package, a missing
+SDK, a tool deputy ran failed or ran past its timeout), 64 means a usage error (the command line or `deputy.yaml` is wrong, or the command can't run that way:
 not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
 
 - **Installing deputy** (D29): `dart pub global activate --source git
@@ -528,7 +528,9 @@ not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
 
 - **Flutter packages.** deputy treats a package as a Flutter package when its pubspec depends on
   the `flutter` SDK. It then runs `flutter pub`, `flutter analyze` and `flutter test` in place of
-  the `dart` commands. `flutter test` also gets `--dart-define=SHERIFF_REPORT=json`.
+  the `dart` commands. `flutter test` also gets `--dart-define=SHERIFF_REPORT=json`. `flutter
+  analyze` has no machine format, so deputy reads its text lines (`error • <message> •
+  <file>:<line>:<column> • <code>`). Formatting always uses `dart format`, which Flutter ships.
 - **`init`** writes `deputy.yaml`, adds sheriff as a git dev-dependency (D24), and with `--skills`
   installs the skills (§10.3). Running it again changes nothing that's already set up:
   `dart pub add 'dev:sheriff@{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"v0.1.0"}}'`.
@@ -537,12 +539,12 @@ not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
   it. init never changes an existing `deputy.yaml` or sheriff dependency: when `--agent` or an
   explicit `--ref` asks for something else, it fails with `init.agent_differs` or
   `init.sheriff_differs`, and the hint gives the command that makes the change.
-- **Preconditions.** `generate` and `verify` need a git work tree with no uncommitted changes
-  outside `test/`, so the guard can always restore a file. Untracked files count, staged changes
+- **Preconditions.** `generate` and `verify --agent` need a git work tree with no uncommitted
+  changes outside `test/`, so the guard can always restore a file. Untracked files count, staged changes
   count (a staged rename counts its source path too), and so does a repository with no commit
   yet. Paths the guard skips (§6.6) and `deputy.lock` don't. The package may sit anywhere in the
-  repository; only its own files are checked. `generate --agent print` runs no agent, so it needs
-  no git. Errors: `git.no_work_tree` and `git.uncommitted_changes` (exit 4). The hint says to
+  repository; only its own files are checked. `generate --agent print`, `verify` without
+  `--agent` and `verify --agent print` run no agent, so they need no git. Errors: `git.no_work_tree` and `git.uncommitted_changes` (exit 4). The hint says to
   review the changes with `git status` and `git diff`, commit only one's own, and drop what an
   earlier agent run left (`git restore --staged --worktree --source=HEAD -- <path>`, which also
   drops a staged change); it never suggests committing or stashing everything. Files in the
@@ -824,6 +826,48 @@ triage every failed property in one agent call (unless --no-triage)
 write the report
 ```
 
+- **Test files.** Each argument is a test file or a directory, which stands for the `_test.dart`
+  files under it (skipping hidden directories, `build/` and nested packages). Without arguments,
+  verify runs the `_test.dart` files under `tests` from `deputy.yaml`. No test files, or files
+  that declare no tests (`dart test` exits with 79), is `verify.no_tests` (exit 64). With
+  `--agent`, every file must be under `test/`, the only place a compile-fix round may change.
+- **Exit codes.** 0 when every test passed, 1 when a test failed (a property, or a plain `test`
+  in the files), and 2 when the tests don't compile or load: without `--agent` at once, with it
+  once the errors outlast `rounds`. `rounds` counts agent calls, so `--rounds 0` calls none.
+- **Rounds.** Each round writes a brief, `.dart_tool/deputy/briefs/verify-round-<n>.md`, with the
+  errors, the test files and the rules (only `test/`, never `deputy.lock` or a locked file,
+  don't weaken a property), and runs the agent through `runGuarded` with
+  `GuardPolicy.compileFix(locked: …)`. `--agent print` writes the first brief and stops (exit 2).
+  `generate` runs this loop, with its agent and `rounds`, on the test files its agents wrote.
+- **A clean test run.** Before each test run, with `--agent` or without, verify deletes
+  `.dart_tool/pub/` (it holds the snapshot `dart test` runs from) and `.dart_tool/test/` (compiled
+  tests), then runs `<tool> pub get --enforce-lockfile`, so the tests resolve from `pubspec.lock`
+  and not from anything an agent left in `.dart_tool/`. A lock file that doesn't match is
+  `tool.failed` (exit 4). With `--agent`, verify also checks the clean-work-tree precondition
+  (§6.1) again first. In a pub workspace, the workspace root's `.dart_tool/` is outside the
+  package and outside this step (§6.6).
+- **Reading the test events.** deputy reads one JSON event per line, skipping other lines,
+  unknown event types and unknown keys, and reads `SHERIFF/1` records the same way (§4.2).
+  - A test's file and line are `root_url` and `root_line` when the event has them, and otherwise
+    `url` and `line`: `root_url` is there only when the first stack frame isn't in the suite file,
+    so a plain `test` has none. Flutter names suites by absolute path.
+  - Load and compile errors arrive as `error` events on the runner's `loading <file>` test (no
+    group), with exit code 1 like a failed test. deputy lists them as load errors, never as
+    failed tests, and they go to the agent like analysis errors. In Flutter, a compile error in
+    one file can also fail another file's loading test.
+  - A property's status is its record's (`passed`, `failed`, `healthCheck`); a property that held
+    in a test that still failed counts as failed. A test with no `testDone` didn't finish.
+- **Timeouts.** Every tool verify runs has one, and is stopped (SIGTERM, then SIGKILL) when it
+  runs past it: `dart format` 2 minutes, analyze and `pub get` 5, the tests 30. That is
+  `tool.timed_out` (exit 4), and for the tests the message names the tests still running.
+- **`--json`** prints `deputy.verify/1`: the files, the status (`passed`, `failed`,
+  `compile-errors`), each test with its id, name, file, line, status and, for a property, the
+  record's description, kind, verdict, wording, cases, seed, failure (counterexample, steps,
+  step failure, notes, counts, reproduce string) and health check; the totals; the analysis and
+  load errors; the agent, the rounds used and allowed, each round's brief, run and guard report;
+  the cost; and the command to run next. `deputy.generate/1` embeds the same fields as `verify`.
+  `VerifyOutcome` in `deputy/lib/src/verify/outcome.dart` holds the same, with each property's
+  parsed record, for the lock, triage and the report (B7).
 - **Triage contract.** The agent writes `.dart_tool/deputy/triage.json`:
   `[{"testId", "property", "classification": "bug" | "wrong-property", "reason", "proposedEdit"}]`,
   where `proposedEdit` is a unified diff, or `null`.
