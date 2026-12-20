@@ -197,10 +197,10 @@ List<String> verifyLines(VerifyOutcome outcome, Style style) {
     };
     lines.add('$label ${style.bold(t.name)}$where');
     final record = t.record;
-    if (record == null) {
+    if (record == null || record.failure == null) {
       if (t.status.fails) lines.addAll(_indented(t.errors.join('\n'), 2));
-      continue;
     }
+    if (record == null) continue;
     if (t.status == TestStatus.passed && record.wording != null) {
       lines.add('  ${record.wording}');
     }

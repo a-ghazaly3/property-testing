@@ -148,6 +148,57 @@ void main() {
       expect(codec['reproduce'], 'sheriff1:AgABAQ');
     });
 
+    test('a test that fails after it completed exits 1', () async {
+      final dir = package(dartPubspec);
+      writeFiles(dir, {'test/sheriff/late_test.dart': _testFile});
+      final tools = FakeTools(dir, tests: [('late', 1)]);
+      final run = await deputy(
+        ['verify', '--json'],
+        directory: dir.path,
+        processes: tools.runner,
+      );
+
+      expect(run.exitCode, 1, reason: run.stderr);
+      expect(run.json['status'], 'failed');
+      final tests = (run.json['tests']! as List).cast<Map<String, Object?>>();
+      expect(tests.map((t) => t['status']), ['failed', 'failed', 'passed']);
+      expect(
+        tests.first['error'],
+        startsWith('Bad state: late from the property'),
+      );
+      expect(
+        (tests.first['property']! as Map)['verdict'],
+        'tested',
+        reason: 'the record says the property held; the error came later',
+      );
+    });
+
+    test('a run that failed with no failed test is tool.failed', () async {
+      final dir = package(dartPubspec);
+      writeFiles(dir, {'test/sheriff/passing_test.dart': _testFile});
+      final stream = fixtureStream('passing', dir.path).replaceFirst(
+        '{"success":true,"type":"done"',
+        '{"success":false,"type":"done"',
+      );
+      final tools = FakeTools(
+        dir,
+        testOutputs: [
+          ProcessOutput(1, stdout: stream, stderr: 'Some tests failed.'),
+        ],
+      );
+      final run = await deputy(
+        ['verify', '--json'],
+        directory: dir.path,
+        processes: tools.runner,
+      );
+      expect(run.exitCode, 4);
+      expect(run.error['code'], 'tool.failed');
+      expect(
+        run.error['message'],
+        contains('no test or test file it ran failed'),
+      );
+    });
+
     test('prints failures for a person', () async {
       final dir = package(dartPubspec);
       writeFiles(dir, {'test/sheriff/cart_test.dart': _testFile});

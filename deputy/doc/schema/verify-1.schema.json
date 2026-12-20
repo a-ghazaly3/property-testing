@@ -162,26 +162,46 @@
           "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/property" }]
         },
         "error": {
-          "description": "A plain test's error, cut to 2000 characters, or null. A property's error is in its failure.",
+          "description": "The test's errors, cut to 2000 characters, or null: a plain test's, or a property's that held and then failed (an error after it completed). A property's counterexample error is in its failure.",
           "type": ["string", "null"],
           "maxLength": 2000
         }
       },
       "allOf": [
         {
+          "description": "A property with a failure has no verdict, and its error is in the failure.",
           "if": {
-            "properties": { "property": { "type": "object" } }
-          },
-          "then": { "properties": { "error": { "type": "null" } } }
-        },
-        {
-          "if": {
-            "properties": { "status": { "const": "failed" }, "property": { "type": "object" } }
+            "required": ["property"],
+            "properties": {
+              "property": {
+                "type": "object",
+                "required": ["failure"],
+                "properties": { "failure": { "type": "object" } }
+              }
+            }
           },
           "then": {
             "properties": {
+              "error": { "type": "null" },
               "property": { "properties": { "verdict": { "type": "null" } } }
             }
+          }
+        },
+        {
+          "description": "A failed test has a failure or an error.",
+          "if": { "properties": { "status": { "const": "failed" } } },
+          "then": {
+            "anyOf": [
+              { "properties": { "error": { "type": "string" } } },
+              {
+                "properties": {
+                  "property": {
+                    "type": "object",
+                    "properties": { "failure": { "type": "object" } }
+                  }
+                }
+              }
+            ]
           }
         }
       ]

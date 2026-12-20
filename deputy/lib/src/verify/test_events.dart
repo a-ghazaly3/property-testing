@@ -245,13 +245,16 @@ TestRunReport parseTestEvents(String stdout, {required String packageRoot}) {
 
 TestStatus _status(_Test t) {
   if (!t.done) return TestStatus.didNotFinish;
-  if (t.skipped) return TestStatus.skipped;
-  final failedRun = t.result != 'success';
+  if (t.skipped && t.errors.isEmpty) return TestStatus.skipped;
+  // Any error fails the test, even one that arrived after `testDone` said
+  // success ("This test failed after it had already completed"): the runner
+  // reports those as later `error` events, and the run as unsuccessful.
+  final failedRun = t.result != 'success' || t.errors.isNotEmpty;
   return switch (t.record?.status) {
     'failed' => TestStatus.failed,
     'healthCheck' => TestStatus.healthCheck,
-    // A property that held, in a test that still failed (e.g. a tearDown
-    // threw), failed.
+    // A property that held, in a test that still failed (a tearDown threw,
+    // or an error came after it completed), failed.
     _ => failedRun ? TestStatus.failed : TestStatus.passed,
   };
 }

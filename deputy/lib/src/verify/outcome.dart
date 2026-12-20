@@ -184,8 +184,9 @@ class VerifyOutcome {
               'failure': record.failure?.toJson(),
               'healthCheck': record.healthCheck,
             },
-      // A property's error is in its failure. A plain test's is here.
-      'error': record != null || test.errors.isEmpty
+      // A property's error is in its failure. A plain test's is here, and
+      // so is one that came after a property held (it failed later).
+      'error': record?.failure != null || test.errors.isEmpty
           ? null
           : _cut(test.errors.join('\n')),
     };

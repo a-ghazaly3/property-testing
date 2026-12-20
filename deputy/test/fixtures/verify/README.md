@@ -11,6 +11,7 @@ root.
 | `passing.jsonl` | `dart test --reporter json test/sheriff/passing_test.dart` | 0 |
 | `compile_error.jsonl` | `dart test --reporter json test/sheriff/compile_error_test.dart` | 1 |
 | `load_error.jsonl` | `dart test --reporter json test/sheriff/load_error_test.dart` | 1 |
+| `late.jsonl` | `dart test --reporter json test/sheriff/late_test.dart` (recorded 2026-12-20) | 1 |
 | `mixed.jsonl` | `dart test --reporter json test/sheriff/passing_test.dart test/sheriff/compile_error_test.dart properties/codec_test.dart` | 1 |
 
 `failing.jsonl` holds B3's four prepared properties, one failing record each: the counter is
@@ -61,6 +62,11 @@ void main() {
 
 Both errors arrive as an `error` event on the `loading <file>` test, and `dart test` exits with 1,
 the same exit code as a failed property.
+
+`late_test.dart`: a `property` that holds but, on its first case, schedules a `StateError` 50 ms
+later; a plain `test` that does the same; and a test that waits 200 ms so the errors arrive. The
+first two end with `testDone` `success`, then get `error` events ("This test failed after it had
+already completed"), and `done` says `success: false`.
 
 ## Flutter
 

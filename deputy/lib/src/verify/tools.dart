@@ -204,6 +204,21 @@ class VerifyTools {
     if (!report.finished || (result.exitCode != 0 && result.exitCode != 1)) {
       throw _failed(package.tool, arguments, result);
     }
+    // The runner says the run failed, but no test or file deputy can name
+    // did: never report that as a pass.
+    if ((report.success == false || result.exitCode == 1) &&
+        report.loadErrors.isEmpty &&
+        !report.tests.any((t) => t.status.fails)) {
+      throw DeputyException(
+        ErrorCode.toolFailed,
+        '`$command` reported a failure (exit code ${result.exitCode}), but '
+        'no test or test file it ran failed: '
+        '${_firstLines(result.stderr, result.stdout)}',
+        hint:
+            'Run `$command` yourself to see which test failed, fix it, then '
+            'run `$rerun` again.',
+      );
+    }
     return report;
   }
 

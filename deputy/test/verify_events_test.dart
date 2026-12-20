@@ -185,6 +185,27 @@ void main() {
     ]);
   });
 
+  test('an error after a test completed fails it, property or not', () {
+    final report = _parse('late');
+    expect(report.success, isFalse);
+    expect(
+      {for (final t in report.tests) t.name: t.status},
+      {
+        'encoding is deterministic, and leaves an error behind':
+            TestStatus.failed,
+        'a plain test that throws after it completes': TestStatus.failed,
+        'a slow test, so the late errors arrive': TestStatus.passed,
+      },
+    );
+    final property = report.tests.first;
+    expect(property.record!.status, 'passed');
+    expect(property.errors.first, 'Bad state: late from the property');
+    expect(
+      property.errors.last,
+      startsWith('This test failed after it had already completed.'),
+    );
+  });
+
   test('a stream cut short lists the tests that did not finish', () {
     final lines = _stream('failing').split('\n');
     final cut = lines
