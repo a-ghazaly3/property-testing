@@ -91,6 +91,8 @@
       },
       "guard": {
         "phase": "compile-fix",
+        "undoneDir": ".dart_tool/deputy/undone/20261224-120000-000",
+        "moved": [],
         "allowed": [
           {
             "path": "test/sheriff/codec_test.dart",
@@ -98,6 +100,8 @@
           }
         ],
         "ignored": [],
+        "restored": [],
+        "cleared": [],
         "violations": []
       }
     }

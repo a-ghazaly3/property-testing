@@ -283,7 +283,13 @@ FakeProcessRunner _fakeAgent(Map<String, String> files) =>
 /// [run] with the temporary package root replaced by [_root].
 Run _normalized(Run run, Directory dir) => Run(
   run.exitCode,
-  run.stdout.replaceAll(p.normalize(dir.path), _root),
+  run.stdout
+      .replaceAll(p.normalize(dir.path), _root)
+      // The guard names the directory it moves undone files to by the time.
+      .replaceAll(
+        RegExp(r'\.dart_tool/deputy/undone/[0-9-]+'),
+        '.dart_tool/deputy/undone/20261224-120000-000',
+      ),
   run.stderr,
   run.calls,
 );

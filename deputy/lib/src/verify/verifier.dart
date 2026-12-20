@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import '../agents/agent.dart';
 import '../agents/guarded_run.dart';
 import '../agents/print.dart';
+import '../deputy_files.dart';
 import '../errors.dart';
 import '../git.dart';
 import '../guard.dart';
@@ -90,8 +91,8 @@ class Verifier {
   /// B7 (triage): read here.
   final bool triage;
 
-  /// Ctrl-C, passed on to [runGuarded].
-  final Stream<void> interrupts;
+  /// Ctrl-C and SIGTERM, passed on to [runGuarded].
+  final Stream<ProcessSignal> interrupts;
 
   /// The compile-fix rounds so far. When [verify] throws (a guard violation,
   /// a failed agent), this still holds every round, the failed one last,
@@ -211,9 +212,11 @@ class Verifier {
       return false;
     }
     final brief = fixBriefPath(round);
-    final briefFile = File(p.join(package.root, brief));
-    briefFile.parent.createSync(recursive: true);
-    briefFile.writeAsStringSync(
+    final briefPath = p.join(package.root, brief);
+    // Never through a link an earlier agent run planted in .dart_tool/.
+    writeDeputyFile(
+      package.root,
+      brief,
       buildFixBrief(
         package: package,
         files: files,
@@ -230,10 +233,7 @@ class Verifier {
           round: round,
           reason: reason,
           brief: brief,
-          run: await agent.run(
-            briefPath: briefFile.path,
-            packageRoot: package.root,
-          ),
+          run: await agent.run(briefPath: briefPath, packageRoot: package.root),
         ),
       );
       log(
@@ -252,7 +252,7 @@ class Verifier {
         agent: agent,
         git: git!,
         policy: GuardPolicy.compileFix(locked: _locked),
-        briefPath: briefFile.path,
+        briefPath: briefPath,
         target: 'compile-fix round $round',
         rerun: rerun,
         log: log,

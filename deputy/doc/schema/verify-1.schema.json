@@ -57,6 +57,15 @@
   },
   "allOf": [{ "$ref": "#/$defs/consistent" }],
   "$defs": {
+    "fileChange": {
+      "type": "object",
+      "required": ["path", "change"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "change": { "enum": ["added", "modified", "deleted"] }
+      }
+    },
     "outcome": {
       "description": "The fields `deputy generate` embeds as `verify`.",
       "type": "object",
@@ -393,33 +402,44 @@
             { "type": "null" },
             {
               "type": "object",
-              "required": ["phase", "allowed", "ignored", "violations"],
+              "required": ["phase", "undoneDir", "moved", "allowed", "ignored", "restored", "cleared", "violations"],
               "additionalProperties": false,
               "properties": {
                 "phase": { "const": "compile-fix" },
+                "undoneDir": {
+                  "description": "Where the guard moves the new files it undoes.",
+                  "type": "string",
+                  "pattern": "^\\.dart_tool/deputy/undone"
+                },
+                "moved": {
+                  "description": "The paths the guard moved into undoneDir.",
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 }
+                },
                 "allowed": {
+                  "description": "The changes the compile-fix policy allows: test files.",
                   "type": "array",
                   "items": {
-                    "type": "object",
-                    "required": ["path", "change"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "path": { "type": "string", "pattern": "^test/" },
-                      "change": { "enum": ["added", "modified", "deleted"] }
-                    }
+                    "allOf": [
+                      { "$ref": "#/$defs/fileChange" },
+                      { "properties": { "path": { "pattern": "^test/" } } }
+                    ]
                   }
                 },
                 "ignored": {
+                  "description": "Changes to files git ignores that may stay, such as tool output.",
                   "type": "array",
-                  "items": {
-                    "type": "object",
-                    "required": ["path", "change"],
-                    "additionalProperties": false,
-                    "properties": {
-                      "path": { "type": "string", "minLength": 1 },
-                      "change": { "enum": ["added", "modified", "deleted"] }
-                    }
-                  }
+                  "items": { "$ref": "#/$defs/fileChange" }
+                },
+                "restored": {
+                  "description": "Changes to the tools' config files under .dart_tool/ that the guard put back.",
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/fileChange" }
+                },
+                "cleared": {
+                  "description": "New or changed files in .dart_tool/'s tool caches that the guard deleted.",
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/fileChange" }
                 },
                 "violations": {
                   "description": "Always empty here: a violation is a deputy.error/1 document.",

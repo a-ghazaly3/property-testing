@@ -852,7 +852,9 @@ write the report
   tests). In a pub workspace member (`resolution: workspace`) it also deletes
   `.dart_tool/pub/bin/` at the workspace root, the nearest directory above whose `pubspec.yaml`
   has a `workspace:` key; it reads the pubspecs, never `.dart_tool/pub/workspace_ref.json`. Then
-  it runs `<tool> pub get`, which writes `.dart_tool/package_config.json` again.
+  it runs `<tool> pub get`, which writes `.dart_tool/package_config.json` again. The guard puts
+  `package_config.json` back after each agent run (§6.6), but a workspace member's sits at the
+  workspace root, outside the guard, so this step is needed either way.
   - **Lock file.** When an agent runs (`generate`, or `verify --agent` with any agent but
     `print`), that's `pub get --enforce-lockfile`, so the tests resolve from `pubspec.lock` and
     not from anything the agent changed. Such a run needs a `pubspec.lock` (the workspace root's
@@ -892,12 +894,6 @@ write the report
     deputy asks "Apply this change to the property? [y/N]". On yes, it applies the diff with
     `git apply` and runs the file again. Without a terminal, the proposal stays pending in the
     report.
-- **Before the tests run** (B6), on every round: `verify` checks the precondition again (§6.1),
-  runs `<tool> pub get --enforce-lockfile`, and deletes `.dart_tool/pub/bin/` and
-  `.dart_tool/test/`, so the tests run against the locked dependencies, with a test runner
-  built from them. The guard puts `package_config.json` back after each agent run, but a
-  workspace member's `package_config.json` sits at the workspace root, outside the guard, so this
-  step is needed either way.
 - **Report** (`.dart_tool/deputy/report.md` and `report.json`):
   - per target: each property with its file and line, pattern, verdict and wording
   - bugs, with counterexamples and reproduce strings

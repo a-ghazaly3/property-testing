@@ -747,7 +747,10 @@ void main() {
     });
 
     test('pubspec.lock is watched even when git ignores it', () async {
-      final dir = gitPackage({..._files, '.gitignore': 'pubspec.lock\n'});
+      final dir = gitPackage({
+        ..._files,
+        '.gitignore': 'pubspec.lock\n',
+      }, lockfile: false);
       _write(dir, 'pubspec.lock', 'packages: {}\n');
       final report = await _guarded(dir, GuardPolicy.generation(), () {
         _write(dir, 'pubspec.lock', 'packages: {shadow: {}}\n');
@@ -759,7 +762,10 @@ void main() {
     test(
       'an ignored pubspec.lock the agent adds or deletes is undone',
       () async {
-        final added = gitPackage({..._files, '.gitignore': 'pubspec.lock\n'});
+        final added = gitPackage({
+          ..._files,
+          '.gitignore': 'pubspec.lock\n',
+        }, lockfile: false);
         var report = await _guarded(added, GuardPolicy.generation(), () {
           _write(added, 'pubspec.lock', 'packages: {shadow: {}}\n');
         });
@@ -767,7 +773,10 @@ void main() {
         expect(report.ignored, isEmpty);
         expect(readFile(added, 'pubspec.lock'), isNull);
 
-        final deleted = gitPackage({..._files, '.gitignore': 'pubspec.lock\n'});
+        final deleted = gitPackage({
+          ..._files,
+          '.gitignore': 'pubspec.lock\n',
+        }, lockfile: false);
         _write(deleted, 'pubspec.lock', 'packages: {}\n');
         report = await _guarded(deleted, GuardPolicy.generation(), () {
           _delete(deleted, 'pubspec.lock');

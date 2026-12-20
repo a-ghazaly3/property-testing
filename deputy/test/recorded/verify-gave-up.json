@@ -53,8 +53,12 @@
       },
       "guard": {
         "phase": "compile-fix",
+        "undoneDir": ".dart_tool/deputy/undone/20261224-120000-000",
+        "moved": [],
         "allowed": [],
         "ignored": [],
+        "restored": [],
+        "cleared": [],
         "violations": []
       }
     }
