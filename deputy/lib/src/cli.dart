@@ -102,7 +102,7 @@ Every command takes --json: one JSON document on stdout, logs on stderr.
 Exit codes:
   0   everything ran and passed
   1   a property failed (a bug was reported)
-  2   the agent didn't produce compiling tests within `rounds`
+  2   the tests don't compile or load (with --agent: after `rounds` rounds)
   3   a guard or property-lock violation
   4   a blocking problem in the setup (no package, a missing SDK, a failed tool)
   64  a usage error: fix the command line or deputy.yaml

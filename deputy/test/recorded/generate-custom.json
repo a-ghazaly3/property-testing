@@ -31,6 +31,77 @@
       "ignored": []
     }
   ],
+  "verify": {
+    "files": [
+      "test/sheriff/cart_test.dart"
+    ],
+    "status": "passed",
+    "tests": [
+      {
+        "testId": 4,
+        "name": "encode the encoded list is as long as the input",
+        "file": "test/sheriff/passing_test.dart",
+        "line": 7,
+        "status": "passed",
+        "property": {
+          "description": "the encoded list is as long as the input",
+          "kind": "forAll",
+          "verdict": "tested",
+          "wording": "held on 100 random cases (seed 00000396). With 95% confidence, fewer than 3.0% of generated inputs break it.",
+          "cases": 100,
+          "seed": "00000396",
+          "failure": null,
+          "healthCheck": null
+        },
+        "error": null
+      },
+      {
+        "testId": 5,
+        "name": "encode encoding twice gives the same list",
+        "file": "test/sheriff/passing_test.dart",
+        "line": 16,
+        "status": "passed",
+        "property": {
+          "description": "encoding twice gives the same list",
+          "kind": "property",
+          "verdict": "tested",
+          "wording": "held on 100 random cases (seed 00000396). With 95% confidence, fewer than 3.0% of generated inputs break it.",
+          "cases": 100,
+          "seed": "00000396",
+          "failure": null,
+          "healthCheck": null
+        },
+        "error": null
+      },
+      {
+        "testId": 6,
+        "name": "an empty list encodes to an empty list",
+        "file": "test/sheriff/passing_test.dart",
+        "line": 26,
+        "status": "passed",
+        "property": null,
+        "error": null
+      }
+    ],
+    "totals": {
+      "tests": 3,
+      "properties": 2,
+      "passed": 3,
+      "failed": 0,
+      "healthCheck": 0,
+      "skipped": 0,
+      "didNotFinish": 0
+    },
+    "diagnostics": [],
+    "loadErrors": [],
+    "agent": "custom",
+    "rounds": {
+      "used": 0,
+      "limit": 3
+    },
+    "agentRounds": [],
+    "costUsd": null
+  },
   "costUsd": null,
   "next": "deputy verify test/sheriff/cart_test.dart"
 }

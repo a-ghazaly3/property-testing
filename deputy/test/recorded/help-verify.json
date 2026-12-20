@@ -1,0 +1,5 @@
+{
+  "schema": "deputy.help/1",
+  "command": "verify",
+  "usage": "Format, analyze and run the property tests, check the property lock, and report.\n\nWithout test files, verify runs every test under `tests` from deputy.yaml. Exits\nwith 1 when a property fails, and with 2 when the tests don't compile (with\n--agent: still, after `rounds` rounds).\n\nUsage: deputy verify [<test file>...] [options]\n-h, --help           Print this usage information.\n    --json           Print one JSON document on stdout. Logs go to stderr.\n    --agent          Send compile errors and failures to this agent. Without it,\n                     verify calls no agent.\n                     [claude, print, custom]\n    --rounds=<n>     How many times compile errors go back to the agent\n                     (default: `rounds` in deputy.yaml, 3).\n    --[no-]triage    Ask the agent to classify each failed property.\n                     (defaults to on)\n\nRun \"deputy help\" to see global options.\n\nExamples:\n  deputy verify --json\n  deputy verify test/sheriff/cart_test.dart --agent claude --rounds 2"
+}

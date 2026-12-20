@@ -22,6 +22,7 @@
       "ignored": null
     }
   ],
+  "verify": null,
   "costUsd": null,
   "next": "deputy verify"
 }

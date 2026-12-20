@@ -44,3 +44,15 @@
   link, passes Ctrl-C and SIGTERM on to the agent (a second one kills it),
   and refuses a `custom` placeholder inside a script word. New error code
   `guard.link_planted`.
+- B6: `deputy verify [<test file>...]` formats, analyzes and runs the tests
+  with `--reporter json` and `SHERIFF_REPORT=json`, and reads one `SHERIFF/1`
+  record per property from the test events: file and line, status, verdict
+  and wording, or counterexample, steps and reproduce string. Load and compile
+  errors are told apart from failed tests. With `--agent`, analysis and load
+  errors go back to the agent under the guard for at most `rounds` rounds.
+  Before the tests run, `.dart_tool/pub/` and `.dart_tool/test/` are deleted
+  and `pub get --enforce-lockfile` runs; with an agent, the clean-work-tree
+  check runs again. Every tool runs with a timeout. `generate` verifies the
+  test files the agent wrote. Exit codes 0 (passed), 1 (failed) and 2 (the
+  tests don't compile or load). Writes the `deputy.verify/1` document. New
+  error codes `tool.timed_out` and `verify.no_tests`.

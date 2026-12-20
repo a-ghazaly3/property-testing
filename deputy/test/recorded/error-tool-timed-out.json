@@ -1,0 +1,9 @@
+{
+  "schema": "deputy.error/1",
+  "command": "verify",
+  "error": {
+    "code": "tool.timed_out",
+    "message": "`dart test test/sheriff/cart_test.dart` did not finish within 30 minutes, so deputy stopped it. Still running: \"Counter add and reset match a plain running sum\".",
+    "hint": "Run `dart test test/sheriff/cart_test.dart` yourself to find the test that hangs or runs long, and fix it. Then run `deputy verify` again."
+  }
+}

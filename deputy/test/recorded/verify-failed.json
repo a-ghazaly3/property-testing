@@ -1,0 +1,181 @@
+{
+  "schema": "deputy.verify/1",
+  "package": {
+    "name": "my_app",
+    "root": "/home/me/my_app",
+    "flutter": false
+  },
+  "files": [
+    "test/sheriff/codec_test.dart"
+  ],
+  "status": "failed",
+  "tests": [
+    {
+      "testId": 10,
+      "name": "Counter add and reset match a plain running sum",
+      "file": "properties/counter_test.dart",
+      "line": 47,
+      "status": "failed",
+      "property": {
+        "description": "add and reset match a plain running sum",
+        "kind": "stateful",
+        "verdict": null,
+        "wording": null,
+        "cases": 1,
+        "seed": "00000396",
+        "failure": {
+          "error": "Expected: <0>\n  Actual: <101>",
+          "errorType": "TestFailure",
+          "counterexample": [],
+          "steps": [
+            "add(by: 1)",
+            "add(by: 10)",
+            "add(by: 10)",
+            "add(by: 10)",
+            "add(by: 10)",
+            "add(by: 10)",
+            "add(by: 10)",
+            "add(by: 10)",
+            "add(by: 10)",
+            "add(by: 10)",
+            "add(by: 10)",
+            "reset()"
+          ],
+          "stepFailure": "invariant 'count matches model' failed after step 12",
+          "notes": [],
+          "casesBeforeFailure": 2,
+          "shrinks": 88,
+          "reproduce": "sheriff1:AgAAAAICAAAAFAIAAAAUAgAAABQCAAAAFAIAAAAUAgAAABQCAAAAFAIAAAAUAgAAABQCAAAAFAIAAg"
+        },
+        "healthCheck": null
+      },
+      "error": null
+    },
+    {
+      "testId": 13,
+      "name": "encode and decode decode undoes encode",
+      "file": "properties/codec_test.dart",
+      "line": 10,
+      "status": "failed",
+      "property": {
+        "description": "decode undoes encode",
+        "kind": "forAll",
+        "verdict": null,
+        "wording": null,
+        "cases": 0,
+        "seed": "00000396",
+        "failure": {
+          "error": "Expected: [-1]\n  Actual: [0]\n   Which: at location [0] is <0> instead of <-1>",
+          "errorType": "TestFailure",
+          "counterexample": [
+            {
+              "label": "xs",
+              "value": "[-1]"
+            }
+          ],
+          "steps": null,
+          "stepFailure": null,
+          "notes": [],
+          "casesBeforeFailure": 1,
+          "shrinks": 0,
+          "reproduce": "sheriff1:AgABAQ"
+        },
+        "healthCheck": null
+      },
+      "error": null
+    },
+    {
+      "testId": 16,
+      "name": "applyPromo a promotion never raises the total above the subtotal",
+      "file": "properties/cart_test.dart",
+      "line": 21,
+      "status": "failed",
+      "property": {
+        "description": "a promotion never raises the total above the subtotal",
+        "kind": "property",
+        "verdict": null,
+        "wording": null,
+        "cases": 3,
+        "seed": "00000396",
+        "failure": {
+          "error": "Expected: a value less than or equal to <0>\n  Actual: <5>\n   Which: is not a value less than or equal to <0>",
+          "errorType": "TestFailure",
+          "counterexample": [
+            {
+              "label": "cart",
+              "value": "Cart([Item(0, 1)])"
+            },
+            {
+              "label": "promo",
+              "value": "Promo.none"
+            }
+          ],
+          "steps": null,
+          "stepFailure": null,
+          "notes": [],
+          "casesBeforeFailure": 4,
+          "shrinks": 0,
+          "reproduce": "sheriff1:AgAAAAIBAAA"
+        },
+        "healthCheck": null
+      },
+      "error": null
+    },
+    {
+      "testId": 19,
+      "name": "applyDiscount a discount never raises the amount to pay",
+      "file": "properties/discount_test.dart",
+      "line": 10,
+      "status": "failed",
+      "property": {
+        "description": "a discount never raises the amount to pay",
+        "kind": "forAll",
+        "verdict": null,
+        "wording": null,
+        "cases": 8,
+        "seed": "00000396",
+        "failure": {
+          "error": "Expected: a value less than or equal to <-9223372036854775808>\n  Actual: <9223372036854775807>\n   Which: is not a value less than or equal to <-9223372036854775808>",
+          "errorType": "TestFailure",
+          "counterexample": [
+            {
+              "label": "discount",
+              "value": "1"
+            },
+            {
+              "label": "subtotal",
+              "value": "-9223372036854775808"
+            }
+          ],
+          "steps": null,
+          "stepFailure": null,
+          "notes": [],
+          "casesBeforeFailure": 9,
+          "shrinks": 8,
+          "reproduce": "sheriff1:AAIA____________AQ"
+        },
+        "healthCheck": null
+      },
+      "error": null
+    }
+  ],
+  "totals": {
+    "tests": 4,
+    "properties": 4,
+    "passed": 0,
+    "failed": 4,
+    "healthCheck": 0,
+    "skipped": 0,
+    "didNotFinish": 0
+  },
+  "diagnostics": [],
+  "loadErrors": [],
+  "agent": null,
+  "rounds": {
+    "used": 0,
+    "limit": 3
+  },
+  "agentRounds": [],
+  "costUsd": null,
+  "next": "deputy verify"
+}

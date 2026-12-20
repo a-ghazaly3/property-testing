@@ -1,0 +1,9 @@
+{
+  "schema": "deputy.error/1",
+  "command": "verify",
+  "error": {
+    "code": "verify.no_tests",
+    "message": "There are no test files (`*_test.dart`) under `test/sheriff`, where deputy.yaml says generated tests go.",
+    "hint": "Let an agent write properties first: `deputy generate lib/<file>.dart`. Or name the test files: `deputy verify test/<file>_test.dart`."
+  }
+}

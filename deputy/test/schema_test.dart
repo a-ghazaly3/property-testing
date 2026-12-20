@@ -138,7 +138,105 @@ final _scenarios = <String, Future<Run> Function()>{
     );
   },
   'help-generate': () => deputy(['generate', '--help', '--json']),
+  'verify-passed': () => _verify([('passing', 0)]),
+  'verify-failed': () => _verify([('failing', 1)]),
+  'verify-load-error': () => _verify([('load_error', 1)]),
+  'verify-compile-errors': () => _verify(const [], analyses: [(_typeError, 3)]),
+  'verify-fixed-by-agent': () async {
+    final dir = _codecRepo();
+    return _normalized(
+      await deputy(
+        ['verify', '--agent', 'custom', '--json'],
+        directory: dir.path,
+        processes: FakeTools(
+          dir,
+          analyses: [(_typeError, 3)],
+          tests: [('passing', 0)],
+          agent: (call) async {
+            writeFiles(Directory(call.arguments.last), {
+              'test/sheriff/codec_test.dart': '// fixed\nvoid main() {}\n',
+            });
+            return const ProcessOutput(0, stdout: 'Fixed the type error.\n');
+          },
+        ).runner,
+      ),
+      dir,
+    );
+  },
+  'verify-gave-up': () async {
+    final dir = _codecRepo();
+    return _normalized(
+      await deputy(
+        ['verify', '--agent', 'custom', '--rounds', '1', '--json'],
+        directory: dir.path,
+        processes: FakeTools(
+          dir,
+          analyses: [(_typeError, 3), (_typeError, 3)],
+          agent: (call) async => const ProcessOutput(0, stdout: 'Tried.\n'),
+        ).runner,
+      ),
+      dir,
+    );
+  },
+  'error-tool-timed-out': () async {
+    final dir = package(dartPubspec);
+    writeFiles(dir, {'test/sheriff/cart_test.dart': 'void main() {}\n'});
+    final partial = fixtureStream(
+      'failing',
+      dir.path,
+    ).split('\n').take(14).join('\n');
+    return _normalized(
+      await deputy(
+        ['verify', '--json'],
+        directory: dir.path,
+        processes: FakeTools(
+          dir,
+          testOutputs: [ProcessOutput(-15, stdout: partial, timedOut: true)],
+        ).runner,
+      ),
+      dir,
+    );
+  },
+  'error-verify-no-tests': () async {
+    final dir = package(dartPubspec);
+    return _normalized(
+      await deputy(['verify', '--json'], directory: dir.path),
+      dir,
+    );
+  },
+  'help-verify': () => deputy(['verify', '--help', '--json']),
 };
+
+const _typeError =
+    'ERROR|COMPILE_TIME_ERROR|INVALID_ASSIGNMENT|{root}/test/sheriff/'
+    "codec_test.dart|11|28|10|A value of type 'Uint8List' can't be assigned "
+    "to a variable of type 'int'.";
+
+/// `deputy verify --json` without an agent, on a package with one test
+/// file, with each test run replaying one of [tests].
+Future<Run> _verify(
+  List<(String, int)> tests, {
+  List<(String, int)> analyses = const [],
+}) async {
+  final dir = package(dartPubspec);
+  writeFiles(dir, {'test/sheriff/codec_test.dart': 'void main() {}\n'});
+  return _normalized(
+    await deputy(
+      ['verify', '--json'],
+      directory: dir.path,
+      processes: FakeTools(dir, analyses: analyses, tests: tests).runner,
+    ),
+    dir,
+  );
+}
+
+/// A committed package with `lib/codec.dart` and a test file, set up for
+/// the custom agent.
+Directory _codecRepo() => gitPackage({
+  'lib/codec.dart': 'int twice(int x) => x * 2;\n',
+  'test/sheriff/codec_test.dart': 'void main() {}\n',
+  '.gitignore': '.dart_tool/\n',
+}, deputyYaml: 'agent: custom\ncommand: fake-agent {brief} {project}\n');
 
 /// A committed package with `lib/cart.dart`, set up for the custom agent.
 Directory _cartRepo() => gitPackage({
@@ -210,6 +308,7 @@ void main() {
         'deputy.init/1',
         'deputy.scan/1',
         'deputy.generate/1',
+        'deputy.verify/1',
       ]) {
         final schema = schemaFor(id);
         expect(schema.title, id);
@@ -336,6 +435,75 @@ void main() {
         run['status'] = 'failed';
         run['error'] = 'boom';
         expect(valid(document), isFalse);
+      });
+    });
+
+    group('reject a verify result', () {
+      Map<String, Object?> recorded(String name) =>
+          jsonDecode(
+                File(p.join(_recorded.path, '$name.json')).readAsStringSync(),
+              )
+              as Map<String, Object?>;
+      bool valid(Map<String, Object?> document) =>
+          schemaFor('deputy.verify/1').validate(document).isValid;
+      Map<String, Object?> firstProperty(Map<String, Object?> document) =>
+          ((document['tests']! as List).first as Map)['property']!
+              as Map<String, Object?>;
+
+      test('that is recorded as valid', () {
+        for (final name in [
+          'verify-passed',
+          'verify-failed',
+          'verify-load-error',
+          'verify-compile-errors',
+          'verify-fixed-by-agent',
+          'verify-gave-up',
+        ]) {
+          expect(valid(recorded(name)), isTrue, reason: name);
+        }
+      });
+
+      test('that passed with analysis errors', () {
+        final document = recorded('verify-passed');
+        document['diagnostics'] = recorded(
+          'verify-compile-errors',
+        )['diagnostics'];
+        expect(valid(document), isFalse);
+      });
+
+      test('that has compile errors and no error listed', () {
+        final document = recorded('verify-compile-errors');
+        document['diagnostics'] = [];
+        expect(valid(document), isFalse);
+      });
+
+      test('with a failed property that has a verdict', () {
+        final document = recorded('verify-failed');
+        firstProperty(document)['verdict'] = 'tested';
+        expect(valid(document), isFalse);
+      });
+
+      test('with a guard violation in a round', () {
+        final document = recorded('verify-fixed-by-agent');
+        final round = (document['agentRounds']! as List).first as Map;
+        (round['guard']! as Map)['violations'] = [
+          {'path': 'lib/codec.dart', 'change': 'modified'},
+        ];
+        expect(valid(document), isFalse);
+      });
+
+      test('embedded in a generate result', () {
+        final document = recorded('generate-custom');
+        final verify = document['verify']! as Map<String, Object?>;
+        expect(
+          schemaFor('deputy.generate/1').validate(document).isValid,
+          isTrue,
+        );
+        verify['status'] = 'bogus';
+        expect(
+          schemaFor('deputy.generate/1').validate(document).isValid,
+          isFalse,
+        );
       });
     });
 

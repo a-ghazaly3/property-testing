@@ -26,8 +26,8 @@ Add `--git-ref <tag>` to pin a version. Make sure `~/.pub-cache/bin` is on
 | `deputy doctor` | not implemented yet | Checks the SDKs, sheriff, git, the agent CLI and the skills |
 | `deputy scan <file\|dir>...` | works | Suggests property patterns, and the strongest verdict each could reach, for each declaration |
 | `deputy brief <file>` | not implemented yet | Prints the brief, for an agent already in a session |
-| `deputy generate <file>... [--agent <name>] [--rounds <n>]` | works, without the verify step yet | Briefs an agent to write properties, and undoes anything it changes outside `test/` |
-| `deputy verify [<test file>...] [--agent <name>] [--rounds <n>] [--no-triage]` | not implemented yet | Formats, analyzes and runs the property tests, and reports |
+| `deputy generate <file>... [--agent <name>] [--rounds <n>]` | works | Briefs an agent to write properties, undoes anything it changes outside `test/`, then verifies the tests it wrote |
+| `deputy verify [<test file>...] [--agent <name>] [--rounds <n>] [--no-triage]` | works, without the property lock, triage and the report files yet | Formats, analyzes and runs the property tests, and reports each property's result |
 | `deputy approve <id>` | not implemented yet; refuses without a terminal | A person approves a change to a failed property |
 | `deputy prove <test file>...` | not yet available (stretch) | Proves the laws in a test file with Lean |
 
@@ -184,10 +184,72 @@ deputy generate lib/ --agent custom --json
   files after the check, and it can change things outside the package (the
   global git config, the pub cache). To rule that out, run the agent in a
   container or VM that sees only the package.
+- **Then it verifies** the test files the agents wrote, like `deputy verify
+  <files> --agent <name>` (below): compile errors go back to the same agent
+  for at most `rounds` rounds, and the exit code is verify's. `--agent print`
+  runs no agent, so nothing is verified.
 - With `--json`, stdout gets a `deputy.generate/1` document: each target's
   brief, the agent run (command, exit code, cost, the end of its closing
   message), the files it changed under `test/` and the ignored files it left,
-  plus the next command.
+  what verifying them found (`verify`), plus the next command.
+
+### `deputy verify`
+
+Formats, analyzes and runs the property tests, and reports each property's
+result. Run it from the package root:
+
+```sh
+deputy verify                                         # every test under `tests` in deputy.yaml
+deputy verify test/sheriff/cart_test.dart --json
+deputy verify test/sheriff/ --agent claude --rounds 2  # send compile errors to an agent
+```
+
+- Each argument is a test file or a directory, which stands for the
+  `_test.dart` files under it. Without arguments, verify runs the
+  `_test.dart` files under `tests` from `deputy.yaml` (`test/sheriff`), and
+  fails with `verify.no_tests` when there are none.
+- **The steps:** `dart format` on the test files; `dart analyze
+  --format=machine` on them; then a clean `pub get` (below); then `dart test
+  --reporter json` with `SHERIFF_REPORT=json`, so each property prints one
+  `SHERIFF/1` record. A Flutter package gets `flutter analyze` and `flutter
+  test --dart-define=SHERIFF_REPORT=json` instead.
+- **Exit codes:** 0 when every test passed, 1 when a test failed, and 2 when
+  the tests don't compile or load. A test file that fails to load (a compile
+  error, or a `main` that throws) makes `dart test` exit with 1 like a failed
+  test; deputy tells them apart from the test events, and reports it as a
+  load error, never as a failure.
+- **Each test** is listed with its file and line (where the property is
+  declared, not inside sheriff), its status, and for a property its verdict
+  and wording, or its counterexample (labels and values, or a stateful
+  property's steps) and reproduce string. A plain `test` is listed too, with
+  its error when it fails.
+- **Without `--agent`**, verify calls no agent and needs no git. Errors and
+  failures come back to you, or to the agent that ran deputy.
+- **With `--agent`**, analysis errors and load errors go to the agent in a
+  brief, `.dart_tool/deputy/briefs/verify-round-<n>.md`, and verify tries
+  again, for at most `rounds` rounds (`--rounds`, or `rounds` in
+  `deputy.yaml`). It then exits with 2 if they remain. Each round runs under
+  the guard, which lets the agent change only `test/`, and needs a clean work
+  tree like `generate`. The test files must be under `test/`. `--agent print`
+  writes the first brief and stops.
+- **A clean run.** Before running the tests, verify deletes `.dart_tool/pub/`
+  and `.dart_tool/test/`, then runs `pub get --enforce-lockfile`, so the tests
+  run from what `pubspec.lock` says and not from anything an agent left in
+  `.dart_tool/`. With `--agent`, it checks again that nothing outside `test/`
+  is uncommitted. A `pubspec.lock` that doesn't match `pubspec.yaml` fails
+  with `tool.failed`: run `dart pub get` and commit the lock file. In a pub
+  workspace, the workspace root's `.dart_tool/` is outside the package, and
+  deputy doesn't clear it.
+- **Timeouts.** Each tool gets a time limit (format 2 minutes, analyze and
+  `pub get` 5, the tests 30) and is stopped when it runs past it
+  (`tool.timed_out`). For the tests, the message names the tests still
+  running.
+- With `--json`, stdout gets a `deputy.verify/1` document: the files, the
+  status, each test, the totals, the analysis or load errors, the agent's
+  rounds (brief, run, cost and what the guard allowed), and the command to
+  run next.
+- **Not yet:** the property lock (`deputy.lock`), triage of failed
+  properties, and `report.md` and `report.json` come next.
 
 ## Output
 
@@ -204,7 +266,7 @@ logs go to stderr. Each document starts with its schema id:
 
 | Schema id | When | JSON Schema |
 |---|---|---|
-| `deputy.<command>/1` | the command ran to the end | `doc/schema/<command>-1.schema.json` (`init`, `scan` and `generate` so far) |
+| `deputy.<command>/1` | the command ran to the end | `doc/schema/<command>-1.schema.json` (`init`, `scan`, `generate` and `verify` so far) |
 | `deputy.error/1` | the command failed | [`doc/schema/error-1.schema.json`](doc/schema/error-1.schema.json) |
 | `deputy.help/1` | `--help` was given | [`doc/schema/help-1.schema.json`](doc/schema/help-1.schema.json) |
 
@@ -224,7 +286,7 @@ ask a person fails with `needs.terminal` instead.
 |---|---|
 | 0 | everything ran and passed |
 | 1 | a property failed (a bug was reported) |
-| 2 | the agent didn't produce compiling tests within `rounds` |
+| 2 | the tests don't compile or load: with `--agent`, the agent didn't fix them within `rounds` |
 | 3 | a guard or property-lock violation |
 | 4 | a blocking problem in the setup: no package, a missing SDK, or a tool deputy ran failed |
 | 64 | a usage error: fix the command line or `deputy.yaml` |
@@ -245,22 +307,24 @@ Codes are stable: agents match on them, and they are never renamed.
 | `config.invalid_value` | 64 | A `deputy.yaml` value isn't allowed, e.g. `agent: gpt`, `tests` outside `test/`, or a `command` that needs a shell. |
 | `init.agent_differs` | 64 | `init --agent` asks for a different agent than `deputy.yaml` sets. |
 | `init.sheriff_differs` | 64 | `init --ref` asks for a different sheriff than the package depends on. |
-| `target.not_found` | 64 | A path given to `scan` doesn't exist. |
-| `target.not_dart` | 64 | A file given to `scan` isn't a `.dart` file. |
+| `target.not_found` | 64 | A path given to `scan`, `generate` or `verify` doesn't exist. |
+| `target.not_dart` | 64 | A file given to `scan`, `generate` or `verify` isn't a `.dart` file. |
 | `target.no_dart_files` | 64 | A directory given to `scan` holds no Dart files to scan. |
-| `target.outside_package` | 64 | A path given to `scan` is outside the package deputy runs in, or in a package nested in it. The hint gives the `cd` that fixes it. |
+| `target.outside_package` | 64 | A path given to `scan`, `generate` or `verify` is outside the package deputy runs in, or in a package nested in it. The hint gives the `cd` that fixes it. |
+| `verify.no_tests` | 64 | `verify` found no tests: no `_test.dart` files under `tests` from `deputy.yaml` or in a directory given, or test files that declare no tests. |
 | `target.syntax_error` | 4 | A Dart file given to `scan` doesn't parse. The message gives the first error's line and column. |
 | `package.not_found` | 4 | There's no `pubspec.yaml` in the working directory. |
 | `package.invalid_pubspec` | 4 | `pubspec.yaml` can't be read as a package's pubspec. |
 | `tool.not_found` | 4 | A tool deputy runs, `dart`, `flutter` or `git`, isn't on `PATH`. |
-| `tool.failed` | 4 | A tool deputy ran failed. The message shows what it printed. |
-| `git.no_work_tree` | 4 | `generate` would run an agent, and the package isn't in a git work tree. |
-| `git.uncommitted_changes` | 4 | `generate` would run an agent, and the package has uncommitted changes outside `test/` (a staged rename counts its source), or no commit yet. The message lists them. |
-| `git.index_flags` | 4 | `generate` would run an agent, and git's index marks files in the package (`test/` included) skip-worktree or assume-unchanged. The hint clears the flags. |
+| `tool.failed` | 4 | A tool deputy ran failed, e.g. `pub get --enforce-lockfile` when `pubspec.lock` doesn't match `pubspec.yaml`. The message shows what it printed. |
+| `tool.timed_out` | 4 | A tool deputy ran didn't finish in time, and deputy stopped it. For `dart test`, the message names the tests still running. |
+| `git.no_work_tree` | 4 | `generate` or `verify --agent` would run an agent, and the package isn't in a git work tree. |
+| `git.uncommitted_changes` | 4 | `generate` or `verify --agent` would run an agent (or run the tests after one), and the package has uncommitted changes outside `test/` (a staged rename counts its source), or no commit yet. The message lists them. |
+| `git.index_flags` | 4 | `generate` or `verify --agent` would run an agent, and git's index marks files in the package (`test/` included) skip-worktree or assume-unchanged. The hint clears the flags. |
 | `agent.command_missing` | 64 | The `custom` agent is chosen, and `deputy.yaml` sets no `command`. |
 | `agent.not_found` | 4 | The agent's command, e.g. `claude`, isn't on `PATH`. |
 | `agent.failed` | 4 | The agent reported an error or exited with one. The message shows what it said. |
-| `guard.outside_test` | 3 | While writing tests, the agent changed files outside `test/`. deputy undid the changes, and the message lists them. |
+| `guard.outside_test` | 3 | While writing tests or fixing their compile errors, the agent changed files outside `test/`. deputy undid the changes, and the message lists them. |
 | `guard.outside_triage_file` | 3 | During triage, the agent changed a file other than `.dart_tool/deputy/triage.json`. deputy undid the changes. |
 | `guard.protected_file` | 3 | The agent changed `deputy.lock`, or a test file with a locked property. deputy undid the changes. |
 | `guard.git_changed` | 3 | The agent moved `HEAD`, created, moved or deleted a ref (a branch, a tag, `refs/replace/`), or changed git's hooks, config or `info/` files, and nothing else. deputy put them back. |

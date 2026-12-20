@@ -1,0 +1,40 @@
+{
+  "schema": "deputy.verify/1",
+  "package": {
+    "name": "my_app",
+    "root": "/home/me/my_app",
+    "flutter": false
+  },
+  "files": [
+    "test/sheriff/codec_test.dart"
+  ],
+  "status": "compile-errors",
+  "tests": [],
+  "totals": {
+    "tests": 0,
+    "properties": 0,
+    "passed": 0,
+    "failed": 0,
+    "healthCheck": 0,
+    "skipped": 0,
+    "didNotFinish": 0
+  },
+  "diagnostics": [
+    {
+      "file": "test/sheriff/codec_test.dart",
+      "line": 11,
+      "column": 28,
+      "code": "invalid_assignment",
+      "message": "A value of type 'Uint8List' can't be assigned to a variable of type 'int'."
+    }
+  ],
+  "loadErrors": [],
+  "agent": null,
+  "rounds": {
+    "used": 0,
+    "limit": 3
+  },
+  "agentRounds": [],
+  "costUsd": null,
+  "next": "deputy verify"
+}
