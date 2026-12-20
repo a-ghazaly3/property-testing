@@ -51,8 +51,17 @@
   errors are told apart from failed tests. With `--agent`, analysis and load
   errors go back to the agent under the guard for at most `rounds` rounds.
   Before the tests run, `.dart_tool/pub/` and `.dart_tool/test/` are deleted
-  and `pub get --enforce-lockfile` runs; with an agent, the clean-work-tree
-  check runs again. Every tool runs with a timeout. `generate` verifies the
-  test files the agent wrote. Exit codes 0 (passed), 1 (failed) and 2 (the
-  tests don't compile or load). Writes the `deputy.verify/1` document. New
-  error codes `tool.timed_out` and `verify.no_tests`.
+  (and, in a workspace member, the workspace root's `.dart_tool/pub/bin/`),
+  then `pub get` runs: with `--enforce-lockfile` when an agent ran, and the
+  clean-work-tree check runs again. Every tool runs with a timeout. `generate`
+  verifies the test files the agent wrote. Exit codes 0 (passed), 1 (a test
+  failed) and 2 (the tests don't compile or load; 2 wins over 1). Writes the
+  `deputy.verify/1` document. New error codes `tool.timed_out`,
+  `verify.no_tests`, `package.no_lockfile` and `guard.test_deleted`.
+- B6 review: a test that reports an error after it passed counts as failed,
+  and a failed run with no failed test is `tool.failed`. A compile-fix round
+  that deletes a test file stops with exit 3. A property that failed in one
+  round is locked for the next ones. An agent run needs a `pubspec.lock`;
+  without an agent, `pub get` doesn't enforce one. `--agent print` hands off
+  to a plain `deputy verify`. Skipped tests are counted on their own, and
+  `next` in `deputy.generate/1` is null when every test passed.

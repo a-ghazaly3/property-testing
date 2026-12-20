@@ -331,8 +331,14 @@ class GenerateResult implements CommandResult {
           c.path,
   ];
 
-  /// The command to run next.
-  String get next => ['deputy verify', ...testFiles.map(_quote)].join(' ');
+  /// The command that verifies the test files.
+  String get _verifyCommand =>
+      ['deputy verify', ...testFiles.map(_quote)].join(' ');
+
+  /// The command to run next, or null when verify ran and every test
+  /// passed.
+  String? get next =>
+      verify?.status == VerifyStatus.passed ? null : _verifyCommand;
 
   @override
   String get command => 'generate';
@@ -381,10 +387,11 @@ class GenerateResult implements CommandResult {
       lines.add(
         handedOff
             ? 'Next: give each brief to your agent. It may write only under '
-                  'test/. Then run `$next`.'
-            : 'Next: `$next`.',
+                  'test/. Then run `$_verifyCommand`.'
+            : 'Next: `$_verifyCommand`.',
       );
-    } else if (verifyNext(verify, rerun: next) case final String line) {
+    } else if (verifyNext(verify, rerun: _verifyCommand)
+        case final String line) {
       lines.add(line);
     }
     return lines;

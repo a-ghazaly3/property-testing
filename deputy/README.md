@@ -295,7 +295,7 @@ ask a person fails with `needs.terminal` instead.
 | Code | Meaning |
 |---|---|
 | 0 | everything ran and passed |
-| 1 | a property failed (a bug was reported) |
+| 1 | a test failed: a property found a counterexample, or a plain test failed |
 | 2 | the tests don't compile or load: with `--agent`, the agent didn't fix them within `rounds` |
 | 3 | a guard or property-lock violation |
 | 4 | a blocking problem in the setup: no package, a missing SDK, or a tool deputy ran failed |

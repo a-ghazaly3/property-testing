@@ -197,7 +197,9 @@ void main(List<String> args) {
       expect(agentRun['status'], 'succeeded');
       expect(agentRun['summary'], 'Wrote the properties.');
       expect(json['costUsd'], isNull);
-      expect(json['next'], 'deputy verify test/sheriff/cart_test.dart');
+      // verify ran on the test file, and every test passed.
+      expect((json['verify']! as Map)['status'], 'passed');
+      expect(json['next'], isNull);
 
       final briefText = File(brief).readAsStringSync();
       expect(briefText, contains(_cart));

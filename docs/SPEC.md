@@ -516,7 +516,8 @@ deputy prove    <test file>...      (stretch)
 ```
 
 Every command takes `--json` (§10.2). Exit codes: 0 means everything ran and passed, 1 means a
-property failed (a bug was reported), 2 means the tests don't compile or load (with `--agent`,
+test failed (a property found a counterexample or failed its health check, or a plain test
+failed), 2 means the tests don't compile or load (with `--agent`,
 the agent didn't fix them within `rounds`), 3 means a guard or lock violation, 4 means a
 blocking problem in the setup (`doctor` found one, or a command hit one: no package, a missing
 SDK, a tool deputy ran failed or ran past its timeout), 64 means a usage error (the command line or `deputy.yaml` is wrong, or the command can't run that way:

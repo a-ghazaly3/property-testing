@@ -246,12 +246,28 @@ List<String> verifyLines(VerifyOutcome outcome, Style style) {
                 'the $agent agent.',
     );
   } else {
+    // A skipped test has no record, so it's never a property.
+    final skipped = outcome.tests
+        .where((t) => t.status == TestStatus.skipped)
+        .length;
     final properties = outcome.properties.length;
-    final others = outcome.tests.length - properties;
+    final others = outcome.tests.length - properties - skipped;
+    final ran = [
+      if (properties > 0 || others == 0)
+        _count(properties, 'property', 'properties'),
+      if (others > 0 && properties > 0)
+        _count(others, 'other test', 'other tests')
+      else if (others > 0)
+        _count(others, 'test', 'tests'),
+    ].join(' and ');
+    final result = failed == 0
+        ? style.green('all passed')
+        : style.red('$failed failed');
+    final skips = skipped == 0
+        ? ''
+        : ' (${_count(skipped, 'test', 'tests')} skipped)';
     lines.add(
-      '${_count(properties, 'property', 'properties')}'
-      '${others == 0 ? '' : ' and ${_count(others, 'other test', 'other tests')}'}'
-      ': ${failed == 0 ? style.green('all passed') : style.red('$failed failed')}.',
+      properties + others == 0 ? 'No tests ran$skips.' : '$ran: $result$skips.',
     );
   }
   if (outcome.roundsUsed > 0) {

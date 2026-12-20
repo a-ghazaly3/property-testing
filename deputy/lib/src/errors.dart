@@ -1,10 +1,11 @@
 /// deputy's exit codes (spec §6.1).
 abstract final class ExitCodes {
-  /// Everything ran, and every property passed.
+  /// Everything ran, and every test passed.
   static const ok = 0;
 
-  /// A property failed: a bug was reported.
-  static const propertyFailed = 1;
+  /// A test failed: a property found a counterexample (or failed its
+  /// health check), or a plain test failed.
+  static const testFailed = 1;
 
   /// The tests don't compile or load: with `--agent`, the agent didn't fix
   /// them within `rounds`.

@@ -1,0 +1,9 @@
+{
+  "schema": "deputy.error/1",
+  "command": "verify",
+  "error": {
+    "code": "package.no_lockfile",
+    "message": "There is no pubspec.lock at /home/me/my_app. After an agent runs, deputy runs the tests from pubspec.lock (`pub get --enforce-lockfile`), so the agent can't change what they resolve to.",
+    "hint": "Run `dart pub get` and commit pubspec.lock first. Then run `deputy verify --agent custom` again."
+  }
+}

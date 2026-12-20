@@ -275,6 +275,25 @@ void main() {
       expect(run.stdout, contains("Don't change a failed property"));
     });
 
+    test('counts skipped tests apart from the ones that passed', () async {
+      final dir = package(dartPubspec);
+      writeFiles(dir, {'test/sheriff/later_test.dart': _testFile});
+      final tools = FakeTools(
+        dir,
+        testOutputs: [ProcessOutput(0, stdout: _skippedStream(dir))],
+      );
+      final run = await deputy(
+        ['verify'],
+        directory: dir.path,
+        processes: tools.runner,
+      );
+      expect(run.exitCode, 0, reason: run.stderr);
+      expect(run.stdout.trimRight().split('\n'), [
+        'skipped later (test/sheriff/later_test.dart:3)',
+        'No tests ran (1 test skipped).',
+      ]);
+    });
+
     test('analysis errors exit 2 and run no tests', () async {
       final dir = package(dartPubspec);
       writeFiles(dir, {'test/sheriff/codec_test.dart': _testFile});
@@ -1015,6 +1034,7 @@ void main() {
       );
       expect(run.exitCode, 1, reason: run.stderr);
       expect((run.json['verify']! as Map)['status'], 'failed');
+      expect(run.json['next'], 'deputy verify test/sheriff/codec_test.dart');
     });
 
     test('print verifies nothing', () async {
@@ -1030,4 +1050,25 @@ void main() {
       expect(fake.runner.calls, isEmpty);
     });
   });
+}
+
+/// A `dart test --reporter json` stream for one file whose only test is
+/// skipped.
+String _skippedStream(Directory dir) {
+  final url = Uri.file(p.join(dir.path, 'test/sheriff/later_test.dart'));
+  return [
+    '{"suite":{"id":0,"platform":"vm","path":"test/sheriff/later_test.dart"},'
+        '"type":"suite","time":0}',
+    '{"test":{"id":1,"name":"loading test/sheriff/later_test.dart",'
+        '"suiteID":0,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},'
+        '"line":null,"column":null,"url":null},"type":"testStart","time":0}',
+    '{"testID":1,"result":"success","skipped":false,"hidden":true,'
+        '"type":"testDone","time":1}',
+    '{"test":{"id":2,"name":"later","suiteID":0,"groupIDs":[3],'
+        '"metadata":{"skip":true,"skipReason":"not yet"},"line":3,"column":3,'
+        '"url":"$url"},"type":"testStart","time":2}',
+    '{"testID":2,"result":"success","skipped":true,"hidden":false,'
+        '"type":"testDone","time":3}',
+    '{"success":true,"type":"done","time":4}',
+  ].join('\n');
 }

@@ -10,7 +10,7 @@ enum VerifyStatus {
   passed('passed', ExitCodes.ok),
 
   /// The tests compiled and ran, and at least one failed (exit 1).
-  failed('failed', ExitCodes.propertyFailed),
+  failed('failed', ExitCodes.testFailed),
 
   /// The tests don't compile or load (exit 2). With `--agent`, the agent
   /// didn't fix them within `rounds`.

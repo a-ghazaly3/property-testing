@@ -204,6 +204,35 @@ final _scenarios = <String, Future<Run> Function()>{
       dir,
     );
   },
+  'verify-handed-off': () async {
+    final dir = package(dartPubspec);
+    writeFiles(dir, {'test/sheriff/codec_test.dart': 'void main() {}\n'});
+    return _normalized(
+      await deputy(
+        ['verify', '--agent', 'print', '--json'],
+        directory: dir.path,
+        processes: FakeTools(dir, analyses: [(_typeError, 3)]).runner,
+      ),
+      dir,
+    );
+  },
+  'error-package-no-lockfile': () async {
+    final dir = gitPackage(
+      {'test/sheriff/codec_test.dart': 'void main() {}\n'},
+      deputyYaml: 'agent: custom\ncommand: fake-agent {brief} {project}\n',
+      lockfile: false,
+    );
+    return _normalized(
+      await deputy(
+        ['verify', '--agent', 'custom', '--json'],
+        directory: dir.path,
+        processes: FakeProcessRunner.withGit(
+          (call) async => const ProcessOutput(0),
+        ),
+      ),
+      dir,
+    );
+  },
   'help-verify': () => deputy(['verify', '--help', '--json']),
 };
 
@@ -458,6 +487,7 @@ void main() {
           'verify-compile-errors',
           'verify-fixed-by-agent',
           'verify-gave-up',
+          'verify-handed-off',
         ]) {
           expect(valid(recorded(name)), isTrue, reason: name);
         }
@@ -504,6 +534,20 @@ void main() {
           schemaFor('deputy.generate/1').validate(document).isValid,
           isFalse,
         );
+      });
+
+      test('in a generate result whose next does not match it', () {
+        bool valid(Map<String, Object?> document) =>
+            schemaFor('deputy.generate/1').validate(document).isValid;
+        final document = recorded('generate-custom');
+        expect((document['verify']! as Map)['status'], 'passed');
+        expect(document['next'], isNull);
+        document['next'] = 'deputy verify test/sheriff/cart_test.dart';
+        expect(valid(document), isFalse, reason: 'passed, with a next');
+        document['verify'] = null;
+        expect(valid(document), isTrue, reason: 'no verify, with a next');
+        document['next'] = null;
+        expect(valid(document), isFalse, reason: 'no verify and no next');
       });
     });
 

@@ -101,7 +101,7 @@ class DeputyRunner extends CommandRunner<int> {
 Every command takes --json: one JSON document on stdout, logs on stderr.
 Exit codes:
   0   everything ran and passed
-  1   a property failed (a bug was reported)
+  1   a test failed (a property found a counterexample, or a plain test)
   2   the tests don't compile or load (with --agent: after `rounds` rounds)
   3   a guard or property-lock violation
   4   a blocking problem in the setup (no package, a missing SDK, a failed tool)
