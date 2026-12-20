@@ -718,10 +718,10 @@ report.
     `pub get --enforce-lockfile` after an agent run (§6.7) and would trust a tampered lock.
 - **Files git ignores.** In `lib/`, `bin/` and `hook/`, and in the root files `pubspec.yaml`,
   `pubspec.lock`, `pubspec_overrides.yaml`, `analysis_options.yaml`, `dart_test.yaml` and
-  `build.yaml`, an ignored
-  file is watched like any other: a changed one comes back from a copy deputy took before the run,
-  and a new one is moved aside (below). Everywhere else, a new or changed ignored file may stay: `flutter test`
-  writes `.flutter-plugins-dependencies`, for example. Each one kept is listed on stderr and in
+  `build.yaml`, an ignored file is watched like any other: a changed one comes back from a copy
+  deputy took before the run, and a new one is moved aside (below). Everywhere else, a new or
+  changed ignored file may stay: `flutter test` writes `.flutter-plugins-dependencies`, for
+  example. Each one kept is listed on stderr and in
   the JSON output (`ignored` per target in `deputy.generate/1`). A new file counts as ignored only
   by the ignore rules from before the run:
   - deputy asks git (`check-ignore`) only after it has moved new `.gitignore` files aside and put
@@ -787,9 +787,18 @@ report.
   and the triage file) with `writeDeputyFile`: a link at the file itself is deleted first, and a
   link on the way to it is `guard.link_planted` (exit 3), whose hint removes it.
 - **Outside the guard:** anything outside the package root, such as sibling packages in a
-  workspace, path dependencies, a `.gitattributes` higher up in the repository, and files outside
-  the repository. The check after the undo catches a file inside the package that such a change
-  makes come back different, but not the change itself.
+  workspace, path dependencies, and files outside the repository (but not the `.gitignore` and
+  `.gitattributes` files above a nested package, which are watched with git's files). The check
+  after the undo catches a file inside the package that such a change makes come back different,
+  but not the change itself.
+- **Limits.** The guard compares the package and its repository's git files before and after the
+  run; it is not a sandbox. An agent can run any code (`dart test` runs what it writes), so a
+  process it leaves running can change files after the check, and it can change state outside
+  the package, such as the global git config or the pub cache. A process that writes while deputy
+  checks usually shows up in the check after the undo (`guard.not_undone`); one that waits until
+  deputy is done does not. `verify` checks the precondition again before it runs the tests
+  (§6.7), so a later change in the package shows up there. To rule this out, run the agent in a
+  container or VM that sees only the package.
 
 ### 6.7 `verify`
 

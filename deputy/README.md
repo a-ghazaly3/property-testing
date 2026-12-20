@@ -179,6 +179,11 @@ deputy generate lib/ --agent custom --json
 - **What the guard doesn't cover:** sibling packages in a workspace, path
   dependencies, and anything else outside the package root. An agent can
   still change those; review them with `git status`.
+- **The guard is not a sandbox.** It compares files before and after the
+  run. An agent can run any code, so a process it leaves running can change
+  files after the check, and it can change things outside the package (the
+  global git config, the pub cache). To rule that out, run the agent in a
+  container or VM that sees only the package.
 - With `--json`, stdout gets a `deputy.generate/1` document: each target's
   brief, the agent run (command, exit code, cost, the end of its closing
   message), the files it changed under `test/` and the ignored files it left,
