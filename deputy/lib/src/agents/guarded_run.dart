@@ -45,11 +45,17 @@ class GuardedRunException extends DeputyException {
 /// it starts. deputy waits for the agent to exit, checks, and only then
 /// stops.
 ///
-/// Throws a [GuardedRunException], in this order:
+/// Throws a [GuardedRunException] for every deputy error, in this order:
+/// - an error taking the snapshot, before the agent runs (`tool.failed`
+///   when git fails), with neither run nor report;
 /// - the guard's error (exit 3) when the agent made a change it may not;
 /// - `guard.not_undone` (exit 3) when the guard itself failed;
 /// - `agent.not_found` when the agent couldn't start, and `agent.failed`
 ///   (about [target]) when it failed or was interrupted.
+///
+/// Any other error is a bug in deputy and passes through as it is: from the
+/// snapshot, at once; from the agent adapter, only once the guard has
+/// checked and found nothing to report.
 ///
 /// [rerun] is the command a hint tells the caller to run again. Each
 /// violation, and each ignored file kept, is passed to [log].
@@ -63,7 +69,12 @@ Future<GuardedRun> runGuarded({
   required void Function(String line) log,
   Stream<ProcessSignal> interrupts = const Stream.empty(),
 }) async {
-  final guard = await Guard.before(git: git, policy: policy);
+  final Guard guard;
+  try {
+    guard = await Guard.before(git: git, policy: policy);
+  } on DeputyException catch (e) {
+    throw GuardedRunException.from(e);
+  }
   // Every signal so far, replayed to the agent's process when it starts, so
   // one that comes before the process exists still reaches it.
   final received = <ProcessSignal>[];

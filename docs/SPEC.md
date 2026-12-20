@@ -678,16 +678,21 @@ both after the guard has checked the run.
 ### 6.6 Guard
 
 Every agent run goes through `runGuarded`, which takes the snapshot, runs the agent, checks, and
-returns `({AgentRun run, GuardReport report})`. Every error it throws is a `GuardedRunException`
-that carries the `run` and the `report` when they exist, so `verify` and the report (§6.7) still
-get the agent's cost and the violations.
+returns `({AgentRun run, GuardReport report})`. Every deputy error it throws is a
+`GuardedRunException` that carries the `run` and the `report` when they exist, so `verify` and the
+report (§6.7) still get the agent's cost and the violations. That includes an error taking the
+snapshot (`tool.failed` when git fails), which comes before the agent runs and has neither. Any
+other error is a bug in deputy and passes through as it is (`internal.error`, exit 70): from the
+snapshot at once, and from the agent adapter only once the guard has checked and found nothing to
+report.
 
 - **Snapshot.** Before each agent run, deputy records:
   - where the repository is: `git rev-parse --absolute-git-dir --git-common-dir`, and what is at
     `.git` in the work tree's top level (a directory, a link and its target, or a `gitdir:` file).
     If that changes, an agent swapped the repository (say, for a link to a copy): deputy can't
     put a repository back, so this is `guard.not_undone`, and the hint says to restore the
-    user's `.git` first;  - where `HEAD` points (`git symbolic-ref -q HEAD`) and its commit;
+    user's `.git` first;
+  - where `HEAD` points (`git symbolic-ref -q HEAD`) and its commit;
   - every ref (`git for-each-ref`): branches, tags, remote branches, notes, the stash and
     `refs/replace/`;
   - the package's entries in git's index, with their flags (`git ls-files -s -v`);

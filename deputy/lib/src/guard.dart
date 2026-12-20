@@ -435,6 +435,21 @@ class Guard {
     // The global excludes file as it is now: check-ignore reads this copy
     // after the run, so an agent can't hide a new file by adding to it.
     final excludes = Directory.systemTemp.createTempSync('deputy_excludes_');
+    try {
+      return await _take(git, policy, head, location, excludes);
+    } catch (_) {
+      excludes.deleteSync(recursive: true);
+      rethrow;
+    }
+  }
+
+  static Future<Guard> _take(
+    GitWorkTree git,
+    GuardPolicy policy,
+    String head,
+    String location,
+    Directory excludes,
+  ) async {
     final global = await git.globalExcludesFile();
     File(p.join(excludes.path, 'ignore')).writeAsBytesSync(
       global != null && File(global).existsSync()
