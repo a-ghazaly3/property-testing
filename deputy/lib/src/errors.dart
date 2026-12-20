@@ -128,6 +128,11 @@ enum ErrorCode {
   /// or the guard itself failed. The hint says how to restore the package.
   guardNotUndone('guard.not_undone', ExitCodes.violation),
 
+  /// A directory on the way to one of deputy's own files under
+  /// `.dart_tool/deputy/` (a brief) is a link, which an earlier agent run
+  /// may have planted. deputy won't write through it.
+  guardLinkPlanted('guard.link_planted', ExitCodes.violation),
+
   /// A bug in deputy.
   internalError('internal.error', ExitCodes.internal);
 

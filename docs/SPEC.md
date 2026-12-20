@@ -770,6 +770,10 @@ get the agent's cost and the violations.
   git ignores it, and compile-fix rounds may not touch a file that contains a locked property
   (`GuardPolicy.compileFix(locked: …)`, paths normalised to `test/x_test.dart`). A change to a
   protected file is `guard.protected_file`.
+- **deputy's own files.** The rest of `.dart_tool/` is outside the guard, so an agent can plant a
+  link there. deputy writes its files under `.dart_tool/deputy/` (briefs; B6 and B7: the report
+  and the triage file) with `writeDeputyFile`: a link at the file itself is deleted first, and a
+  link on the way to it is `guard.link_planted` (exit 3), whose hint removes it.
 - **Outside the guard:** anything outside the package root, such as sibling packages in a
   workspace, path dependencies, a `.gitattributes` higher up in the repository, and files outside
   the repository. The check after the undo catches a file inside the package that such a change

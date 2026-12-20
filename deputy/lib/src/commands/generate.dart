@@ -6,6 +6,7 @@ import '../agents/agent.dart';
 import '../agents/guarded_run.dart';
 import '../agents/print.dart';
 import '../config.dart';
+import '../deputy_files.dart';
 import '../errors.dart';
 import '../git.dart';
 import '../guard.dart';
@@ -105,8 +106,9 @@ class GenerateCommand extends DeputyCommand {
     for (final target in targets) {
       final brief = briefPath(target);
       final briefFile = File(p.join(package.root, brief));
-      briefFile.parent.createSync(recursive: true);
-      briefFile.writeAsStringSync(
+      writeDeputyFile(
+        package.root,
+        brief,
         buildBrief(package: package, config: config, target: target),
       );
       output.log('deputy: wrote the brief for $target: $brief');

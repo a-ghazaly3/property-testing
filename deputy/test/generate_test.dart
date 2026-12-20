@@ -251,6 +251,68 @@ Next: `deputy verify test/sheriff/cart_test.dart`.
       expect(targets.last['changes'], isEmpty);
     });
 
+    group('a link planted for the next brief', () {
+      Directory twoTargets() => gitPackage({
+        'lib/cart.dart': _cart,
+        'lib/util.dart': 'int one() => 1;\n',
+        '.gitignore': '.dart_tool/\n',
+      }, deputyYaml: _customYaml);
+
+      /// An agent that plants a link while it works on the first target.
+      FakeProcessRunner planting(void Function(String briefs) plant) {
+        var first = true;
+        return FakeProcessRunner.withGit((call) async {
+          if (first) {
+            first = false;
+            plant(p.dirname(call.arguments.first));
+          }
+          return const ProcessOutput(0, stdout: 'Done.\n');
+        });
+      }
+
+      test('at the brief itself is removed, not written through', () async {
+        final dir = twoTargets();
+        final run = await deputy(
+          ['generate', 'lib', '--json'],
+          directory: dir.path,
+          processes: planting((briefs) {
+            Link(
+              p.join(briefs, 'util.md'),
+            ).createSync(p.join(dir.path, 'lib', 'util.dart'));
+          }),
+        );
+        expect(run.exitCode, 0, reason: run.stdout);
+        expect(readFile(dir, 'lib/util.dart'), 'int one() => 1;\n');
+        expect(
+          readFile(dir, '.dart_tool/deputy/briefs/util.md'),
+          contains('#'),
+        );
+        expect(
+          FileSystemEntity.isLinkSync(
+            p.join(dir.path, '.dart_tool/deputy/briefs/util.md'),
+          ),
+          isFalse,
+        );
+      });
+
+      test('on the way to the brief is guard.link_planted', () async {
+        final dir = twoTargets();
+        final run = await deputy(
+          ['generate', 'lib', '--json'],
+          directory: dir.path,
+          processes: planting((briefs) {
+            Directory(briefs).deleteSync(recursive: true);
+            Link(briefs).createSync(p.join(dir.path, 'lib'));
+          }),
+        );
+        expect(run.exitCode, 3);
+        expect(run.error['code'], 'guard.link_planted');
+        expect(run.error['hint'], contains('`rm -- .dart_tool/deputy/briefs`'));
+        expect(readFile(dir, 'lib/util.dart'), 'int one() => 1;\n');
+        expect(readFile(dir, 'lib/util.md'), isNull);
+      });
+    }, testOn: '!windows');
+
     test('a violation stops before the next target', () async {
       final dir = gitPackage({
         'lib/cart.dart': _cart,
