@@ -110,8 +110,9 @@ class CustomAdapter implements AgentAdapter {
 /// Throws `config.invalid_value` for an unclosed quote, for characters that
 /// only a shell understands (`|`, `&`, `;`, `<`, `>`, `(`, `)`, `$`, `` ` ``,
 /// `*`, and `~` at the start of a word) outside quotes, and for a placeholder
-/// in a word that holds spaces: that word would be a script for another
-/// program, where a path could be read as code.
+/// in a word that is a script for another program, where a path could be
+/// read as code: a word that holds spaces or shell characters (quoted), or
+/// the word after `-c` or `-e` (`sh -c {brief}`, `python -c`, `node -e`).
 List<String> splitCommand(String command) {
   final words = <String>[];
   final word = StringBuffer();
@@ -120,16 +121,27 @@ List<String> splitCommand(String command) {
   void finish() {
     if (!inWord) return;
     final text = word.toString();
-    if (hasSpace && CustomAdapter.placeholders.any(text.contains)) {
-      final placeholder = CustomAdapter.placeholders.firstWhere(text.contains);
+    final placeholder = CustomAdapter.placeholders
+        .where(text.contains)
+        .firstOrNull;
+    final afterFlag = words.isNotEmpty && _scriptFlag.hasMatch(words.last);
+    final script =
+        hasSpace ||
+        text.replaceAll(_placeholders, '').contains(_shellCharacters);
+    if (placeholder != null && (script || afterFlag)) {
       throw _invalid(
         command,
-        'puts $placeholder inside the quoted text `$text`. Another program '
-        'would read that text as code, and the path in it too',
+        afterFlag && !script
+            ? 'passes $placeholder as the code after `${words.last}`. The '
+                  'program would run the path as code'
+            : 'puts $placeholder inside the script `$text`. Another program '
+                  'would read that text as code, and the path in it too',
         hint:
             'Make $placeholder an argument of its own, and refer to it from '
             'the script: `command: sh -c \'my-agent --prompt-file "\$1"\' '
-            'sh $placeholder`.',
+            'sh $placeholder`.'
+            '${afterFlag && !script ? ' If `${words.last}` isn\'t code here, '
+                      'use the flag\'s long form.' : ''}',
       );
     }
     words.add(text);
@@ -201,6 +213,17 @@ List<String> splitCommand(String command) {
   }
   return words;
 }
+
+/// A flag whose next word is code: `sh -c`, `bash -lc`, `python -c`,
+/// `node -e`, `perl -e`, `cmd /c`.
+final _scriptFlag = RegExp(r'^(-[A-Za-z]*[ce]|/[cC])$');
+
+/// Characters that make a word with a placeholder a script: they mean
+/// something to a shell or an interpreter, and a plain argument such as
+/// `--prompt-file={brief}` has none of them.
+final _shellCharacters = RegExp(r'[|&;<>()$`*?\[\]!#~"\x27]');
+
+final _placeholders = RegExp(r'\{brief\}|\{project\}');
 
 const _example =
     'Write the command that runs your agent, e.g. `command: my-agent '

@@ -661,9 +661,11 @@ both after the guard has checked the run.
   in the package root. deputy splits `command` into words like a POSIX shell (quotes and
   backslashes work), substitutes into each word, and runs it **without a shell**, so a path is
   always one argument and never shell syntax. Unquoted shell syntax (`|`, `&`, `;`, `<`, `>`, `(`,
-  `)`, `$`, `` ` ``, `*`, a leading `~`) and a placeholder inside quoted text with spaces (a
-  script for another program; an escaped space such as `cat\ {brief}` counts) fail with
-  `config.invalid_value`; the hint shows
+  `)`, `$`, `` ` ``, `*`, a leading `~`) fails with `config.invalid_value`, and so does a
+  placeholder in a word that is a script for another program, where a path could be read as code:
+  a word with whitespace (`"agent {brief}"`, or an escaped space as in `cat\ {brief}`), a word
+  with quoted shell characters (`"cat;{brief}"`), or the word after a flag whose next word is code
+  (`sh -c {brief}`, `bash -lc`, `node -e`, `cmd /c`). The hint shows
   `command: sh -c 'my-agent --prompt-file "$1" | tee agent.log' sh {brief}`. No `command` is
   `agent.command_missing` (exit 64). Both placeholders are replaced in one pass, so a path that
   holds `{project}` stays as it is.

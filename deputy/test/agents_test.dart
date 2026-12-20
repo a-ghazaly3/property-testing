@@ -330,6 +330,13 @@ void main() {
         r'a b\ c': ['a', 'b c'],
         "a 'it''s'": ['a', 'its'],
         'a --x={brief}': ['a', '--x={brief}'],
+        // Plain arguments stay plain, after a script flag's script too.
+        'my-agent --prompt-file={brief} --dir {project}/sub': [
+          'my-agent',
+          '--prompt-file={brief}',
+          '--dir',
+          '{project}/sub',
+        ],
         "sh -c 'agent \"\$1\" | tee log' sh {brief}": [
           'sh',
           '-c',
@@ -357,10 +364,17 @@ void main() {
         "agent 'unclosed": "a ' that is never closed",
         'agent "unclosed': 'a " that is never closed',
         '   ': 'is empty',
-        "sh -c 'agent {brief}'": 'puts {brief} inside the quoted text',
+        "sh -c 'agent {brief}'": 'puts {brief} inside the script',
         'sh -c "agent --dir {project}"': 'puts {project} inside',
-        r'sh -c cat\ {brief}': 'puts {brief} inside the quoted text',
-        'sh -c agent\\\t{brief}': 'puts {brief} inside the quoted text',
+        r'sh -c cat\ {brief}': 'puts {brief} inside the script',
+        'sh -c "cat;{brief}"': 'puts {brief} inside the script',
+        "sh -c 'cat|{project}'": 'puts {project} inside the script',
+        'sh -c {brief}': 'passes {brief} as the code after `-c`',
+        'bash -c {project}/run.sh': 'passes {project} as the code after `-c`',
+        'bash -lc {brief}': 'passes {brief} as the code after `-lc`',
+        'node -e {brief}': 'passes {brief} as the code after `-e`',
+        'cmd /c {brief}': 'passes {brief} as the code after `/c`',
+        'sh -c agent\\\t{brief}': 'puts {brief} inside the script',
       };
       invalid.forEach((command, problem) {
         test('rejects $command', () {
