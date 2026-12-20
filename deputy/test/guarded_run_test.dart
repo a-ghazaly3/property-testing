@@ -18,6 +18,9 @@ class _Agent implements AgentAdapter {
   final void Function(Directory package) body;
   final AgentRunStatus status;
 
+  /// The signals runGuarded passed to the last run.
+  Stream<ProcessSignal>? signals;
+
   @override
   String get name => 'custom';
 
@@ -25,7 +28,9 @@ class _Agent implements AgentAdapter {
   Future<AgentRun> run({
     required String briefPath,
     required String packageRoot,
+    Stream<ProcessSignal>? signals,
   }) async {
+    this.signals = signals;
     body(Directory(packageRoot));
     return AgentRun(
       agent: name,
@@ -38,6 +43,41 @@ class _Agent implements AgentAdapter {
   }
 }
 
+/// An agent whose process starts only after a first signal, then gets a
+/// second.
+class _SignalledAgent implements AgentAdapter {
+  _SignalledAgent(this.interrupts);
+
+  final StreamController<ProcessSignal> interrupts;
+
+  /// The signals its process got.
+  final got = <ProcessSignal>[];
+
+  @override
+  String get name => 'custom';
+
+  @override
+  Future<AgentRun> run({
+    required String briefPath,
+    required String packageRoot,
+    Stream<ProcessSignal>? signals,
+  }) async {
+    interrupts.add(ProcessSignal.sigterm);
+    await pumpEventQueue();
+    final process = signals!.listen(got.add);
+    interrupts.add(ProcessSignal.sigint);
+    await pumpEventQueue();
+    await process.cancel();
+    return AgentRun(
+      agent: name,
+      status: AgentRunStatus.failed,
+      command: const ['fake-agent'],
+      exitCode: -9,
+      error: 'killed',
+    );
+  }
+}
+
 const _files = {
   'lib/cart.dart': 'int total() => 1;\n',
   '.gitignore': '.dart_tool/\n',
@@ -46,7 +86,7 @@ const _files = {
 Future<GuardedRun> _run(
   Directory dir,
   AgentAdapter agent, {
-  Stream<void> interrupts = const Stream.empty(),
+  Stream<ProcessSignal> interrupts = const Stream.empty(),
   List<String>? log,
 }) async => runGuarded(
   agent: agent,
@@ -114,14 +154,14 @@ void main() {
 
   test('an interrupt waits for the agent, then the guard checks', () async {
     final dir = gitPackage(_files);
-    final interrupts = StreamController<void>();
+    final interrupts = StreamController<ProcessSignal>();
     addTearDown(interrupts.close);
     final log = <String>[];
     final e = await _thrown(
       _run(
         dir,
         _Agent((d) {
-          interrupts.add(null);
+          interrupts.add(ProcessSignal.sigint);
           writeFiles(d, {'test/cart_test.dart': '// half\n'});
         }),
         interrupts: interrupts.stream,
@@ -135,5 +175,47 @@ void main() {
     expect(log.first, startsWith('deputy: interrupted.'));
     // The subscription ends with the run, so the next signal ends deputy.
     expect(interrupts.hasListener, isFalse);
+  });
+
+  test(
+    'passes each signal on, even one from before the agent started',
+    () async {
+      final dir = gitPackage(_files);
+      final interrupts = StreamController<ProcessSignal>();
+      addTearDown(interrupts.close);
+      final log = <String>[];
+      final agent = _SignalledAgent(interrupts);
+      final e = await _thrown(
+        _run(dir, agent, interrupts: interrupts.stream, log: log),
+      );
+      expect(agent.got, [ProcessSignal.sigterm, ProcessSignal.sigint]);
+      expect(e.code, ErrorCode.agentFailed);
+      expect(e.message, endsWith('it was interrupted'));
+      expect(log, [
+        startsWith('deputy: interrupted. Passing the signal on to the agent'),
+        startsWith('deputy: interrupted again. Killing the agent'),
+      ]);
+    },
+  );
+
+  test('a signal during the check stops deputy too', () async {
+    final dir = gitPackage(_files);
+    final interrupts = StreamController<ProcessSignal>();
+    addTearDown(interrupts.close);
+    final log = <String>[];
+    final agent = _Agent((d) {
+      writeFiles(d, {'test/cart_test.dart': '// done\n'});
+    });
+    final run = _run(dir, agent, interrupts: interrupts.stream, log: log);
+    // The agent has run by the time the guard's git calls are under way.
+    await Future<void>.delayed(Duration.zero);
+    while (agent.signals == null) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    interrupts.add(ProcessSignal.sigint);
+    final e = await _thrown(run);
+    expect(e.code, ErrorCode.agentFailed);
+    expect(e.message, endsWith('it was interrupted'));
+    expect(log.first, startsWith('deputy: interrupted. The guard is checking'));
   });
 }

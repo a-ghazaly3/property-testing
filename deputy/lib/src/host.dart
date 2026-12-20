@@ -23,6 +23,12 @@ abstract interface class ProcessRunner {
   /// as it is. (On Windows, a `.bat` or `.cmd` tool such as `flutter` can only
   /// run through `cmd.exe`, which reads `%` and `^` in arguments.)
   ///
+  /// [signals], when given, are passed on to the process while it runs: the
+  /// first one as it is, every later one as SIGKILL, so a process that
+  /// ignores the first still stops. Once a signalled process has exited,
+  /// deputy waits at most [signalledOutputWait] for the rest of its output,
+  /// since a child it leaves running may hold the pipes open.
+  ///
   /// Throws [io.ProcessException] when [executable] can't be started, for
   /// example because it isn't on `PATH`.
   Future<ProcessOutput> run(
@@ -30,8 +36,13 @@ abstract interface class ProcessRunner {
     List<String> arguments, {
     required String workingDirectory,
     String? stdin,
+    Stream<io.ProcessSignal>? signals,
   });
 }
+
+/// How long [ProcessRunner.run] waits for the output of a process it passed
+/// a signal to, once that process has exited.
+const signalledOutputWait = Duration(seconds: 2);
 
 /// Runs processes with `dart:io`.
 class IoProcessRunner implements ProcessRunner {
@@ -43,9 +54,10 @@ class IoProcessRunner implements ProcessRunner {
     List<String> arguments, {
     required String workingDirectory,
     String? stdin,
+    Stream<io.ProcessSignal>? signals,
   }) async {
-    if (stdin != null) {
-      return _runWithStdin(executable, arguments, workingDirectory, stdin);
+    if (stdin != null || signals != null) {
+      return _start(executable, arguments, workingDirectory, stdin, signals);
     }
     final result = await io.Process.run(
       executable,
@@ -60,11 +72,12 @@ class IoProcessRunner implements ProcessRunner {
     );
   }
 
-  Future<ProcessOutput> _runWithStdin(
+  Future<ProcessOutput> _start(
     String executable,
     List<String> arguments,
     String workingDirectory,
-    String stdin,
+    String? stdin,
+    Stream<io.ProcessSignal>? signals,
   ) async {
     final process = await io.Process.start(
       executable,
@@ -72,21 +85,56 @@ class IoProcessRunner implements ProcessRunner {
       workingDirectory: workingDirectory,
       runInShell: _shell(executable),
     );
-    const decoder = Utf8Decoder(allowMalformed: true);
-    final stdout = process.stdout.transform(decoder).join();
-    final stderr = process.stderr.transform(decoder).join();
+    final stdout = _Output(process.stdout);
+    final stderr = _Output(process.stderr);
+    var signalled = 0;
+    final forwarding = signals?.listen((signal) {
+      signalled++;
+      process.kill(signalled == 1 ? signal : io.ProcessSignal.sigkill);
+    });
     try {
-      process.stdin.write(stdin);
-      await process.stdin.close();
-    } on io.IOException {
-      // The process exited without reading all of its input. Its exit code
-      // and output say what happened.
+      try {
+        if (stdin != null) process.stdin.write(stdin);
+        await process.stdin.close();
+      } on io.IOException {
+        // The process exited without reading all of its input. Its exit code
+        // and output say what happened.
+      }
+      final exitCode = await process.exitCode;
+      final wait = signalled > 0 ? signalledOutputWait : null;
+      return ProcessOutput(
+        exitCode,
+        stdout: await stdout.text(wait),
+        stderr: await stderr.text(wait),
+      );
+    } finally {
+      await forwarding?.cancel();
     }
-    return ProcessOutput(
-      await process.exitCode,
-      stdout: await stdout,
-      stderr: await stderr,
-    );
+  }
+}
+
+/// A process's output stream, decoded as it arrives, so what came before a
+/// cut-off is kept.
+class _Output {
+  _Output(Stream<List<int>> stream) {
+    _subscription = stream
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .listen(_text.write, onDone: _done.complete);
+  }
+
+  final _text = StringBuffer();
+  final _done = Completer<void>();
+  late final StreamSubscription<String> _subscription;
+
+  /// Everything the stream carried, once it closes, or after [wait] when
+  /// given.
+  Future<String> text(Duration? wait) async {
+    if (wait == null) {
+      await _done.future;
+    } else {
+      await _done.future.timeout(wait, onTimeout: _subscription.cancel);
+    }
+    return _text.toString();
   }
 }
 
@@ -181,19 +229,17 @@ class Host {
 
   /// Ctrl-C (SIGINT), and SIGTERM where there is one. While something
   /// listens, the signal doesn't end deputy.
-  static Stream<void> _signals() {
+  static Stream<io.ProcessSignal> _signals() {
     final subscriptions = <StreamSubscription<io.ProcessSignal>>[];
-    late final StreamController<void> controller;
-    controller = StreamController<void>.broadcast(
+    late final StreamController<io.ProcessSignal> controller;
+    controller = StreamController<io.ProcessSignal>.broadcast(
       onListen: () {
         subscriptions.add(
-          io.ProcessSignal.sigint.watch().listen((_) => controller.add(null)),
+          io.ProcessSignal.sigint.watch().listen(controller.add),
         );
         if (!io.Platform.isWindows) {
           subscriptions.add(
-            io.ProcessSignal.sigterm.watch().listen(
-              (_) => controller.add(null),
-            ),
+            io.ProcessSignal.sigterm.watch().listen(controller.add),
           );
         }
       },
@@ -226,9 +272,10 @@ class Host {
 
   final Map<String, String> environment;
 
-  /// Fires on Ctrl-C (and SIGTERM). Listening stops the signal from ending
-  /// deputy, so an agent run can be checked by the guard before it exits.
-  final Stream<void> interrupts;
+  /// Fires on Ctrl-C (and SIGTERM), with the signal. Listening stops the
+  /// signal from ending deputy, so the guard can check an agent run before
+  /// deputy exits.
+  final Stream<io.ProcessSignal> interrupts;
 
   /// Whether `NO_COLOR` is set to a non-empty value (https://no-color.org).
   bool get noColor => (environment['NO_COLOR'] ?? '').isNotEmpty;

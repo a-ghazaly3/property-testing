@@ -464,13 +464,13 @@ Next: give each brief to your agent. It may write only under test/. Then run `de
 
   group('interrupted (Ctrl-C)', () {
     /// An agent that is interrupted while it writes [files].
-    (FakeProcessRunner, StreamController<void>) interruptedAgent(
+    (FakeProcessRunner, StreamController<ProcessSignal>) interruptedAgent(
       Map<String, String> files,
     ) {
-      final interrupts = StreamController<void>.broadcast();
+      final interrupts = StreamController<ProcessSignal>.broadcast();
       addTearDown(interrupts.close);
       final runner = FakeProcessRunner.withGit((call) async {
-        interrupts.add(null);
+        interrupts.add(ProcessSignal.sigint);
         writeFiles(Directory(call.arguments.last), files);
         // The agent stops on the signal too; deputy waits for it.
         return const ProcessOutput(130, stderr: 'interrupted\n');
@@ -495,7 +495,7 @@ Next: give each brief to your agent. It may write only under test/. Then run `de
       expect(readFile(dir, 'lib/cart.dart'), _cart);
       expect(
         run.stderr,
-        contains('deputy: interrupted. Waiting for the agent'),
+        contains('deputy: interrupted. Passing the signal on to the agent'),
       );
     });
 

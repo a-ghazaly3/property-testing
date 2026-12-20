@@ -1,3 +1,5 @@
+import 'dart:io' show ProcessSignal;
+
 import '../config.dart';
 import '../errors.dart';
 import '../host.dart';
@@ -12,13 +14,15 @@ abstract interface class AgentAdapter {
   String get name;
 
   /// Runs the agent on the brief at [briefPath], in [packageRoot], and waits
-  /// for it to finish. Both paths are absolute.
+  /// for it to finish. Both paths are absolute. [signals] are passed on to
+  /// the agent's process as [ProcessRunner.run] describes.
   ///
   /// Returns a failed [AgentRun] when the agent ran and reported an error.
   /// Throws `agent.not_found` when its command can't be started.
   Future<AgentRun> run({
     required String briefPath,
     required String packageRoot,
+    Stream<ProcessSignal>? signals,
   });
 }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -69,9 +70,15 @@ void main() {
         tool: 'dart',
       );
       final brief = _brief('# The brief\n');
-      final run = await adapter.run(briefPath: brief, packageRoot: '/pkg');
+      const signals = Stream<ProcessSignal>.empty();
+      final run = await adapter.run(
+        briefPath: brief,
+        packageRoot: '/pkg',
+        signals: signals,
+      );
 
       final call = processes.calls.single;
+      expect(call.signals, same(signals));
       expect(call.command, [
         'claude',
         '-p',
@@ -240,11 +247,14 @@ void main() {
       const project =
           r'/tmp/a b; rm -rf ~ $(touch pwned) `id` "q" '
           "'s'";
+      const signals = Stream<ProcessSignal>.empty();
       final run = await adapter.run(
         briefPath: '$project/.dart_tool/deputy/briefs/cart.md',
         packageRoot: project,
+        signals: signals,
       );
       final call = processes.calls.single;
+      expect(call.signals, same(signals));
       expect(call.command, [
         'my-agent',
         '--prompt-file',
@@ -391,6 +401,59 @@ void main() {
         });
       });
     });
+  });
+
+  group('IoProcessRunner passes signals on', () {
+    const runner = IoProcessRunner();
+    final skip = Platform.isWindows ? 'POSIX signals' : false;
+
+    /// Runs the shell [script], sending each of [send] after [wait].
+    Future<ProcessOutput> run(
+      String script,
+      List<ProcessSignal> send, {
+      Duration wait = const Duration(milliseconds: 500),
+    }) async {
+      final signals = StreamController<ProcessSignal>();
+      addTearDown(signals.close);
+      final output = runner.run(
+        'sh',
+        ['-c', script],
+        workingDirectory: Directory.systemTemp.path,
+        signals: signals.stream,
+      );
+      for (final signal in send) {
+        await Future<void>.delayed(wait);
+        signals.add(signal);
+      }
+      return output;
+    }
+
+    test('the first signal as it is', () async {
+      final output = await run('echo started; exec sleep 30', [
+        ProcessSignal.sigterm,
+      ]);
+      expect(output.exitCode, -ProcessSignal.sigterm.signalNumber);
+      expect(output.stdout, 'started\n');
+    }, skip: skip);
+
+    test('a later one as SIGKILL', () async {
+      final output = await run('trap "" TERM; echo started; exec sleep 30', [
+        ProcessSignal.sigterm,
+        ProcessSignal.sigterm,
+      ]);
+      expect(output.exitCode, -ProcessSignal.sigkill.signalNumber);
+      expect(output.stdout, 'started\n');
+    }, skip: skip);
+
+    test('stops waiting for output a child holds open', () async {
+      final clock = Stopwatch()..start();
+      final output = await run('echo started; sleep 20 & exec sleep 30', [
+        ProcessSignal.sigterm,
+      ]);
+      expect(output.exitCode, -ProcessSignal.sigterm.signalNumber);
+      expect(output.stdout, 'started\n');
+      expect(clock.elapsed, lessThan(const Duration(seconds: 10)));
+    }, skip: skip);
   });
 
   group('needsWindowsShell', () {

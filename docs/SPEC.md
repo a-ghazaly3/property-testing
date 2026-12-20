@@ -766,9 +766,12 @@ get the agent's cost and the violations.
 - **Codes** (all exit 3): `guard.outside_test` (generation and compile-fix),
   `guard.outside_triage_file` (triage), `guard.protected_file` (below), `guard.git_changed` when
   the only violations are to git's state (`HEAD`, refs, git's files), and `guard.not_undone`, which wins over the others.
-- **Ctrl-C.** On SIGINT (and SIGTERM, where there is one) while an agent runs, deputy waits for the
-  agent to exit, runs the check and the undo, and only then exits: with the guard's error, or
-  `agent.failed` ("it was interrupted").
+- **Ctrl-C.** On SIGINT (and SIGTERM, where there is one) while an agent runs, deputy passes the
+  signal on to the agent's process (one that comes before the process starts reaches it as it
+  starts), and any later signal kills it (SIGKILL). deputy waits for the agent to exit, and at most
+  two seconds more for output that a child it left running holds open. It then runs the check and
+  the undo, and only then exits: with the guard's error, or `agent.failed` ("it was
+  interrupted"). A signal during the check ends the run the same way once the check is done.
 - **Failed properties are locked** (§10.2). `deputy.lock` is protected in every phase, even when
   git ignores it, and compile-fix rounds may not touch a file that contains a locked property
   (`GuardPolicy.compileFix(locked: …)`, paths normalised to `test/x_test.dart`). A change to a

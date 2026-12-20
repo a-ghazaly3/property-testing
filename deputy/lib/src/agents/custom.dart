@@ -66,6 +66,7 @@ class CustomAdapter implements AgentAdapter {
   Future<AgentRun> run({
     required String briefPath,
     required String packageRoot,
+    Stream<ProcessSignal>? signals,
   }) async {
     final command = commandFor(briefPath: briefPath, packageRoot: packageRoot);
     final ProcessOutput output;
@@ -74,6 +75,7 @@ class CustomAdapter implements AgentAdapter {
         command.first,
         command.sublist(1),
         workingDirectory: packageRoot,
+        signals: signals,
       );
     } on ProcessException catch (e) {
       throw DeputyException(

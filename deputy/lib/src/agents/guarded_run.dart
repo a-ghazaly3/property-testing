@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show ProcessSignal;
 
 import '../errors.dart';
 import '../git.dart';
@@ -38,8 +39,11 @@ class GuardedRunException extends DeputyException {
 /// [GuardPolicy.compileFix], and triage with [GuardPolicy.triage].
 ///
 /// The guard checks even when the agent fails, since it may have changed
-/// files first, and when [interrupts] fires (Ctrl-C): deputy then waits for
-/// the agent to exit, checks, and only then stops.
+/// files first, and when [interrupts] fires (Ctrl-C, SIGTERM). Each signal
+/// is passed on to the agent, the first as it is and any later one as
+/// SIGKILL; a signal that comes before the agent has started reaches it as
+/// it starts. deputy waits for the agent to exit, checks, and only then
+/// stops.
 ///
 /// Throws a [GuardedRunException], in this order:
 /// - the guard's error (exit 3) when the agent made a change it may not;
@@ -57,27 +61,53 @@ Future<GuardedRun> runGuarded({
   required String target,
   required String rerun,
   required void Function(String line) log,
-  Stream<void> interrupts = const Stream.empty(),
+  Stream<ProcessSignal> interrupts = const Stream.empty(),
 }) async {
   final guard = await Guard.before(git: git, policy: policy);
-  var interrupted = false;
+  // Every signal so far, replayed to the agent's process when it starts, so
+  // one that comes before the process exists still reaches it.
+  final received = <ProcessSignal>[];
+  final forwards = <MultiStreamController<ProcessSignal>>{};
+  final signals = Stream<ProcessSignal>.multi((forward) {
+    received.forEach(forward.add);
+    forwards.add(forward);
+    forward.onCancel = () => forwards.remove(forward);
+  });
+  var agentRunning = true;
   // Listening keeps Ctrl-C from ending deputy until the guard has checked.
-  final listening = interrupts.listen((_) {
-    interrupted = true;
-    log(
-      'deputy: interrupted. Waiting for the agent to stop, then undoing '
-      'what it changed outside ${policy.allowedText}.',
-    );
+  final listening = interrupts.listen((signal) {
+    received.add(signal);
+    for (final forward in [...forwards]) {
+      forward.add(signal);
+    }
+    log(switch ((received.length, agentRunning)) {
+      (1, true) =>
+        'deputy: interrupted. Passing the signal on to the agent, then '
+            'undoing what it changed outside ${policy.allowedText}. '
+            'Interrupt again to kill the agent.',
+      (_, true) =>
+        'deputy: interrupted again. Killing the agent; the guard still '
+            'checks what it changed before deputy exits.',
+      (_, false) =>
+        'deputy: interrupted. The guard is checking what the agent changed; '
+            'deputy exits when it is done.',
+    });
   });
   try {
     AgentRun? run;
     Object? error;
     StackTrace? stack;
     try {
-      run = await agent.run(briefPath: briefPath, packageRoot: git.root);
+      run = await agent.run(
+        briefPath: briefPath,
+        packageRoot: git.root,
+        signals: signals,
+      );
     } catch (e, s) {
       error = e;
       stack = s;
+    } finally {
+      agentRunning = false;
     }
 
     final GuardReport report;
@@ -103,6 +133,8 @@ Future<GuardedRun> runGuarded({
       throw GuardedRunException.from(error, report: report);
     }
     if (error != null) Error.throwWithStackTrace(error, stack!);
+    // A signal during the check stops deputy too, so it counts.
+    final interrupted = received.isNotEmpty;
     if (interrupted || !run!.succeeded) {
       final failed = interrupted
           ? AgentRun(

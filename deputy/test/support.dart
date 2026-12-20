@@ -15,6 +15,7 @@ class ProcessCall {
     this.arguments,
     this.workingDirectory, {
     this.stdin,
+    this.signals,
   });
 
   final String executable;
@@ -23,6 +24,9 @@ class ProcessCall {
 
   /// What deputy wrote to the process's stdin, or null.
   final String? stdin;
+
+  /// The signals deputy passes on to the process, or null.
+  final Stream<ProcessSignal>? signals;
 
   List<String> get command => [executable, ...arguments];
 }
@@ -43,12 +47,14 @@ class FakeProcessRunner implements ProcessRunner {
     List<String> arguments, {
     required String workingDirectory,
     String? stdin,
+    Stream<ProcessSignal>? signals,
   }) async {
     final call = ProcessCall(
       executable,
       arguments,
       workingDirectory,
       stdin: stdin,
+      signals: signals,
     );
     calls.add(call);
     if (onRun != null) return onRun!(call);
@@ -63,6 +69,7 @@ class FakeProcessRunner implements ProcessRunner {
         call.arguments,
         workingDirectory: call.workingDirectory,
         stdin: call.stdin,
+        signals: call.signals,
       );
 
   /// Runs `git` for real, and hands every other call to [agent].
@@ -137,7 +144,7 @@ Future<Run> deputy(
   bool terminal = false,
   bool stdinTerminal = false,
   Map<String, String> environment = const {},
-  Stream<void> interrupts = const Stream.empty(),
+  Stream<ProcessSignal> interrupts = const Stream.empty(),
 }) async {
   final out = StringBuffer();
   final err = StringBuffer();

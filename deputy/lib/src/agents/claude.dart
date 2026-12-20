@@ -54,6 +54,7 @@ class ClaudeAdapter implements AgentAdapter {
   Future<AgentRun> run({
     required String briefPath,
     required String packageRoot,
+    Stream<ProcessSignal>? signals,
   }) async {
     final brief = await File(briefPath).readAsString();
     final command = this.command;
@@ -64,6 +65,7 @@ class ClaudeAdapter implements AgentAdapter {
         command.sublist(1),
         workingDirectory: packageRoot,
         stdin: brief,
+        signals: signals,
       );
     } on ProcessException catch (e) {
       throw DeputyException(

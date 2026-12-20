@@ -166,8 +166,9 @@ deputy generate lib/ --agent custom --json
   new or changed ignored file, like `.flutter-plugins-dependencies` after
   `flutter test`, is tool output and may stay. deputy lists each one on
   stderr and in the JSON output (`ignored`).
-- **Ctrl-C** while an agent runs: deputy waits for the agent to stop, undoes
-  what it changed outside `test/`, and only then exits.
+- **Ctrl-C** (or SIGTERM) while an agent runs: deputy passes it on to the
+  agent, undoes what it changed outside `test/`, and only then exits. A
+  second Ctrl-C kills the agent.
 - **Before it runs an agent,** the package must be in a git work tree with no
   uncommitted changes outside `test/` (`deputy.lock` may differ), so the
   guard can restore any file. Otherwise it fails with `git.no_work_tree` or
