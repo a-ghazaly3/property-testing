@@ -173,8 +173,8 @@ deputy generate lib/ --agent custom --json
   uncommitted changes outside `test/` (`deputy.lock` may differ), so the
   guard can restore any file. Otherwise it fails with `git.no_work_tree` or
   `git.uncommitted_changes`, and the hint says how to review the changes.
-  Files git's index marks skip-worktree or assume-unchanged outside `test/`
-  fail with `git.index_flags`, since git hides their changes. `--agent
+  Files git's index marks skip-worktree or assume-unchanged, `test/`
+  included, fail with `git.index_flags`, since git hides their changes. `--agent
   print` runs nothing, so it doesn't need git.
 - **What the guard doesn't cover:** sibling packages in a workspace, path
   dependencies, and anything else outside the package root. An agent can
@@ -256,7 +256,7 @@ Codes are stable: agents match on them, and they are never renamed.
 | `tool.failed` | 4 | A tool deputy ran failed. The message shows what it printed. |
 | `git.no_work_tree` | 4 | `generate` would run an agent, and the package isn't in a git work tree. |
 | `git.uncommitted_changes` | 4 | `generate` would run an agent, and the package has uncommitted changes outside `test/` (a staged rename counts its source), or no commit yet. The message lists them. |
-| `git.index_flags` | 4 | `generate` would run an agent, and git's index marks files outside `test/` skip-worktree or assume-unchanged. The hint clears the flags. |
+| `git.index_flags` | 4 | `generate` would run an agent, and git's index marks files in the package (`test/` included) skip-worktree or assume-unchanged. The hint clears the flags. |
 | `agent.command_missing` | 64 | The `custom` agent is chosen, and `deputy.yaml` sets no `command`. |
 | `agent.not_found` | 4 | The agent's command, e.g. `claude`, isn't on `PATH`. |
 | `agent.failed` | 4 | The agent reported an error or exited with one. The message shows what it said. |

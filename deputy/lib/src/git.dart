@@ -593,17 +593,18 @@ Future<GitWorkTree> requireCleanWorkTree(
     ].join(', ');
   }
 
+  // Flags on test files count too: git would hide the agent's change to
+  // them from the user.
   final flagged = [
     for (final path in await git.flaggedPaths())
-      if (covered(path)) path,
+      if (!isOutsideGuard(path)) path,
   ];
   if (flagged.isNotEmpty) {
     throw DeputyException(
       ErrorCode.gitIndexFlags,
-      'git\'s index marks files outside test/ skip-worktree or '
-      'assume-unchanged: ${list(flagged)}. git hides their changes and '
-      'could not restore them, so deputy could not undo an agent\'s change '
-      'to them.',
+      'git\'s index marks files in the package skip-worktree or '
+      'assume-unchanged: ${list(flagged)}. git hides their changes, so '
+      'deputy could not show or undo an agent\'s change to them.',
       hint:
           'Clear the flags: `${clearFlagsCommand(flagged)}`. Then run '
           '`$rerun` again.',

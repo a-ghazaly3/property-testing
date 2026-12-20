@@ -542,9 +542,10 @@ not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
   no git. Errors: `git.no_work_tree` and `git.uncommitted_changes` (exit 4). The hint says to
   review the changes with `git status` and `git diff`, commit only one's own, and drop what an
   earlier agent run left (`git restore --staged --worktree --source=HEAD -- <path>`, which also
-  drops a staged change); it never suggests committing or stashing everything. Files outside
-  `test/` that git's index marks skip-worktree or assume-unchanged (`git ls-files -v`) are
-  `git.index_flags` (exit 4), since git hides their changes; the hint clears the flags.
+  drops a staged change); it never suggests committing or stashing everything. Files in the
+  package, `test/` included, that git's index marks skip-worktree or assume-unchanged
+  (`git ls-files -v`) are `git.index_flags` (exit 4), since git hides their changes; the hint
+  clears the flags.
 
 ### 6.2 `deputy.yaml`
 
@@ -736,7 +737,8 @@ report.
 - **Violations.** After the run, any change outside the allowed paths is a violation: a modified,
   new or deleted file, a changed executable bit, a link under the allowed paths that points
   outside them, an index entry that differs (a change staged, or committed and put back, or a
-  skip-worktree or assume-unchanged flag set, which hides a file's changes from git), `HEAD`
+  skip-worktree or assume-unchanged flag set, which hides a file's changes from git; a flag set
+  on any file in the package, `test/` included, is a `git` violation), `HEAD`
   on another branch (or, detached, another commit), a new, moved or deleted ref, and any change to
   git's hooks, config or `info/` files. The allowed paths are
   a parameter of the phase (`GuardPolicy`). Generation and compile-fix rounds may change `test/`.

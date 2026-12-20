@@ -93,9 +93,9 @@ enum ErrorCode {
   /// changes outside `test/` (or no commit yet).
   gitUncommittedChanges('git.uncommitted_changes', ExitCodes.blocked),
 
-  /// `generate` or `verify` runs an agent, and git's index marks files
-  /// outside `test/` skip-worktree or assume-unchanged: git hides their
-  /// changes and couldn't restore them.
+  /// `generate` or `verify` runs an agent, and git's index marks files in
+  /// the package (`test/` included) skip-worktree or assume-unchanged: git
+  /// hides their changes.
   gitIndexFlags('git.index_flags', ExitCodes.blocked),
 
   /// The `custom` agent is chosen, and `deputy.yaml` sets no `command`.

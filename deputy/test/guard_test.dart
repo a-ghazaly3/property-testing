@@ -413,13 +413,56 @@ void main() {
       expect(report.error(rerun: 'x')!.code, ErrorCode.guardOutsideTest);
     });
 
-    test('flags under test/ may stay', () async {
+    test('a flag set on a test file is cleared, and a git violation', () async {
       final dir = gitPackage(_files);
       final report = await _guarded(dir, GuardPolicy.generation(), () {
         git(dir, ['update-index', '--skip-worktree', 'test/cart_test.dart']);
+        // Allowed, but the flag would hide it from git status.
+        _write(dir, 'test/cart_test.dart', '// weaker\n');
       });
-      expect(report.clean, isTrue);
+      expect(_violations(report), ['staged test/cart_test.dart']);
+      final v = report.violations.single;
+      expect(v.rule, ViolationRule.git);
+      expect(v.detail, 'marked skip-worktree');
+      expect(v.undone, isTrue);
+      expect(v.fix, isNot(contains('checkout')));
+      expect(
+        git(dir, ['ls-files', '-v', 'test/cart_test.dart']),
+        'H test/cart_test.dart\n',
+      );
+      // The change itself is allowed and stays, now visible to git.
+      expect(readFile(dir, 'test/cart_test.dart'), '// weaker\n');
+      expect(git(dir, ['status', '--short']), contains('test/cart_test.dart'));
+      expect(report.error(rerun: 'x')!.code, ErrorCode.guardGitChanged);
     });
+
+    test('.dart_tool swapped for a link is undone', () async {
+      final dir = gitPackage(_files);
+      Directory(p.join(dir.path, '.dart_tool')).createSync();
+      _write(dir, '.dart_tool/package_config.json', '{"packages":[]}\n');
+      final copy = Directory.systemTemp.createTempSync('deputy_tool_');
+      addTearDown(() => copy.deleteSync(recursive: true));
+      final report = await _guarded(dir, GuardPolicy.generation(), () {
+        final tool = p.join(dir.path, '.dart_tool');
+        File(
+          p.join(copy.path, 'package_config.json'),
+        ).writeAsStringSync('{"packages":["tampered"]}\n');
+        Directory(tool).deleteSync(recursive: true);
+        Link(tool).createSync(copy.path);
+        _write(dir, 'lib/extra.dart', '// new\n');
+      });
+      expect(report.violations, isNotEmpty);
+      expect(report.violations.where((v) => !v.undone), isEmpty);
+      expect(report.error(rerun: 'x')!.code, isNot(ErrorCode.guardNotUndone));
+      expect(
+        FileSystemEntity.typeSync(
+          p.join(dir.path, '.dart_tool'),
+          followLinks: false,
+        ),
+        FileSystemEntityType.directory,
+      );
+      expect(readFile(dir, '${report.undoneDir}/lib/extra.dart'), '// new\n');
+    }, testOn: '!windows');
 
     test('.git swapped for a link to a copy is guard.not_undone', () async {
       final dir = gitPackage(_files);

@@ -585,7 +585,7 @@ Next: give each brief to your agent. It may write only under test/. Then run `de
       expect(run.error['message'], contains('lib/cart.dart'));
     });
 
-    test('skip-worktree and assume-unchanged files outside test/', () async {
+    test('skip-worktree and assume-unchanged files, test/ included', () async {
       final dir = _package();
       writeFiles(dir, {'README.md': '# app\n', 'test/a_test.dart': ''});
       git(dir, ['add', '.']);
@@ -598,8 +598,10 @@ Next: give each brief to your agent. It may write only under test/. Then run `de
       final run = await refused(dir, ['lib/cart.dart']);
       expect(run.exitCode, 4);
       expect(run.error['code'], 'git.index_flags');
-      expect(run.error['message'], contains('README.md, lib/cart.dart'));
-      expect(run.error['message'], isNot(contains('a_test.dart')));
+      expect(
+        run.error['message'],
+        contains('README.md, lib/cart.dart, test/a_test.dart'),
+      );
       // The hint's command works: it clears both flags.
       final command = RegExp(
         '`(git update-index[^`]*)`',
@@ -608,14 +610,16 @@ Next: give each brief to your agent. It may write only under test/. Then run `de
         git(dir, part.split(' ').skip(1).toList());
       }
       expect(
-        git(dir, ['ls-files', '-v', 'README.md', 'lib/cart.dart']),
-        'H README.md\nH lib/cart.dart\n',
+        git(dir, ['ls-files', '-v', 'README.md', 'lib', 'test']),
+        'H README.md\nH lib/cart.dart\nH test/a_test.dart\n',
       );
       expect(
         run.error['hint'],
         contains(
-          'git update-index --no-skip-worktree -- README.md lib/cart.dart && '
-          'git update-index --no-assume-unchanged -- README.md lib/cart.dart',
+          'git update-index --no-skip-worktree -- '
+          'README.md lib/cart.dart test/a_test.dart && '
+          'git update-index --no-assume-unchanged -- '
+          'README.md lib/cart.dart test/a_test.dart',
         ),
       );
     });

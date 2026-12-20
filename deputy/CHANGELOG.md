@@ -38,7 +38,7 @@
   with `--no-replace-objects`; moves a new file to
   `.dart_tool/deputy/undone/<time>/` instead of deleting it; copies links as
   links and follows a linked hooks directory; clears skip-worktree and
-  assume-unchanged flags set during the run; reports a swapped `.git` as
+  assume-unchanged flags set during the run, on test files too; reports a swapped `.git` as
   `guard.not_undone`; and judges new files only by the ignore rules from
   before the run. deputy writes its own files without following a planted
   link, passes Ctrl-C and SIGTERM on to the agent (a second one kills it),

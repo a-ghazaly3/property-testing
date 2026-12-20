@@ -636,22 +636,31 @@ class Guard {
 
     // 2b. Index flags: with skip-worktree or assume-unchanged set, git
     //     hides a file's changes and won't restore it.
+    //     A flag set on an allowed path (a test file) is a violation too:
+    //     it would hide the agent's change to that file from the user.
     final indexNow = await git.indexEntries();
+    final outsideChanges = _indexChanges(indexNow).toSet();
     final flagged = [
-      for (final path in _indexChanges(indexNow))
-        if (_flag(indexNow[path]) != null) path,
-    ];
+      for (final path in {..._index.keys, ...indexNow.keys})
+        if (_flag(indexNow[path]) != null &&
+            !isOutsideGuard(path) &&
+            (outsideChanges.contains(path) ||
+                _flag(indexNow[path]) != _flag(_index[path])))
+          path,
+    ]..sort();
     final flagError = await git.clearFlags(flagged);
     for (final path in flagged) {
+      final allowed = !outsideChanges.contains(path);
       add(
         GuardViolation(
           FileChange(path, ChangeKind.staged),
-          rule: _ruleFor(path),
+          rule: allowed ? ViolationRule.git : _ruleFor(path),
           detail: 'marked ${_flag(indexNow[path])}',
           notUndone: flagError,
-          fix:
-              '${clearFlagsCommand([path])} && '
-              'git checkout $_head -- ${_quote(path)}',
+          fix: allowed
+              ? clearFlagsCommand([path])
+              : '${clearFlagsCommand([path])} && '
+                    'git checkout $_head -- ${_quote(path)}',
         ),
       );
     }
@@ -925,6 +934,18 @@ class Guard {
     final source = p.join(_root, path);
     final type = FileSystemEntity.typeSync(source, followLinks: false);
     if (type == FileSystemEntityType.notFound) return null;
+    // On the way to the undone directory (`.dart_tool` swapped for a link):
+    // a link holds no work, and _makeUndoneDir may already have put a
+    // directory in its place, which can't move into itself.
+    if (_undoneDir.startsWith('$path/')) {
+      if (type != FileSystemEntityType.link) return null;
+      try {
+        Link(source).deleteSync();
+        return null;
+      } on FileSystemException catch (e) {
+        return e.osError?.message ?? e.message;
+      }
+    }
     if (type == FileSystemEntityType.directory) {
       try {
         Directory(source).deleteSync(); // only when it's empty
