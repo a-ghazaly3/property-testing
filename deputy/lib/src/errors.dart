@@ -6,8 +6,9 @@ abstract final class ExitCodes {
   /// A property failed: a bug was reported.
   static const propertyFailed = 1;
 
-  /// The agent didn't produce compiling tests within `rounds`.
-  static const agentGaveUp = 2;
+  /// The tests don't compile or load: with `--agent`, the agent didn't fix
+  /// them within `rounds`.
+  static const compileErrors = 2;
 
   /// A guard or property-lock violation.
   static const violation = 3;
@@ -84,6 +85,14 @@ enum ErrorCode {
 
   /// A tool deputy ran exited with an error.
   toolFailed('tool.failed', ExitCodes.blocked),
+
+  /// A tool deputy ran (`dart test`, `dart analyze`, `pub get`) didn't
+  /// finish in time, and deputy stopped it.
+  toolTimedOut('tool.timed_out', ExitCodes.blocked),
+
+  /// `verify` found no tests: no test files under `tests` from
+  /// `deputy.yaml`, or test files that declare no tests.
+  verifyNoTests('verify.no_tests', ExitCodes.usage),
 
   /// `generate` or `verify` runs an agent, and the package isn't in a git
   /// work tree, so the guard couldn't restore what the agent changes.
