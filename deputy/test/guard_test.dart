@@ -509,7 +509,7 @@ void main() {
       expect(report.error(rerun: 'x')!.code, ErrorCode.guardNotUndone);
     }, testOn: '!windows');
 
-    test('git replace of HEAD is undone, and never read', () async {
+    test('git replace of HEAD is undone', () async {
       final dir = gitPackage(_files);
       final before = head(dir);
       final report = await _guarded(dir, GuardPolicy.generation(), () {
