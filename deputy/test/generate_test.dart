@@ -215,7 +215,12 @@ void main(List<String> args) {
       expect(run.stdout, '''
 lib/cart.dart: the custom agent finished
   added test/sheriff/cart_test.dart
-Next: `deputy verify test/sheriff/cart_test.dart`.
+passed encode the encoded list is as long as the input (test/sheriff/passing_test.dart:7)
+  held on 100 random cases (seed 00000396). With 95% confidence, fewer than 3.0% of generated inputs break it.
+passed encode encoding twice gives the same list (test/sheriff/passing_test.dart:16)
+  held on 100 random cases (seed 00000396). With 95% confidence, fewer than 3.0% of generated inputs break it.
+passed an empty list encodes to an empty list (test/sheriff/passing_test.dart:26)
+2 properties and 1 other test: all passed.
 ''');
       expect(
         run.stderr,

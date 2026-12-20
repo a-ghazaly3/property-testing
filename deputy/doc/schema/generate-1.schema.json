@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/generate-1.schema.json",
   "title": "deputy.generate/1",
-  "description": "What `deputy generate --json` prints on stdout when every agent run finished and the guard found nothing to undo. A guard violation is a deputy.error/1 document instead (guard.outside_test, guard.protected_file, guard.git_changed or guard.not_undone, exit 3), and so is a failed agent (agent.failed, exit 4).",
+  "description": "What `deputy generate --json` prints on stdout when every agent run finished, the guard found nothing to undo, and the test files were verified. A guard violation is a deputy.error/1 document instead (guard.outside_test, guard.protected_file, guard.git_changed or guard.not_undone, exit 3), and so is a failed agent (agent.failed, exit 4).",
   "type": "object",
-  "required": ["schema", "package", "agent", "targets", "costUsd", "next"],
+  "required": ["schema", "package", "agent", "targets", "verify", "costUsd", "next"],
   "additionalProperties": false,
   "properties": {
     "schema": { "const": "deputy.generate/1" },
@@ -32,8 +32,15 @@
       "minItems": 1,
       "items": { "$ref": "#/$defs/target" }
     },
+    "verify": {
+      "description": "What verifying the test files the agents wrote found (spec §6.7): the fields of deputy.verify/1 without `schema`, `package` and `next`. The exit code follows its `status`. Null when nothing was verified: no agent ran (print), or the agents wrote no test file.",
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "verify-1.schema.json#/$defs/outcome" }
+      ]
+    },
     "costUsd": {
-      "description": "The total cost of the agent runs that report one (claude does), in US dollars, or null when none does.",
+      "description": "The total cost of the agent runs that report one (claude does), the verify rounds included, in US dollars, or null when none does.",
       "type": ["number", "null"],
       "minimum": 0
     },

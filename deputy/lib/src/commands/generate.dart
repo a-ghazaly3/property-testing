@@ -13,7 +13,11 @@ import '../guard.dart';
 import '../output.dart';
 import '../package.dart';
 import '../scan/targets.dart';
+import '../verify/outcome.dart';
+import '../verify/tools.dart';
+import '../verify/verifier.dart';
 import 'deputy_command.dart';
+import 'verify.dart';
 
 /// `deputy generate`: briefs an agent to write sheriff properties for each
 /// target, and checks what it changed (spec §6.4–§6.6).
@@ -22,7 +26,8 @@ import 'deputy_command.dart';
 /// agent, and undoes any change outside `test/` (exit 3). The `print` agent
 /// runs nothing: generate writes the briefs and stops.
 ///
-/// Ticket B6 adds the verify step after the agent runs.
+/// Then it verifies the test files the agents wrote (spec §6.7), sending
+/// compile errors back to the agent for at most `rounds` rounds.
 class GenerateCommand extends DeputyCommand {
   GenerateCommand(super.session) {
     argParser
@@ -46,7 +51,7 @@ class GenerateCommand extends DeputyCommand {
   @override
   String get description =>
       'Brief an agent to write sheriff properties for the given files, then '
-      'check what it changed.\n\n'
+      'check what it changed, then verify the tests it wrote.\n\n'
       'Run it from the package root, in a git work tree with no uncommitted '
       'changes outside test/. The agent may write only under test/: deputy '
       'undoes any other change and exits with 3. `--agent print` writes the '
@@ -76,7 +81,7 @@ class GenerateCommand extends DeputyCommand {
     // Check everything before running anything.
     final package = DartPackage.read(host.workingDirectory);
     final config = DeputyConfig.read(package.root) ?? const DeputyConfig();
-    roundsOption(config); // B6 sends compile errors back for this many rounds.
+    final rounds = roundsOption(config);
     final targets = [
       for (final path in resolveTargets(package.root, args, command: name))
         p.relative(path, from: package.root).replaceAll(r'\', '/'),
@@ -150,10 +155,41 @@ class GenerateCommand extends DeputyCommand {
         ),
       );
     }
+    final result = GenerateResult(
+      package: package,
+      agent: agent.name,
+      targets: results,
+    );
+    final files = ({...result.testFiles}.toList()..sort());
+    if (git == null || files.isEmpty) return result;
+
+    output.log('deputy: verifying ${files.join(', ')}.');
+    final verifyRerun = [
+      'deputy verify',
+      ...files.map(shellQuote),
+      '--agent ${agent.name}',
+    ].join(' ');
+    final outcome = await Verifier(
+      package: package,
+      files: files,
+      tools: VerifyTools(
+        processes: host.processes,
+        package: package,
+        log: output.log,
+      ),
+      processes: host.processes,
+      rerun: verifyRerun,
+      log: output.log,
+      agent: agent,
+      git: git,
+      rounds: rounds,
+      interrupts: host.interrupts,
+    ).verify();
     return GenerateResult(
       package: package,
       agent: agent.name,
       targets: results,
+      verify: outcome,
     );
   }
 }
@@ -260,17 +296,24 @@ class GenerateResult implements CommandResult {
     required this.package,
     required this.agent,
     required this.targets,
+    this.verify,
   });
 
   final DartPackage package;
   final String agent;
   final List<TargetResult> targets;
 
-  /// The total cost of the runs that report one, or null when none does.
+  /// What verifying the test files found, or null when nothing was verified:
+  /// no agent ran (`print`), or it wrote no test file.
+  final VerifyOutcome? verify;
+
+  /// The total cost of the runs that report one, the verify rounds
+  /// included, or null when none does.
   num? get costUsd {
     final costs = [
       for (final t in targets)
         if (t.run.costUsd case final num cost) cost,
+      if (verify?.costUsd case final num cost) cost,
     ];
     return costs.isEmpty ? null : costs.reduce((a, b) => a + b);
   }
@@ -292,7 +335,7 @@ class GenerateResult implements CommandResult {
   String get command => 'generate';
 
   @override
-  int get exitCode => ExitCodes.ok;
+  int get exitCode => verify?.exitCode ?? ExitCodes.ok;
 
   @override
   Map<String, Object?> toJson() => {
@@ -303,6 +346,7 @@ class GenerateResult implements CommandResult {
     },
     'agent': agent,
     'targets': [for (final t in targets) t.toJson()],
+    'verify': verify?.toJson(),
     'costUsd': costUsd,
     'next': next,
   };
@@ -325,15 +369,21 @@ class GenerateResult implements CommandResult {
         lines.add('  ${c.kind.name} ${c.path}');
       }
     }
+    final verify = this.verify;
+    if (verify != null) lines.addAll(verifyLines(verify, style));
     if (costUsd case final num cost) {
       lines.add('Cost: \$${cost.toStringAsFixed(2)}');
     }
-    lines.add(
-      handedOff
-          ? 'Next: give each brief to your agent. It may write only under '
-                'test/. Then run `$next`.'
-          : 'Next: `$next`.',
-    );
+    if (verify == null) {
+      lines.add(
+        handedOff
+            ? 'Next: give each brief to your agent. It may write only under '
+                  'test/. Then run `$next`.'
+            : 'Next: `$next`.',
+      );
+    } else if (verifyNext(verify, rerun: next) case final String line) {
+      lines.add(line);
+    }
     return lines;
   }
 }

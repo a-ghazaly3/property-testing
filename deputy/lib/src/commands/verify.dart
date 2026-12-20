@@ -155,16 +155,23 @@ class VerifyResult implements CommandResult {
   @override
   List<String> toLines(Style style) => [
     ...verifyLines(outcome, style),
-    if (next case final String next)
-      switch (outcome.status) {
-        VerifyStatus.compileErrors => 'Next: fix the errors, then `$next`.',
-        _ =>
-          'Each failed property is a bug in the code under test or a wrong '
-              'property. Don\'t change a failed property to make it pass. '
-              'Fix the code, then `$next`.',
-      },
+    if (outcome.costUsd case final num cost)
+      'Cost: \$${cost.toStringAsFixed(2)}',
+    if (verifyNext(outcome, rerun: rerun) case final String line) line,
   ];
 }
+
+/// What to do after [outcome], for a person, or null when every test
+/// passed. [rerun] runs the verification again.
+String? verifyNext(VerifyOutcome outcome, {required String rerun}) =>
+    switch (outcome.status) {
+      VerifyStatus.passed => null,
+      VerifyStatus.compileErrors => 'Next: fix the errors, then `$rerun`.',
+      VerifyStatus.failed =>
+        'Each failed property is a bug in the code under test or a wrong '
+            'property. Don\'t change a failed property to make it pass. Fix '
+            'the code, then `$rerun`.',
+    };
 
 /// What `verify` found, for a person: one line per test, with a failed
 /// property's counterexample and reproduce string, then the totals.
@@ -241,9 +248,6 @@ List<String> verifyLines(VerifyOutcome outcome, Style style) {
     lines.add(
       'Compile-fix rounds: ${outcome.roundsUsed} of ${outcome.roundLimit}.',
     );
-  }
-  if (outcome.costUsd case final num cost) {
-    lines.add('Cost: \$${cost.toStringAsFixed(2)}');
   }
   return lines;
 }

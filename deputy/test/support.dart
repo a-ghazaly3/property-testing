@@ -86,16 +86,33 @@ class FakeProcessRunner implements ProcessRunner {
         timeout: call.timeout,
       );
 
-  /// Runs `git` for real, and hands every other call to [agent].
+  /// Runs `git` for real, answers `dart` and `flutter` like a toolchain
+  /// whose tests all pass ([passingTool]), and hands every other call to
+  /// [agent].
   static FakeProcessRunner withGit(
     Future<ProcessOutput> Function(ProcessCall call) agent,
   ) => FakeProcessRunner(
-    onRun: (call) => call.executable == 'git' ? real(call) : agent(call),
+    onRun: (call) => switch (call.executable) {
+      'git' => real(call),
+      'dart' || 'flutter' => passingTool(call),
+      _ => agent(call),
+    },
   );
 
-  /// The calls that weren't to `git`.
-  List<ProcessCall> get agentCalls =>
-      calls.where((c) => c.executable != 'git').toList();
+  /// Answers a `dart` or `flutter` call from `verify` like a toolchain whose
+  /// tests all pass: `test` replays the recorded passing stream.
+  static Future<ProcessOutput> passingTool(ProcessCall call) async =>
+      call.arguments.first == 'test'
+      ? ProcessOutput(
+          0,
+          stdout: fixtureStream('passing', call.workingDirectory),
+        )
+      : const ProcessOutput(0);
+
+  /// The calls that weren't to `git`, `dart` or `flutter`.
+  List<ProcessCall> get agentCalls => calls
+      .where((c) => !const {'git', 'dart', 'flutter'}.contains(c.executable))
+      .toList();
 
   /// Does what `<tool> pub add dev:<name>@<json descriptor>` does to the
   /// pubspec.
@@ -304,9 +321,24 @@ JsonSchema schemaFor(String id) {
     final file = File(
       p.join('doc', 'schema', '${match[1]}-${match[2]}.schema.json'),
     );
-    return JsonSchema.create(jsonDecode(file.readAsStringSync()));
+    return JsonSchema.create(
+      jsonDecode(file.readAsStringSync()),
+      refProvider: _localSchemas,
+    );
   });
 }
+
+/// Where the schemas' `$id`s point. A `$ref` to another schema there reads
+/// the local file in doc/schema/.
+const _schemaBase =
+    'https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/';
+
+final _localSchemas = RefProvider.sync((String ref) {
+  if (!ref.startsWith(_schemaBase)) return null;
+  final name = Uri.parse(ref).pathSegments.last;
+  return jsonDecode(File(p.join('doc', 'schema', name)).readAsStringSync())
+      as Map<String, dynamic>;
+});
 
 /// Checks [document] against the schema its `schema` field names.
 void expectMatchesSchema(Map<String, Object?> document) {
@@ -317,4 +349,91 @@ void expectMatchesSchema(Map<String, Object?> document) {
     isTrue,
     reason: '${result.errors.join('\n')}\n${jsonEncode(document)}',
   );
+}
+
+/// The recorded test-event stream [name] from `test/fixtures/verify/`, with
+/// the package root it was recorded in, [streamRoot], replaced by [root].
+String fixtureStream(
+  String name,
+  String root, {
+  String streamRoot = '/home/me/cart',
+}) => File(
+  p.join('test', 'fixtures', 'verify', '$name.jsonl'),
+).readAsStringSync().replaceAll(streamRoot, p.normalize(root));
+
+/// Fake `dart` and `flutter` tools for `verify`, in the package at [dir].
+///
+/// `format` and `pub get` succeed (or `pub get` returns [pub]). Each
+/// `analyze` takes the next of [analyses] (output, with `{root}` replaced
+/// by the package root, and exit code), and is clean once they run out.
+/// Each `test` takes the next of [testOutputs], then of [tests] (a recorded
+/// stream's name and the exit code it was recorded with). `git` runs for
+/// real, and every other command is the [agent].
+class FakeTools {
+  FakeTools(
+    this.dir, {
+    List<(String, int)> analyses = const [],
+    List<(String, int)> tests = const [],
+    List<ProcessOutput> testOutputs = const [],
+    this.pub = const ProcessOutput(0, stdout: 'Got dependencies!'),
+    this.agent,
+    this.before,
+    this.streamRoot = '/home/me/cart',
+  }) : _analyses = List.of(analyses),
+       _tests = [
+         ...testOutputs,
+         for (final (name, exitCode) in tests)
+           ProcessOutput(
+             exitCode,
+             stdout: fixtureStream(name, dir.path, streamRoot: streamRoot),
+           ),
+       ];
+
+  final Directory dir;
+  final ProcessOutput pub;
+  final Future<ProcessOutput> Function(ProcessCall call)? agent;
+
+  /// Called before each `dart` or `flutter` call is answered.
+  final void Function(ProcessCall call)? before;
+
+  /// The package root the recorded streams name.
+  final String streamRoot;
+
+  final List<(String, int)> _analyses;
+  final List<ProcessOutput> _tests;
+
+  late final FakeProcessRunner runner = FakeProcessRunner(onRun: _run);
+
+  Future<ProcessOutput> _run(ProcessCall call) async {
+    if (call.executable == 'git') return FakeProcessRunner.real(call);
+    if (call.executable != 'dart' && call.executable != 'flutter') {
+      if (agent == null) {
+        return ProcessOutput(127, stderr: 'fake: no agent for ${call.command}');
+      }
+      return agent!(call);
+    }
+    before?.call(call);
+    switch (call.arguments.first) {
+      case 'format':
+        return const ProcessOutput(0, stdout: 'Formatted 1 file.');
+      case 'analyze':
+        if (_analyses.isEmpty) return const ProcessOutput(0);
+        final (output, exitCode) = _analyses.removeAt(0);
+        return ProcessOutput(
+          exitCode,
+          stdout: output.replaceAll('{root}', p.normalize(dir.path)),
+        );
+      case 'pub':
+        return pub;
+      case 'test':
+        if (_tests.isEmpty) {
+          return const ProcessOutput(70, stderr: 'fake: no test run left');
+        }
+        return _tests.removeAt(0);
+    }
+    return ProcessOutput(
+      64,
+      stderr: 'fake: unexpected command ${call.command}',
+    );
+  }
 }
