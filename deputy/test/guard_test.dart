@@ -1340,6 +1340,16 @@ void main() {
         ),
       );
       expect(error.hint, contains('Review them with `git status`'));
+      // The hint's command drops a staged change and an unstaged one.
+      final restore = RegExp(
+        '`(git restore [^`]*)`',
+      ).firstMatch(error.hint)![1]!;
+      for (final path in ['README.md', 'lib/cart.dart']) {
+        git(dir, [...restore.replaceFirst('<path>', path).split(' ').skip(1)]);
+      }
+      expect(readFile(dir, 'README.md'), _files['README.md']);
+      expect(readFile(dir, 'lib/cart.dart'), _files['lib/cart.dart']);
+      expect(git(dir, ['diff', '--cached', '--name-only']), isEmpty);
       expect(error.hint, isNot(contains('git add')));
       expect(error.hint, isNot(contains('stash')));
       expect(

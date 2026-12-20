@@ -541,7 +541,8 @@ not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
   repository; only its own files are checked. `generate --agent print` runs no agent, so it needs
   no git. Errors: `git.no_work_tree` and `git.uncommitted_changes` (exit 4). The hint says to
   review the changes with `git status` and `git diff`, commit only one's own, and drop what an
-  earlier agent run left; it never suggests committing or stashing everything. Files outside
+  earlier agent run left (`git restore --staged --worktree --source=HEAD -- <path>`, which also
+  drops a staged change); it never suggests committing or stashing everything. Files outside
   `test/` that git's index marks skip-worktree or assume-unchanged (`git ls-files -v`) are
   `git.index_flags` (exit 4), since git hides their changes; the hint clears the flags.
 

@@ -604,8 +604,9 @@ Future<GitWorkTree> requireCleanWorkTree(
       hint:
           'Review them with `git status` and `git diff`. Commit only the '
           'changes you made yourself, and drop any you didn\'t make (an '
-          'earlier agent run may have left some) with `git checkout -- '
-          '<path>` or by deleting the file. Then run `$rerun` again.',
+          'earlier agent run may have left some) with `git restore --staged '
+          '--worktree --source=HEAD -- <path>`, or by deleting a new file. '
+          'Then run `$rerun` again.',
     );
   }
   return git;
