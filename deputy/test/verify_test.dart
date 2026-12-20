@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:deputy/src/host.dart';
+import 'package:deputy/src/package.dart';
+import 'package:deputy/src/verify/tools.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -10,6 +12,23 @@ import 'support.dart';
 const _testFile = 'void main() {}\n';
 
 const _customYaml = 'agent: custom\ncommand: fake-agent {brief} {project}\n';
+
+const _workspacePubspec = '''
+name: workspace
+environment:
+  sdk: ^3.6.0
+workspace:
+  - packages/app
+''';
+
+const _memberPubspec = '''
+name: app
+environment:
+  sdk: ^3.6.0
+resolution: workspace
+dev_dependencies:
+  test: ^1.25.6
+''';
 
 const _typeError =
     'ERROR|COMPILE_TIME_ERROR|INVALID_ASSIGNMENT|{root}/test/sheriff/'
@@ -55,8 +74,8 @@ void main() {
       expect(tests.last['property'], isNull);
     });
 
-    test('runs format, analyze, a locked pub get and the tests, each with '
-        'a timeout', () async {
+    test('runs format, analyze, pub get and the tests, each with a '
+        'timeout', () async {
       final dir = package(dartPubspec);
       writeFiles(dir, {'test/sheriff/passing_test.dart': _testFile});
       final tools = FakeTools(dir, tests: [('passing', 0)]);
@@ -65,7 +84,7 @@ void main() {
       expect(tools.runner.calls.map((c) => c.command.join(' ')), [
         'dart format test/sheriff/passing_test.dart',
         'dart analyze --format=machine test/sheriff/passing_test.dart',
-        'dart pub get --enforce-lockfile',
+        'dart pub get',
         'dart test --reporter json test/sheriff/passing_test.dart',
       ]);
       expect(tools.runner.calls.map((c) => c.timeout), everyElement(isNotNull));
@@ -107,6 +126,38 @@ void main() {
       expect(run.exitCode, 0, reason: run.stderr);
       expect(seen, {'pub': false, 'test': false});
       expect(readFile(dir, '.dart_tool/deputy/scan.json'), '{}');
+    });
+
+    test("in a workspace member, also deletes the workspace root's "
+        '.dart_tool/pub/bin', () async {
+      final root = package(_workspacePubspec);
+      writeFiles(root, {
+        'packages/app/pubspec.yaml': _memberPubspec,
+        'packages/app/test/sheriff/passing_test.dart': _testFile,
+        '.dart_tool/pub/bin/test/test.dart-3.11.snapshot': 'planted',
+        '.dart_tool/package_config.json': '{}',
+      });
+      final app = Directory(p.join(root.path, 'packages', 'app'));
+      bool? seen;
+      final tools = FakeTools(
+        app,
+        tests: [('passing', 0)],
+        before: (call) {
+          if (call.arguments.take(2).join(' ') == 'pub get') {
+            seen = Directory(
+              p.join(root.path, '.dart_tool', 'pub', 'bin'),
+            ).existsSync();
+          }
+        },
+      );
+      final run = await deputy(
+        ['verify'],
+        directory: app.path,
+        processes: tools.runner,
+      );
+      expect(run.exitCode, 0, reason: run.stderr);
+      expect(seen, isFalse);
+      expect(readFile(root, '.dart_tool/package_config.json'), '{}');
     });
 
     test('failed properties exit 1, with counterexamples and steps', () async {
@@ -293,7 +344,7 @@ void main() {
         'dart format test/sheriff/a_test.dart test/sheriff/b_test.dart',
         'flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings '
             'test/sheriff/a_test.dart test/sheriff/b_test.dart',
-        'flutter pub get --enforce-lockfile',
+        'flutter pub get',
         'flutter test --no-pub --reporter json '
             '--dart-define=SHERIFF_REPORT=json test/sheriff/a_test.dart '
             'test/sheriff/b_test.dart',
@@ -380,7 +431,11 @@ void main() {
       );
       expect(run.exitCode, 4);
       expect(run.error['code'], 'tool.failed');
-      expect(run.error['hint'], contains('commit pubspec.lock'));
+      expect(
+        run.error['message'],
+        startsWith('`dart pub get` failed with exit code 65: Unable to'),
+      );
+      expect(run.error['hint'], contains('Run `dart pub get` yourself'));
     });
 
     test('no test files is verify.no_tests', () async {
@@ -459,6 +514,36 @@ void main() {
     });
   });
 
+  group('VerifyTools.workspaceRoot', () {
+    test('is the nearest directory above a member that declares the '
+        'workspace', () {
+      final root = package(_workspacePubspec);
+      writeFiles(root, {
+        'packages/pubspec.yaml': 'name: not_a_workspace\n',
+        'packages/app/pubspec.yaml': _memberPubspec,
+      });
+      final app = DartPackage.read(p.join(root.path, 'packages', 'app'));
+      expect(VerifyTools.workspaceRoot(app), p.join(root.path));
+      expect(VerifyTools.lockfilePath(app), p.join(root.path, 'pubspec.lock'));
+    });
+
+    test('is null for a package on its own, even inside a workspace', () {
+      final root = package(_workspacePubspec);
+      writeFiles(root, {'tools/gen/pubspec.yaml': 'name: gen\n'});
+      final gen = DartPackage.read(p.join(root.path, 'tools', 'gen'));
+      expect(VerifyTools.workspaceRoot(gen), isNull);
+      expect(
+        VerifyTools.lockfilePath(gen),
+        p.join(root.path, 'tools', 'gen', 'pubspec.lock'),
+      );
+    });
+
+    test('is null for a member with no workspace above it', () {
+      final dir = package(_memberPubspec);
+      expect(VerifyTools.workspaceRoot(DartPackage.read(dir.path)), isNull);
+    });
+  });
+
   group('with --agent', () {
     Directory repo({Map<String, String> files = const {}}) => gitPackage({
       'lib/codec.dart': 'int twice(int x) => x * 2;\n',
@@ -514,6 +599,43 @@ void main() {
         ),
       );
       expect(brief, contains("don't weaken or delete a property"));
+    });
+
+    test('runs pub get --enforce-lockfile', () async {
+      final dir = repo();
+      final tools = FakeTools(dir, tests: [('passing', 0)]);
+      final run = await deputy(
+        ['verify', '--agent', 'custom'],
+        directory: dir.path,
+        processes: tools.runner,
+      );
+      expect(run.exitCode, 0, reason: run.stderr);
+      expect(
+        tools.runner.calls.map((c) => c.command.join(' ')),
+        contains('dart pub get --enforce-lockfile'),
+      );
+    });
+
+    test('needs a pubspec.lock', () async {
+      final dir = gitPackage(
+        {'test/sheriff/codec_test.dart': _testFile},
+        deputyYaml: _customYaml,
+        lockfile: false,
+      );
+      final tools = FakeTools(dir, tests: [('passing', 0)]);
+      final run = await deputy(
+        ['verify', '--agent', 'custom', '--json'],
+        directory: dir.path,
+        processes: tools.runner,
+      );
+      expect(run.exitCode, 4);
+      expect(run.error['code'], 'package.no_lockfile');
+      expect(
+        run.error['hint'],
+        'Run `dart pub get` and commit pubspec.lock first. Then run '
+        '`deputy verify --agent custom` again.',
+      );
+      expect(tools.runner.calls.where((c) => c.executable != 'git'), isEmpty);
     });
 
     test('checks the work tree again before running the tests', () async {
@@ -786,6 +908,24 @@ void main() {
       expect(run.error['message'], contains('properties/codec_test.dart'));
     });
 
+    test('print tells a person to hand over the brief', () async {
+      final dir = package(dartPubspec);
+      writeFiles(dir, {'test/sheriff/codec_test.dart': _testFile});
+      final tools = FakeTools(dir, analyses: [(_typeError, 3)]);
+      final run = await deputy(
+        ['verify', '--agent', 'print', '--rounds', '2'],
+        directory: dir.path,
+        processes: tools.runner,
+      );
+      expect(run.exitCode, 2);
+      expect(
+        run.stdout.trimRight().split('\n').last,
+        'Next: give your agent the brief at '
+        '.dart_tool/deputy/briefs/verify-round-1.md, or fix the errors '
+        'yourself, then check the tests with `deputy verify`.',
+      );
+    });
+
     test('print writes the brief and stops, without git', () async {
       final dir = package(dartPubspec);
       writeFiles(dir, {'test/sheriff/codec_test.dart': _testFile});
@@ -801,7 +941,14 @@ void main() {
       expect(round['guard'], isNull);
       expect(run.json['rounds'], {'used': 0, 'limit': 3});
       expect(readFile(dir, round['brief']! as String), contains('round 1'));
+      // Whoever takes the brief checks the fix without an agent.
+      expect(run.json['next'], 'deputy verify');
       expect(tools.runner.calls.where((c) => c.executable == 'git'), isEmpty);
+      // Without an agent that runs, there's no pubspec.lock to keep to.
+      expect(
+        tools.runner.calls.map((c) => c.command.join(' ')),
+        isNot(contains('dart pub get --enforce-lockfile')),
+      );
     });
   });
 
@@ -839,6 +986,24 @@ void main() {
         fake.runner.calls.map((c) => c.command.join(' ')),
         contains('dart test --reporter json test/sheriff/codec_test.dart'),
       );
+    });
+
+    test('needs a pubspec.lock before the agent writes anything', () async {
+      final dir = gitPackage(
+        {'lib/codec.dart': 'int twice(int x) => x * 2;\n'},
+        deputyYaml: _customYaml,
+        lockfile: false,
+      );
+      final fake = tools(dir, [('passing', 0)]);
+      final run = await deputy(
+        ['generate', 'lib/codec.dart', '--json'],
+        directory: dir.path,
+        processes: fake.runner,
+      );
+      expect(run.exitCode, 4);
+      expect(run.error['code'], 'package.no_lockfile');
+      expect(fake.runner.agentCalls, isEmpty);
+      expect(readFile(dir, 'test/sheriff/codec_test.dart'), isNull);
     });
 
     test('exits 1 when a property fails', () async {

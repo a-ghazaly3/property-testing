@@ -187,7 +187,7 @@ deputy generate lib/ --agent custom --json
 - **Then it verifies** the test files the agents wrote, like `deputy verify
   <files> --agent <name>` (below): compile errors go back to the same agent
   for at most `rounds` rounds, and the exit code is verify's. `--agent print`
-  runs no agent, so nothing is verified.
+  runs no agent, so verify doesn't run.
 - With `--json`, stdout gets a `deputy.generate/1` document: each target's
   brief, the agent run (command, exit code, cost, the end of its closing
   message), the files it changed under `test/` and the ignored files it left,
@@ -217,7 +217,9 @@ deputy verify test/sheriff/ --agent claude --rounds 2  # send compile errors to 
   the tests don't compile or load. A test file that fails to load (a compile
   error, or a `main` that throws) makes `dart test` exit with 1 like a failed
   test; deputy tells them apart from the test events, and reports it as a
-  load error, never as a failure.
+  load error, never as a failure. 2 wins over 1: when one file fails to load
+  and a test in another fails, verify exits with 2 and still lists the
+  failure.
 - **Each test** is listed with its file and line (where the property is
   declared, not inside sheriff), its status, and for a property its verdict
   and wording, or its counterexample (labels and values, or a stateful
@@ -230,16 +232,24 @@ deputy verify test/sheriff/ --agent claude --rounds 2  # send compile errors to 
   again, for at most `rounds` rounds (`--rounds`, or `rounds` in
   `deputy.yaml`). It then exits with 2 if they remain. Each round runs under
   the guard, which lets the agent change only `test/`, and needs a clean work
-  tree like `generate`. The test files must be under `test/`. `--agent print`
-  writes the first brief and stops.
+  tree like `generate`. The test files must be under `test/`. A property that
+  failed in one round's test run is locked for the next rounds. An agent that
+  deletes a test file stops the run (`guard.test_deleted`). `--agent print`
+  writes the first brief and stops; check the fix with a plain `deputy
+  verify`.
 - **A clean run.** Before running the tests, verify deletes `.dart_tool/pub/`
-  and `.dart_tool/test/`, then runs `pub get --enforce-lockfile`, so the tests
-  run from what `pubspec.lock` says and not from anything an agent left in
-  `.dart_tool/`. With `--agent`, it checks again that nothing outside `test/`
-  is uncommitted. A `pubspec.lock` that doesn't match `pubspec.yaml` fails
-  with `tool.failed`: run `dart pub get` and commit the lock file. In a pub
-  workspace, the workspace root's `.dart_tool/` is outside the package, and
-  deputy doesn't clear it.
+  and `.dart_tool/test/`, and in a pub workspace member also the workspace
+  root's `.dart_tool/pub/bin/`, so nothing an agent left there runs. Then it
+  runs `pub get`.
+- **The lock file.** When an agent runs (`generate`, or `verify --agent`
+  with any agent but `print`), it's `pub get --enforce-lockfile`, so the
+  tests resolve from `pubspec.lock` and not from anything the agent changed.
+  Such a run needs a committed `pubspec.lock` (in a workspace, the root's)
+  before the agent starts, or it stops with `package.no_lockfile`: run
+  `dart pub get` and commit the lock file. A lock file that doesn't match
+  `pubspec.yaml` fails with `tool.failed`. Without an agent, verify runs a
+  plain `pub get` and needs no lock file. With `--agent`, verify also checks
+  again that nothing outside `test/` is uncommitted.
 - **Timeouts.** Each tool gets a time limit (format 2 minutes, analyze and
   `pub get` 5, the tests 30) and is stopped when it runs past it
   (`tool.timed_out`). For the tests, the message names the tests still
@@ -316,6 +326,7 @@ Codes are stable: agents match on them, and they are never renamed.
 | `package.not_found` | 4 | There's no `pubspec.yaml` in the working directory. |
 | `package.invalid_pubspec` | 4 | `pubspec.yaml` can't be read as a package's pubspec. |
 | `tool.not_found` | 4 | A tool deputy runs, `dart`, `flutter` or `git`, isn't on `PATH`. |
+| `package.no_lockfile` | 4 | An agent would run, and the package (or its workspace root) has no `pubspec.lock`. Run `dart pub get` and commit it. |
 | `tool.failed` | 4 | A tool deputy ran failed, e.g. `pub get --enforce-lockfile` when `pubspec.lock` doesn't match `pubspec.yaml`. The message shows what it printed. |
 | `tool.timed_out` | 4 | A tool deputy ran didn't finish in time, and deputy stopped it. For `dart test`, the message names the tests still running. |
 | `git.no_work_tree` | 4 | `generate` or `verify --agent` would run an agent, and the package isn't in a git work tree. |

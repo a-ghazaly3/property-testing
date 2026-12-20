@@ -113,6 +113,7 @@ void main() {
           ..createSync();
         writeFiles(dir, {
           'pubspec.yaml': 'name: my_app\nenvironment:\n  sdk: ^3.5.0\n',
+          'pubspec.lock': pubspecLock,
           'lib/cart.dart': _cart,
           '.gitignore': '.dart_tool/\n',
         });

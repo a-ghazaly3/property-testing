@@ -544,7 +544,9 @@ not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
   count (a staged rename counts its source path too), and so does a repository with no commit
   yet. Paths the guard skips (§6.6) and `deputy.lock` don't. The package may sit anywhere in the
   repository; only its own files are checked. `generate --agent print`, `verify` without
-  `--agent` and `verify --agent print` run no agent, so they need no git. Errors: `git.no_work_tree` and `git.uncommitted_changes` (exit 4). The hint says to
+  `--agent` and `verify --agent print` run no agent, so they need no git. A run with an agent also
+  needs a `pubspec.lock` (§6.7). Errors: `git.no_work_tree`, `git.uncommitted_changes` and
+  `package.no_lockfile` (exit 4). The hint for uncommitted changes says to
   review the changes with `git status` and `git diff`, commit only one's own, and drop what an
   earlier agent run left (`git restore --staged --worktree --source=HEAD -- <path>`, which also
   drops a staged change); it never suggests committing or stashing everything. Files in the
@@ -833,19 +835,32 @@ write the report
   `--agent`, every file must be under `test/`, the only place a compile-fix round may change.
 - **Exit codes.** 0 when every test passed, 1 when a test failed (a property, or a plain `test`
   in the files), and 2 when the tests don't compile or load: without `--agent` at once, with it
-  once the errors outlast `rounds`. `rounds` counts agent calls, so `--rounds 0` calls none.
+  once the errors outlast `rounds`. 2 wins over 1: when one file fails to load and a test in
+  another fails, verify exits with 2, and the failures are still listed. `rounds` counts agent
+  calls, so `--rounds 0` calls none.
 - **Rounds.** Each round writes a brief, `.dart_tool/deputy/briefs/verify-round-<n>.md`, with the
   errors, the test files and the rules (only `test/`, never `deputy.lock` or a locked file,
   don't weaken a property), and runs the agent through `runGuarded` with
-  `GuardPolicy.compileFix(locked: …)`. `--agent print` writes the first brief and stops (exit 2).
+  `GuardPolicy.compileFix(locked: …)`. A property that failed in an earlier test run is locked
+  for the rounds after it, like a locked property. A compile-fix round that deletes a test file
+  stops the run with `guard.test_deleted` (exit 3). `--agent print` writes the first brief and
+  stops (exit 2); its next step is a plain `deputy verify`.
   `generate` runs this loop, with its agent and `rounds`, on the test files its agents wrote.
 - **A clean test run.** Before each test run, with `--agent` or without, verify deletes
   `.dart_tool/pub/` (it holds the snapshot `dart test` runs from) and `.dart_tool/test/` (compiled
-  tests), then runs `<tool> pub get --enforce-lockfile`, so the tests resolve from `pubspec.lock`
-  and not from anything an agent left in `.dart_tool/`. A lock file that doesn't match is
-  `tool.failed` (exit 4). With `--agent`, verify also checks the clean-work-tree precondition
-  (§6.1) again first. In a pub workspace, the workspace root's `.dart_tool/` is outside the
-  package and outside this step (§6.6).
+  tests). In a pub workspace member (`resolution: workspace`) it also deletes
+  `.dart_tool/pub/bin/` at the workspace root, the nearest directory above whose `pubspec.yaml`
+  has a `workspace:` key; it reads the pubspecs, never `.dart_tool/pub/workspace_ref.json`. Then
+  it runs `<tool> pub get`, which writes `.dart_tool/package_config.json` again.
+  - **Lock file.** When an agent runs (`generate`, or `verify --agent` with any agent but
+    `print`), that's `pub get --enforce-lockfile`, so the tests resolve from `pubspec.lock` and
+    not from anything the agent changed. Such a run needs a `pubspec.lock` (the workspace root's
+    for a member) before the agent starts: without one it is `package.no_lockfile` (exit 4), with
+    the hint to run `dart pub get` and commit the lock file. A lock file that doesn't match
+    `pubspec.yaml` is `tool.failed` (exit 4). Without an agent (no `--agent`, or `print`), it's a
+    plain `pub get`, and needs no lock file.
+  - With `--agent`, verify also checks the clean-work-tree precondition (§6.1) again before each
+    test run.
 - **Reading the test events.** deputy reads one JSON event per line, skipping other lines,
   unknown event types and unknown keys, and reads `SHERIFF/1` records the same way (§4.2).
   - A test's file and line are `root_url` and `root_line` when the event has them, and otherwise

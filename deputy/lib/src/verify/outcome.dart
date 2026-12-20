@@ -95,7 +95,10 @@ class VerifyOutcome {
   final VerifyStatus status;
 
   /// Every test that ran, in the order it started: sheriff properties (with
-  /// a record) and plain tests. Empty unless the tests compiled and loaded.
+  /// a record) and plain tests. Empty when the analyzer stopped verify. When
+  /// some test files failed to load, it holds the tests of the files that
+  /// did, failures included, though [status] is then
+  /// [VerifyStatus.compileErrors].
   final List<TestOutcome> tests;
 
   /// The analyzer's errors, when that's where verify stopped.

@@ -82,20 +82,21 @@ class VerifyCommand extends DeputyCommand {
             package: package,
             processes: host.processes,
           );
+    // The print agent runs nothing, so there's nothing to guard. It hands
+    // the fix to someone, who then checks it with a plain `deputy verify`.
+    final runsAgent = agent != null && agent is! PrintAdapter;
     final rerun = [
       'deputy verify',
       ...argResults!.rest.map(shellQuote),
-      if (agentName != null) '--agent $agentName',
-      if (argResults!.option('rounds') case final String n) '--rounds $n',
+      if (runsAgent) ...[
+        '--agent $agentName',
+        if (argResults!.option('rounds') case final String n) '--rounds $n',
+      ],
     ].join(' ');
-    // The print agent runs nothing, so there's nothing to guard.
-    final git = agent == null || agent is PrintAdapter
-        ? null
-        : await requireCleanWorkTree(
-            host.processes,
-            package.root,
-            rerun: rerun,
-          );
+    final git = runsAgent
+        ? await requireCleanWorkTree(host.processes, package.root, rerun: rerun)
+        : null;
+    if (runsAgent) VerifyTools.requireLockfile(package, rerun: rerun);
 
     final outcome = await Verifier(
       package: package,
@@ -104,6 +105,7 @@ class VerifyCommand extends DeputyCommand {
         processes: host.processes,
         package: package,
         log: output.log,
+        enforceLockfile: runsAgent,
       ),
       processes: host.processes,
       rerun: rerun,
@@ -163,15 +165,23 @@ class VerifyResult implements CommandResult {
 
 /// What to do after [outcome], for a person, or null when every test
 /// passed. [rerun] runs the verification again.
-String? verifyNext(VerifyOutcome outcome, {required String rerun}) =>
-    switch (outcome.status) {
-      VerifyStatus.passed => null,
-      VerifyStatus.compileErrors => 'Next: fix the errors, then `$rerun`.',
-      VerifyStatus.failed =>
-        'Each failed property is a bug in the code under test or a wrong '
-            'property. Don\'t change a failed property to make it pass. Fix '
-            'the code, then `$rerun`.',
-    };
+String? verifyNext(VerifyOutcome outcome, {required String rerun}) {
+  final handedOff = switch (outcome.agentRounds.lastOrNull) {
+    AgentRound(:final brief, run: AgentRun(ranAgent: false)) => brief,
+    _ => null,
+  };
+  return switch (outcome.status) {
+    VerifyStatus.passed => null,
+    VerifyStatus.compileErrors when handedOff != null =>
+      'Next: give your agent the brief at $handedOff, or fix the errors '
+          'yourself, then check the tests with `$rerun`.',
+    VerifyStatus.compileErrors => 'Next: fix the errors, then `$rerun`.',
+    VerifyStatus.failed =>
+      'Each failed property is a bug in the code under test or a wrong '
+          'property. Don\'t change a failed property to make it pass. Fix '
+          'the code, then `$rerun`.',
+  };
+}
 
 /// What `verify` found, for a person: one line per test, with a failed
 /// property's counterexample and reproduce string, then the totals.

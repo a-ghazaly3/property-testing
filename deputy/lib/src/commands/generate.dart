@@ -98,7 +98,8 @@ class GenerateCommand extends DeputyCommand {
       ...targets.map(_quote),
       if (agentName != null) '--agent $agentName',
     ].join(' ');
-    // The print agent runs nothing, so there's nothing to guard.
+    // The print agent runs nothing, so there's nothing to guard. Otherwise
+    // the tests the agent writes are verified from pubspec.lock.
     final git = agent is PrintAdapter
         ? null
         : await requireCleanWorkTree(
@@ -106,6 +107,7 @@ class GenerateCommand extends DeputyCommand {
             package.root,
             rerun: rerun,
           );
+    if (git != null) VerifyTools.requireLockfile(package, rerun: rerun);
 
     final results = <TargetResult>[];
     for (final target in targets) {
@@ -176,6 +178,7 @@ class GenerateCommand extends DeputyCommand {
         processes: host.processes,
         package: package,
         log: output.log,
+        enforceLockfile: true,
       ),
       processes: host.processes,
       rerun: verifyRerun,

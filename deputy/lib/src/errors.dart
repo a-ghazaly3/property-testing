@@ -80,6 +80,10 @@ enum ErrorCode {
   /// `pubspec.yaml` can't be read as a package's pubspec.
   packageInvalidPubspec('package.invalid_pubspec', ExitCodes.blocked),
 
+  /// An agent is about to run, and the package has no `pubspec.lock`:
+  /// verify resolves the tests from it after an agent ran.
+  packageNoLockfile('package.no_lockfile', ExitCodes.blocked),
+
   /// A tool deputy runs (`dart`, `flutter`, `git`) isn't on `PATH`.
   toolNotFound('tool.not_found', ExitCodes.blocked),
 

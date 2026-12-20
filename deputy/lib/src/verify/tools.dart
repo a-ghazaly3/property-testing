@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:yaml/yaml.dart';
 
 import '../errors.dart';
 import '../host.dart';
+import '../output.dart';
 import '../package.dart';
 import 'diagnostics.dart';
 import 'test_events.dart';
@@ -35,12 +37,18 @@ class VerifyTools {
     required this.processes,
     required this.package,
     required this.log,
+    this.enforceLockfile = false,
     this.timeouts = const ToolTimeouts(),
   });
 
   final ProcessRunner processes;
   final DartPackage package;
   final void Function(String line) log;
+
+  /// Whether `pub get` must resolve from `pubspec.lock` as it is
+  /// (`--enforce-lockfile`): after an agent ran.
+  final bool enforceLockfile;
+
   final ToolTimeouts timeouts;
 
   /// The caches under `.dart_tool/` that `verify` deletes before it runs the
@@ -111,37 +119,102 @@ class VerifyTools {
   }
 
   /// Rebuilds what tests run from, so nothing an agent left in `.dart_tool/`
-  /// runs: deletes [caches], then runs `<tool> pub get --enforce-lockfile`,
-  /// which writes `.dart_tool/package_config.json` again from
-  /// `pubspec.lock`, and fails when the lock file doesn't match.
+  /// runs.
+  ///
+  /// It deletes [caches], and in a pub workspace member also the workspace
+  /// root's `.dart_tool/pub/bin/`, where the snapshot `dart test` runs from
+  /// lives. Then it runs `<tool> pub get`, which writes
+  /// `.dart_tool/package_config.json` again. With [enforceLockfile] (an
+  /// agent ran), that's `pub get --enforce-lockfile`, so the tests resolve
+  /// from `pubspec.lock` and pub fails when the lock file doesn't match.
   Future<void> prepare() async {
-    for (final cache in caches) {
-      final directory = Directory(
-        p.joinAll([package.root, ...cache.split('/')]),
-      );
+    final workspace = workspaceRoot(package);
+    for (final (root, cache) in [
+      for (final cache in caches) (package.root, cache),
+      if (workspace != null) (workspace, '.dart_tool/pub/bin'),
+    ]) {
+      final directory = Directory(p.joinAll([root, ...cache.split('/')]));
       try {
         if (directory.existsSync()) directory.deleteSync(recursive: true);
       } on FileSystemException catch (e) {
         throw DeputyException(
           ErrorCode.toolFailed,
-          'deputy could not delete $cache before running the tests: '
-          '${e.message}.',
-          hint: 'Delete it yourself (`rm -rf $cache`), then run deputy again.',
+          'deputy could not delete ${directory.path} before running the '
+          'tests: ${e.message}.',
+          hint:
+              'Delete it yourself (`rm -rf ${shellQuote(directory.path)}`), '
+              'then run deputy again.',
         );
       }
     }
-    final arguments = ['pub', 'get', '--enforce-lockfile'];
+    final arguments = ['pub', 'get', if (enforceLockfile) '--enforce-lockfile'];
     final result = await _run(package.tool, arguments, timeout: timeouts.pub);
     if (result.exitCode != 0) {
       throw DeputyException(
         ErrorCode.toolFailed,
         '`${package.tool} ${arguments.join(' ')}` failed with exit code '
         '${result.exitCode}: ${_firstLines(result.stderr, result.stdout)}',
-        hint:
-            'deputy resolves the package from pubspec.lock before it runs the '
-            'tests. Run `${package.tool} pub get`, review and commit '
-            'pubspec.lock, then run deputy again.',
+        hint: enforceLockfile
+            ? 'After an agent runs, deputy resolves the package from '
+                  'pubspec.lock. Run `${package.tool} pub get`, review and '
+                  'commit pubspec.lock, then run deputy again.'
+            : 'Run `${package.tool} pub get` yourself to see what pub '
+                  'reports, fix it, then run deputy again.',
       );
+    }
+  }
+
+  /// The root of the pub workspace [package] belongs to (its pubspec says
+  /// `resolution: workspace`): the nearest directory above it whose
+  /// `pubspec.yaml` has a `workspace:` key. Null for a package on its own.
+  ///
+  /// It reads the pubspecs, never `.dart_tool/pub/workspace_ref.json`, which
+  /// an agent could have changed.
+  static String? workspaceRoot(DartPackage package) {
+    if (_pubspec(package.root)?['resolution'] != 'workspace') return null;
+    var dir = p.dirname(package.root);
+    while (true) {
+      if (_pubspec(dir) case final YamlMap pubspec
+          when pubspec.containsKey('workspace')) {
+        return dir;
+      }
+      final parent = p.dirname(dir);
+      if (parent == dir) return null;
+      dir = parent;
+    }
+  }
+
+  /// Where [package]'s `pubspec.lock` is: at its workspace's root for a
+  /// workspace member, otherwise in the package.
+  static String lockfilePath(DartPackage package) =>
+      p.join(workspaceRoot(package) ?? package.root, 'pubspec.lock');
+
+  /// Throws `package.no_lockfile` when [package] has no `pubspec.lock`.
+  /// After an agent runs, verify resolves the tests from the lock file, so
+  /// the agent can't change what they run against.
+  static void requireLockfile(DartPackage package, {required String rerun}) {
+    final path = lockfilePath(package);
+    if (File(path).existsSync()) return;
+    throw DeputyException(
+      ErrorCode.packageNoLockfile,
+      'There is no pubspec.lock at ${p.dirname(path)}. After an agent runs, '
+      'deputy runs the tests from pubspec.lock (`pub get '
+      '--enforce-lockfile`), so the agent can\'t change what they resolve '
+      'to.',
+      hint:
+          'Run `${package.tool} pub get` and commit pubspec.lock first. Then '
+          'run `$rerun` again.',
+    );
+  }
+
+  static YamlMap? _pubspec(String dir) {
+    final file = File(p.join(dir, 'pubspec.yaml'));
+    if (!file.existsSync()) return null;
+    try {
+      final yaml = loadYaml(file.readAsStringSync());
+      return yaml is YamlMap ? yaml : null;
+    } on Exception {
+      return null;
     }
   }
 
