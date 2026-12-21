@@ -72,19 +72,24 @@ Generator<Map<K, V>> maps<K, V>(
   int minLength = 0,
   int? maxLength,
 }) {
-  _checkCollectionLength('maps', minLength, maxLength);
+  _checkCollectionLength('maps', minLength, maxLength, of: 'keys, values');
   return _Maps(keys, values, minLength, maxLength);
 }
 
-void _checkCollectionLength(String name, int minLength, int? maxLength) {
+void _checkCollectionLength(
+  String name,
+  int minLength,
+  int? maxLength, {
+  String of = 'of',
+}) {
   checkLength(
     name: name,
     minLength: minLength,
     maxLength: maxLength,
-    nonNegativeFix: '$name(of, minLength: 0)',
+    nonNegativeFix: '$name($of, minLength: 0)',
     swappedFix: maxLength == null
-        ? '$name(of, minLength: 0)'
-        : '$name(of, minLength: $maxLength, maxLength: $minLength)',
+        ? '$name($of, minLength: 0)'
+        : '$name($of, minLength: $maxLength, maxLength: $minLength)',
   );
 }
 

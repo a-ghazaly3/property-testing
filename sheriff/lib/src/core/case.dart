@@ -537,6 +537,7 @@ final class ConcreteTestCase implements TestCase {
 
   @override
   void assume(bool condition) {
+    _checkNotFinished();
     if (condition) return;
     reject(Rejection.assume(callerLocation(StackTrace.current)));
   }

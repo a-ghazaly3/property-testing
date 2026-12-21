@@ -1,6 +1,9 @@
 // Golden tests for every health check and misuse error in spec §3.4 and
 // §10.1. Each one pins the whole message, and every message ends with the
-// fix as code, indented by 4.
+// fix as code, indented by 4. The two in §10.1 that belong to stretch
+// tickets get their goldens with them: `assume` outside a property (A13) and
+// an unbounded draw under `exhaustive:` (A12), with the unbounded health
+// check.
 //
 // The filter health check names the line of the `assume` that rejected the
 // cases, so _rejectEverything stays at the top of this file, where edits
@@ -8,11 +11,13 @@
 import 'dart:async';
 
 import 'package:sheriff/sheriff.dart';
+import 'package:sheriff/src/gen/misuse.dart';
 import 'package:sheriff/src/platform/overrides.dart';
 import 'package:sheriff/src/runner/runner.dart';
+import 'package:sheriff/src/stateful/stateful.dart' show runStateful;
 import 'package:test/test.dart';
 
-void _rejectEverything(TestCase t) => t.assume(false); // line 15
+void _rejectEverything(TestCase t) => t.assume(false); // line 20
 
 const SheriffOverrides _quiet = SheriffOverrides();
 const SheriffOverrides _json = SheriffOverrides(reportJson: true);
@@ -23,7 +28,7 @@ void main() {
       expect(
         await _health((t) => _rejectEverything(t)),
         'Too many cases were rejected: 51 rejected, 0 valid.\n'
-        'Most were rejected by `assume` at messages_golden_test.dart:15 '
+        'Most were rejected by `assume` at messages_golden_test.dart:20 '
         '(51 of 51).\n'
         'Use a bounded generator, e.g. integers(min: 1), instead of .where '
         'or assume:\n'
@@ -87,7 +92,7 @@ void main() {
         lines.single,
         contains(r'"healthCheck":{"message":"Too many cases were rejected: '
             r'51 rejected, 0 valid.\nMost were rejected by `assume` at '
-            r'messages_golden_test.dart:15 (51 of 51).\n'),
+            r'messages_golden_test.dart:20 (51 of 51).\n'),
       );
     });
   });
@@ -145,6 +150,346 @@ void main() {
       expect(lines, isEmpty);
     });
   });
+
+  group('misuse errors', () {
+    test('a bound greater than the other names the corrected call', () {
+      expect(
+        _misuse(() => integers(min: 10, max: 1)),
+        'integers(min: 10, max: 1): min is greater than max.\n'
+        '    integers(min: 1, max: 10)',
+      );
+      expect(
+        _misuse(() => doubles(min: 2.0, max: 0.5)),
+        'doubles(min: 2.0, max: 0.5): min is greater than max.\n'
+        '    doubles(min: 0.5, max: 2.0)',
+      );
+      expect(
+        _misuse(() => doubles(min: double.nan)),
+        'doubles(min: NaN, max: null): a bound is NaN.\n'
+        '    doubles(min: 0, max: 1)',
+      );
+    });
+
+    test('lengths the wrong way round name the corrected call', () {
+      expect(
+        _misuse(() => lists(integers(), minLength: 4, maxLength: 1)),
+        'lists(minLength: 4, maxLength: 1): minLength is greater than '
+        'maxLength.\n'
+        '    lists(of, minLength: 1, maxLength: 4)',
+      );
+      expect(
+        _misuse(() => sets(integers(), minLength: 3, maxLength: 1)),
+        'sets(minLength: 3, maxLength: 1): minLength is greater than '
+        'maxLength.\n'
+        '    sets(of, minLength: 1, maxLength: 3)',
+      );
+      expect(
+        _misuse(() => maps(integers(), integers(), minLength: 3, maxLength: 1)),
+        'maps(minLength: 3, maxLength: 1): minLength is greater than '
+        'maxLength.\n'
+        '    maps(keys, values, minLength: 1, maxLength: 3)',
+      );
+      expect(
+        _misuse(() => strings(minLength: 3, maxLength: 1)),
+        'strings(minLength: 3, maxLength: 1): minLength is greater than '
+        'maxLength.\n'
+        '    strings(minLength: 1, maxLength: 3)',
+      );
+      expect(
+        _misuse(() => lists(integers(), minLength: -1)),
+        'lists(minLength: -1): minLength is negative, and a length is at '
+        'least 0.\n'
+        '    lists(of, minLength: 0)',
+      );
+      expect(
+        _misuse(() => recursive(just(1), (g) => g, maxDepth: -1)),
+        'recursive(..., maxDepth: -1): maxDepth is negative.\n'
+        '    recursive(base, extend, maxDepth: 0)',
+      );
+    });
+
+    test('an empty list to pick from says what the list needs', () {
+      expect(
+        _misuse(() => sampled(<int>[])),
+        'sampled([]) has no values to pick from.\n'
+        '    sampled([0, 1])',
+      );
+      expect(
+        _misuse(() => oneOf(<Generator<int>>[])),
+        'oneOf([]) has no generators to pick from.\n'
+        '    oneOf([integers(min: 0, max: 1)])',
+      );
+      expect(
+        _misuse(() => enums(<Verbosity>[])),
+        'enums([]) has no values to pick from.\n'
+        '    enums(Promo.values)',
+      );
+      expect(
+        _misuse(() => characters(alphabet: '')),
+        "characters(alphabet: ''): alphabet is empty.\n"
+        "    characters(alphabet: 'abc')",
+      );
+    });
+
+    test('weights that do not fit say what they need', () {
+      expect(
+        _misuse(() => oneOf([just(1)], weights: [1, 2])),
+        'oneOf(..., weights: ...): weights has 2 entries and there is 1 '
+        'entry to pick from.\n'
+        '    oneOf(..., weights: [1])',
+      );
+      expect(
+        _misuse(() => sampled([1, 2], weights: [1, -1])),
+        'sampled(..., weights: ...): a weight is -1.0. Each weight is a '
+        'finite number, zero or greater.\n'
+        '    sampled(..., weights: [1, 1])',
+      );
+      expect(
+        _misuse(() => sampled([1, 2], weights: [0, 0])),
+        'sampled(..., weights: ...): every weight is 0, so nothing can be '
+        'picked.\n'
+        '    sampled(..., weights: [1, 1])',
+      );
+    });
+
+    test('a draw after the case ended says to await it', () async {
+      TestCase? kept;
+      await runProperty(
+        description: 'golden',
+        declarer: 'property',
+        settings: const Settings(seed: 1, runs: 1),
+        overrides: _quiet,
+        body: (t) => kept = t,
+      );
+      String message(void Function() use) {
+        try {
+          use();
+        } on StateError catch (e) {
+          return e.message;
+        }
+        fail('expected a StateError');
+      }
+
+      const expected = 'A test case was used after it ended: a draw, assume '
+          'or note ran after the property body returned. Await everything '
+          'inside the property body, so it all runs before the body '
+          'returns:\n'
+          '    await later(t);   // not: later(t);';
+      expect(message(() => kept!.draw(integers())), expected);
+      expect(message(() => kept!.assume(true)), expected);
+      expect(message(() => kept!.note('late')), expected);
+    });
+
+    test('a property inside a property says where to declare it', () async {
+      expect(
+        await _misuseAsync(
+          () => runProperty(
+            description: 'outer',
+            declarer: 'property',
+            settings: const Settings(seed: 1, runs: 1),
+            overrides: _quiet,
+            body: (t) => property('inner', (t) {}),
+          ),
+        ),
+        'A property was declared inside another property. Declare it at the '
+        'top level of main, or inside a group.\n'
+        '    void main() {\n'
+        "      property('description', (t) {});\n"
+        '    }',
+      );
+    });
+
+    test('settings out of range give a value that works', () async {
+      expect(
+        await _misuseAsync(
+          () => runProperty(
+            description: 'golden',
+            declarer: 'property',
+            settings: const Settings(runs: 0),
+            overrides: _quiet,
+            body: (t) {},
+          ),
+        ),
+        'Settings(runs: 0): runs counts valid cases, and it has to be at '
+        'least 1.\n'
+        '    Settings(runs: 100)',
+      );
+      expect(
+        await _misuseAsync(
+          () => runStateful(
+            description: 'golden',
+            behaviour: _Stuck(),
+            settings: const Settings(maxSteps: 0),
+            overrides: _quiet,
+          ),
+        ),
+        'Settings(maxSteps: 0): maxSteps is the most steps a stateful case '
+        'runs, and it has to be at least 1.\n'
+        '    Settings(maxSteps: 50)',
+      );
+    });
+
+    test('labels that do not fit the inputs give the labels to write', () {
+      expect(
+        _misuse(
+          () => forAll2('two', just(1), just(2), (a, b) {}, labels: ['only']),
+        ),
+        'forAll2 has 2 inputs, and labels has 1 label.\n'
+        "    labels: ['arg1', 'arg2']",
+      );
+      expect(
+        _misuse(() => forAll1('one', just(1), (a) {}, labels: [''])),
+        'forAll1 was given an empty label.\n'
+        "    labels: ['arg1']",
+      );
+    });
+
+    test('an action without a name or without args gives the call', () {
+      expect(
+        _misuse(() => action<int, int, Object?>(' ', run: (sut, _) => null)),
+        'action was given an empty name. The failure report names each step '
+        'by its action.\n'
+        "    action('pop', run: (sut, _) => sut.pop())",
+      );
+      expect(
+        _misuse(() => action<int, int, int>('push', run: (sut, _) => null)),
+        "action('push') takes arguments of type int, and has no args to "
+        'draw them. Draw them in args:\n'
+        "    action('push', args: (t) => t.draw(integers(), label: 'x'), ...)",
+      );
+    });
+
+    test('no action enabled names the model and an always-enabled action',
+        () async {
+      expect(
+        await _misuseAsync(
+          () => runStateful(
+            description: 'golden',
+            behaviour: _Stuck(),
+            settings: const Settings(seed: 1, runs: 5),
+            overrides: _quiet,
+          ),
+        ),
+        'No action is enabled at step 3: the precondition of every action '
+        "('fill') is false for the model 2 items. A precondition is too "
+        'strict, or the behaviour is missing an action that is always '
+        'enabled, such as one with no precondition:\n'
+        "    action('check', run: (sut, _) => null)",
+      );
+    });
+
+    test('a behaviour with no actions shows one', () async {
+      expect(
+        await _misuseAsync(
+          () => runStateful(
+            description: 'golden',
+            behaviour: _Stuck(withActions: false),
+            settings: const Settings(seed: 1, runs: 5),
+            overrides: _quiet,
+          ),
+        ),
+        'The behaviour _Stuck has no actions, so there is nothing to run. '
+        'Give it at least one:\n'
+        '    List<Action<M, S>> get actions => [\n'
+        "      action('pop', run: (sut, _) => sut.pop()),\n"
+        '    ];',
+      );
+    });
+
+    test('a draw from an empty pool names the action and a precondition',
+        () async {
+      expect(
+        await _misuseAsync(
+          () => runStateful(
+            description: 'golden',
+            behaviour: _Lookup(),
+            settings: const Settings(seed: 1, runs: 5),
+            overrides: _quiet,
+          ),
+        ),
+        "Action 'lookup' drew from the pool 'ids' with draw() while it was "
+        'empty. A pool is empty at the start of every case, so give the '
+        'action a precondition:\n'
+        '    precondition: (_) => !ids.isEmpty',
+      );
+    });
+  });
+}
+
+/// The message of the [MisuseError] [call] throws.
+String _misuse(void Function() call) {
+  try {
+    call();
+  } on MisuseError catch (e) {
+    return '${e.message}';
+  }
+  fail('expected a MisuseError');
+}
+
+/// The message of the [MisuseError] [call] completes with.
+Future<String> _misuseAsync(Future<void> Function() call) async {
+  try {
+    await call();
+  } on MisuseError catch (e) {
+    return '${e.message}';
+  }
+  fail('expected a MisuseError');
+}
+
+/// A list that only grows, to 2 items: its one action stops being enabled.
+final class _Stuck extends Behaviour<_Items, List<int>> {
+  _Stuck({this.withActions = true});
+
+  final bool withActions;
+
+  @override
+  Harness<List<int>> get harness => Harness(create: () => <int>[]);
+
+  @override
+  _Items initial() => _Items();
+
+  @override
+  List<Action<_Items, List<int>>> get actions => [
+        if (withActions)
+          action('fill',
+              precondition: (model) => model.count < 2,
+              run: (sut, _) => sut.add(0),
+              update: (model, _) => model.count++),
+      ];
+
+  @override
+  List<Invariant<_Items, List<int>>> get properties => [];
+}
+
+class _Items {
+  int count = 0;
+
+  @override
+  String toString() => '$count items';
+}
+
+final _ids = Pool<int>('ids');
+
+/// Looks up an id from a pool that nothing fills.
+final class _Lookup extends Behaviour<Object?, Object?> {
+  @override
+  Harness<Object?> get harness => Harness(create: () => null);
+
+  @override
+  Object? initial() => null;
+
+  @override
+  List<Action<Object?, Object?>> get actions => [
+        action('lookup',
+            args: (t) => t.draw(_ids.draw(), label: 'id'),
+            run: (sut, id) => null),
+      ];
+
+  @override
+  List<Pool<Object?>> get pools => [_ids];
+
+  @override
+  List<Invariant<Object?, Object?>> get properties => [];
 }
 
 /// The message of the health check [body] fails.
