@@ -51,10 +51,12 @@ dart pub global activate skills_lint 0.5.2         # once; the skills job's lint
 (cd sheriff && dart pub global run skills_lint --skills-directory skills \
   --published-skill-name --check-relative-paths --check-absolute-paths)
 (cd deputy && dart run)
+sheriff/tool/flutter_compat.sh                     # sheriff in a throwaway Flutter app (needs flutter)
 ```
 
 CI (`.github/workflows/ci.yaml`, spec §5) runs these as the jobs `check`, `rules`, `skills`, `vm` and `web`,
-plus `min-sdk`, which tests a standalone copy of sheriff on Dart 3.5.0. The `web` job isn't
+plus `min-sdk`, which tests a standalone copy of sheriff on Dart 3.5.0, and `flutter-compat`, which
+runs `sheriff/tool/flutter_compat.sh` on Flutter 3.41.9. The `web` job isn't
 required for v0.1 (D34): it runs, but a failure there doesn't block a merge.
 
 The web runs need Chrome. If only Chromium is installed, set `CHROME_EXECUTABLE` to its path

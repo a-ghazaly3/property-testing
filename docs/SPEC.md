@@ -173,6 +173,14 @@ final class Exhaustive {
 
 ### 2.5 Stateful testing
 
+Flutter's `widgets.dart` (and `material.dart`) also exports an `Action`. A widget test file that
+names sheriff's `Action` imports Flutter with `hide Action` (D38):
+
+```dart
+import 'package:flutter/material.dart' hide Action;
+import 'package:sheriff/sheriff.dart';
+```
+
 ```dart
 abstract class Behaviour<M, S> {
   Harness<S> get harness;
@@ -499,7 +507,7 @@ the workspace's floor (D32).
 | vm | `dart test` in `sheriff`, `deputy` and `examples/cart` |
 | web | `dart test -p chrome` and `dart test -p chrome --compiler dart2wasm` in `sheriff`. Not required for v0.1 (D34): the job runs with `continue-on-error`, and branch protection doesn't require it. |
 | min-sdk | resolve, analyze and test `sheriff` with Dart 3.5.0, its lowest supported SDK (D30) |
-| flutter-compat | on Flutter 3.41.9, whose `flutter_test` pins `test_api` 0.7.10 (R3): create a throwaway app, add `sheriff` as a path dev-dependency, and run a property under `flutter test` (ticket A4) |
+| flutter-compat | on Flutter 3.41.9, whose `flutter_test` pins `test_api` 0.7.10 (R3), run `sheriff/tool/flutter_compat.sh` (ticket A4): it creates a throwaway app, adds `sheriff` as a path dev-dependency, and runs the tests in `sheriff/tool/flutter_compat/` under `flutter test`. It checks that passing properties, `stateful` and a widget test pass silently, that failing ones print a shrunk report and a reproduce string, and that `SHERIFF_SEED`, `SHERIFF_RUNS` and `SHERIFF_REPORT` reach sheriff as environment variables and as `--dart-define` values (§2.3), with the environment variable winning. Not a required check yet. |
 
 ## 6. deputy
 
@@ -578,6 +586,14 @@ packages and generated files (`.g.dart`, `.freezed.dart`, `.mocks.dart`). Errors
 `target.not_found`, `target.not_dart`, `target.no_dart_files` and `target.outside_package` exit 64.
 `target.syntax_error` exits 4. A file with other analysis errors, such as an unresolved import, is
 still scanned, with a warning and an `analysisErrors` count.
+
+The analyzer reads the `dart:` libraries from a Dart SDK. deputy looks next to its own executable
+(right under `dart run`), then in `DART_SDK` (a value that isn't an SDK, such as a version, gets a
+warning on stderr and is skipped), then in the package's `.fvm/flutter_sdk/bin/cache/dart-sdk`,
+then through `dart` or `flutter` on `PATH`, following links (a Flutter SDK's Dart SDK is
+`bin/cache/dart-sdk`). A deputy built with `dart compile exe` needs one of the last three. Without
+an SDK, scan fails with `tool.not_found` (exit 4); the hint says `DART_SDK` must hold `bin/dart` and
+`lib/_internal/`, and gives the Flutter path.
 
 - **Declarations:** public top-level functions and getters, classes and enums, and their public
   methods, getters and operators. Setters, abstract and external members aren't listed, and
@@ -667,11 +683,15 @@ both after the guard has checked the run.
 
 - **claude:** sends the brief on stdin to
   `claude -p --output-format json --permission-mode acceptEdits
-  --allowedTools Read Edit Write Glob Grep "Bash(dart analyze:*)" "Bash(dart test:*)" "Bash(dart format:*)"
+  --allowedTools Read Edit Write Glob Grep "Bash(dart analyze:*)" "Bash(dart test:*)"
+  "Bash(SHERIFF_REPORT=json dart test:*)" "Bash(dart format:*)" "Bash(deputy scan:*)"
   --no-session-persistence --max-budget-usd <max_budget_usd>`, run in the package root, plus
   `--model <model>` when `deputy.yaml` sets one. In a Flutter package the agent gets
-  `"Bash(flutter analyze:*)" "Bash(flutter test:*)"` in place of the `dart` ones (§6.1). These
-  flags were checked against the installed Claude Code CLI. The run succeeded when claude exits 0
+  `"Bash(flutter analyze:*)" "Bash(flutter test:*)"` in place of the three `dart` ones (§6.1;
+  Flutter takes `SHERIFF_REPORT` as a `--dart-define`). Claude Code matches a rule against the
+  whole command, so `Bash(dart test:*)` doesn't allow `SHERIFF_REPORT=json dart test`, the skill's
+  machine-readable run: B8's manual run was denied it, and `deputy scan`, every time. These
+  flags were checked against the installed Claude Code CLI (2.1.352). The run succeeded when claude exits 0
   and its JSON result has `"subtype": "success"` and `"is_error": false`. Its cost is
   `total_cost_usd`, and its closing message is `result`.
 - **print:** writes the brief and prints its path, then stops. The user runs any agent, then
@@ -1037,11 +1057,17 @@ each failed property as it failed, for a person to check.
 - The cart bug is built for the exhaust phase, so v0.1 requires it only if A12 lands. Random cases
   find it too with the bounds in `properties/cart_test.dart`.
 
-deputy's end-to-end test runs `scan`, `generate` and `verify` on this package. In place of a live
-agent, it uses the `custom` adapter with a command that copies `properties/*_test.dart` into
-`test/sheriff/`. It checks that each planted bug the engine can check in v0.1 is reported with the
-counterexample in the table: the counter, codec and discount bugs. One manual run with
-`--agent claude` is recorded before the release.
+deputy's end-to-end test (`deputy/test/e2e_cart_test.dart`, tag `e2e`, run by CI's vm job) builds
+deputy with `dart compile exe` and runs `init`, `scan`, `generate` and `verify` on a copy of this
+package made as below, with sheriff as a path dependency on an export of `sheriff/` (§10.4). In
+place of a live agent, it uses the `custom` adapter with a command that copies each target's
+`properties/<file>_test.dart` into `test/sheriff/`. It checks that each planted bug is reported
+with the counterexample in the table (the counter, codec and discount bugs, and the cart bug,
+which random cases find too) and a reproduce string, in the `--json` output and the report, with
+four lock entries. Then it checks the loop: a weakened locked property exits 3
+(`property.changed_after_failure`), fixing the codec bug in `lib/` clears its entry and keeps the
+others, and a `custom` agent that edits `lib/` exits 3 (`guard.outside_test`) and is undone. One
+manual run with `--agent claude` is recorded in `docs/trials/` before the release.
 
 The agent trial's copy (§10.4) is a fresh git repository with one commit, holding only `lib/`,
 `pubspec.yaml` and `analysis_options.yaml`: no `test/`, `properties/` or `.dart_tool/`, and none of

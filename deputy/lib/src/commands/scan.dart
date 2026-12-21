@@ -8,6 +8,7 @@ import '../output.dart';
 import '../package.dart';
 import '../scan/model.dart';
 import '../scan/scanner.dart';
+import '../scan/sdk.dart';
 import '../scan/targets.dart';
 import 'deputy_command.dart';
 
@@ -56,7 +57,16 @@ class ScanCommand extends DeputyCommand {
     }
     final package = DartPackage.read(host.workingDirectory);
     final files = resolveTargets(package.root, targets);
-    final scans = await Scanner(package.root).scan(files, tool: package.tool);
+    final sdk = findDartSdk(
+      environment: host.environment,
+      packageRoot: package.root,
+      windows: Platform.isWindows,
+      warn: output.log,
+    );
+    final scans = await Scanner(
+      package.root,
+      sdkPath: sdk,
+    ).scan(files, tool: package.tool);
     for (final scan in scans.where((s) => s.analysisErrors > 0)) {
       output.log(
         'deputy: warning: ${scan.path} has ${scan.analysisErrors} analysis '

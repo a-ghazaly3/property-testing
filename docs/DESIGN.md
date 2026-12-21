@@ -93,6 +93,7 @@ None of them offers exhaustive verdicts, or links a property test to a machine-c
   one exact version, and each `package:test` release pins its own, so a dependency on
   `package:test` may not resolve inside a Flutter app. `test_api`'s `scaffolding.dart` exports
   `test` and `group`, which is all `property` needs.
+  The `flutter-compat` CI job checks this on Flutter 3.41.9 (A4).
 - deputy is installed globally, not added to the app (D29). It depends on `analyzer`, whose
   version an app's own dependencies often pin.
 - `sheriff_flutter` has to be a separate package. `testWidgets` runs in a `FakeAsync` zone, and
@@ -811,7 +812,7 @@ awaiting sign-off.
 | D17 | v0.1 is a GitHub release. Nothing goes to pub.dev until the names are checked beyond pub.dev (§11). | agreed | `PLAN.md` |
 | D18 | Claude Code is the first built-in agent adapter, alongside `print` | agreed | §7.4 |
 | D19 | The agent writes files itself, only under `test/` (and `proofs/` for `deputy prove`). deputy checks the diff and rejects anything else. | agreed | §7.2, §8.3 |
-| D20 | `sheriff` depends on `test_api`, `matcher` and `meta`, not on `package:test`, so it resolves next to `flutter_test` | agreed | §2 |
+| D20 | `sheriff` depends on `test_api`, `matcher` and `meta`, not on `package:test`, so it resolves next to `flutter_test`. **Checked on Flutter 3.41.9 (A4, 2026-12-21):** sheriff's ranges resolve unchanged in a new app, to `test_api` 0.7.10, `matcher` 0.12.19 and `meta` 1.17.0. A path dependency on the sheriff directory works with no copy, because pub ignores `resolution: workspace` in a dependency. Under `flutter test`, `property`, `forAll`, `stateful` and `testWidgets` run side by side, failures shrink and print a reproduce string, and `SHERIFF_SEED`, `SHERIFF_RUNS` and `SHERIFF_REPORT` reach sheriff as environment variables and as `--dart-define` values, with the environment variable winning. The `flutter-compat` CI job keeps checking it (`sheriff/tool/flutter_compat.sh`). | agreed | §2, `SPEC.md` §5 |
 | D21 | With `SHERIFF_REPORT=json`, each property prints one `SHERIFF/1` JSON record. deputy reads them from `dart test --reporter json`. sheriff writes no files, so the report works without `dart:io`. | agreed | §4, `SPEC.md` §4.2 |
 | D22 | The exhaust phase walks the choice tree depth-first, simplest value first, and shrinks the first failure it finds | agreed | §3.5, `SPEC.md` §3.6 |
 | D23 | In the exhaust phase, a bounded integer draw with more than 64 values is enumerated as its representative set (`min`, `min + 1`, -1, 0, 1, `max - 1`, `max`, those inside the range). The report names the set. It isn't configurable in v0.1. | agreed | §3.5, `SPEC.md` §3.6 |
@@ -829,6 +830,7 @@ awaiting sign-off.
 | D35 | Unbounded integer draws stay within ±2^53 on JS, the range a dart2js int holds exactly. Native Dart (the VM, and AOT on Android and iOS) and wasm draw the full 64-bit range. The report records the platform. Proofs model native 64-bit ints, so a proven verdict covers the VM, Android and iOS, and covers JS only when the proof also shows values stay within ±2^53 (§8.5). | agreed | `SPEC.md` §3.2 |
 | D36 | Each stateful case draws a weight for every action once, from the case's own PRNG, and the generate phase picks enabled actions by those weights. Only the chosen action index is recorded, so replay, shrinking and reproduce strings don't depend on the weights, the same way `sampled` and `oneOf` use weights. Without them, the counter bug in `examples/cart` turned up in about 1 of 200 runs; with them, in 200 of 200. This is not swarm testing (A15): a low weight still lets a rare action such as `reset` run, while swarm testing turns actions off entirely. | proposed | §5 |
 | D37 | A locked property's entry clears only when the unchanged property passes and also passes when run again alone with `SHERIFF_SEED` set to the seed of its failure, so a lucky seed can't hide a weak fix. `deputy approve` locks a changed property again as it now is, keeping that seed, rather than clearing it: approving says the change is right, not that the bug is fixed. The fingerprint covers the property's call and the top-level declarations in its file that it uses, so a stateful property's behaviour is locked too. Triage is deferred past v0.1 (drop-order item 7); when it comes back, applying a proposal at the terminal counts as approving it. | proposed | `SPEC.md` §6.7, §10.2 |
+| D38 | sheriff keeps the name `Action` for v0.1. `package:flutter/widgets.dart` (and so `material.dart`) also exports an `Action`, so a widget test file that names sheriff's `Action` (the type of `Behaviour.actions`) imports Flutter with `hide Action`. The API sheet and the skills show that import. The `action(...)` function doesn't clash. Renaming the type stays possible until sheriff is first published (D17). Found by A4. | agreed | `SPEC.md` §2.5, §10.3 |
 
 ## 11. Open questions
 

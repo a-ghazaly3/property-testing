@@ -3,6 +3,11 @@
 include: package:lints/recommended.yaml
 
 analyzer:
+  # Tests for a throwaway Flutter app (tool/flutter_compat.sh). They import
+  # flutter_test, which sheriff doesn't depend on, so only `flutter test` in
+  # that app can check them.
+  exclude:
+    - tool/flutter_compat/**
   language:
     # An implicit cast from `dynamic` is an error. test/api_shape_test.dart
     # relies on this: a draw or closure parameter that fails to infer becomes
