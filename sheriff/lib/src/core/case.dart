@@ -11,6 +11,7 @@ import 'dart:collection';
 
 import '../api/settings.dart';
 import '../gen/generator.dart';
+import '../gen/misuse.dart';
 import '../random/prng.dart';
 import 'choice.dart';
 import 'random_values.dart';
@@ -554,16 +555,22 @@ final class ConcreteTestCase implements TestCase {
     _collected.add((label: label, value: value));
   }
 
-  // classify and cover are recorded here, but nothing reports them yet, so
-  // they join the public TestCase later in ticket A10 (D33).
+  @override
+  void classify(bool condition, String label) {
+    _checkNotFinished();
+    _classified[label] = (_classified[label] ?? false) || condition;
+  }
 
-  /// Counts whether [condition] held, under [label].
-  void classify(bool condition, String label) =>
-      _classified[label] = (_classified[label] ?? false) || condition;
-
-  /// Records whether [condition] held, for the coverage check that fails
-  /// the property when it holds in fewer than [percent] percent of cases.
+  @override
   void cover(double percent, bool condition, String label) {
+    _checkNotFinished();
+    if (!(percent >= 0 && percent <= 100)) {
+      misuse(
+        "cover($percent, ..., '$label'): percent is a share of the valid "
+            'cases, from 0 to 100.',
+        "t.cover(10, condition, '$label');",
+      );
+    }
     final previous = _covered[label];
     _covered[label] = (
       percent: percent,

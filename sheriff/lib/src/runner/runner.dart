@@ -334,6 +334,19 @@ Future<void> _run(
     }
   }
 
+  final uncovered = statistics.coverFailure();
+  if (uncovered != null) {
+    _health(
+      resolved: resolved,
+      declarer: property.declarer,
+      description: property.description,
+      cases: valid,
+      invalid: invalid,
+      statistics: statistics,
+      message: uncovered,
+    );
+  }
+
   final wording = property.wording(resolved, valid);
   if (resolved.reportJson) {
     print(

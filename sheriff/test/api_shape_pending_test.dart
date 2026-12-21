@@ -1,9 +1,7 @@
 // The API-shape test for the parts of spec §2 that sheriff doesn't export yet
-// (D33). They live in lib/src as stubs, or are recorded but not reported, and
-// join package:sheriff with the ticket that builds them:
+// (D33). They live in lib/src as stubs, and join package:sheriff with the
+// ticket that builds them:
 //
-// - A10: `classify` and `cover` on TestCase. They are checked here on
-//   ConcreteTestCase, which records them today.
 // - A12: Exhaustive, the `exhaustive:` argument of `property` and
 //   `forAll1`–`forAll4`, and `Phase.exhaust`.
 // - A13: `law1`–`law4` and the top-level `assume`.
@@ -20,7 +18,6 @@ import 'package:sheriff/sheriff.dart';
 import 'package:sheriff/src/api/property.dart'
     show assume, law1, law2, law3, law4;
 import 'package:sheriff/src/api/settings.dart' show Exhaustive;
-import 'package:sheriff/src/core/case.dart' show ConcreteTestCase;
 import 'package:test/test.dart';
 
 import 'api_shape_test.dart' show ExactType, Item, Promo, expectType;
@@ -28,7 +25,7 @@ import 'api_shape_test.dart' show ExactType, Item, Promo, expectType;
 void main() {
   test('the API that is not exported yet keeps the shapes the spec gives', () {
     // Never called. Compiling them is what this test checks.
-    expect(shapes, hasLength(5));
+    expect(shapes, hasLength(4));
   });
 }
 
@@ -36,7 +33,6 @@ void main() {
 const shapes = <void Function()>[
   exactSignatures,
   lawForms,
-  testCaseForms,
   designSection8,
   docExamples,
 ];
@@ -112,12 +108,6 @@ void exactSignatures() {
   expectType<Law4Signature>(law4.exactType);
   expectType<void Function(bool condition)>(assume.exactType);
 
-  // §2.2 The TestCase members A10 exports.
-  final ConcreteTestCase t = _unreachable();
-  expectType<void Function(bool condition, String label)>(t.classify.exactType);
-  expectType<void Function(double percent, bool condition, String label)>(
-      t.cover.exactType);
-
   // §2.3 Exhaustive (A12).
   expectType<Exhaustive Function({int budget, int maxSteps, bool mergeStates})>(
       Exhaustive.new.exactType);
@@ -167,18 +157,6 @@ void lawForms() {
     assume(n != 0);
     t.assume(n != 1);
   });
-}
-
-// ---------------------------------------------------------------------------
-// Spec §2.2: the TestCase members A10 exports.
-// ---------------------------------------------------------------------------
-
-/// `classify` and `cover`, as a property body calls them.
-void testCaseForms() {
-  final ConcreteTestCase t = _unreachable();
-  final labelled = t.draw(integers(min: 1), label: 'n');
-  t.classify(labelled > 100, 'large');
-  t.cover(10, labelled > 100, 'large');
 }
 
 // ---------------------------------------------------------------------------
@@ -250,19 +228,9 @@ void designSection8() {
 
 /// The code examples from the dartdoc of each name that isn't exported yet.
 void docExamples() {
-  // classify and cover (A10).
-  final ConcreteTestCase t = _unreachable();
-  final xs = t.draw(lists(integers()), label: 'xs');
-  t.classify(xs.isEmpty, 'empty');
-  t.cover(10, xs.length > 5, 'long lists');
-
   // law1 and assume (A13).
   law1('halving an even number', integers(min: -1000, max: 1000), (n) {
     assume(n.isEven);
     return (n ~/ 2) * 2 == n;
   }, labels: ['n']);
 }
-
-/// A value of any type, for checking member types without a real instance.
-/// Never called.
-T _unreachable<T>() => throw StateError('never called');

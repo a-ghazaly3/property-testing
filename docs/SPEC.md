@@ -329,6 +329,7 @@ sealed class Choice { }  // IntegerChoice(min, max, value, unbounded)
 |---|---|---|
 | filter | invalid cases exceed `max(50, 10 × valid)` | the `where`, `assume`, set or map that rejected the most cases: `` `.where` on `n` `` by its draw's label, `` `assume` at cart_test.dart:12 `` by its line (on the VM; just `` `assume` `` where the stack trace names no Dart file) |
 | too large | more than 10% of cases overrun | the label of the largest draw, skipping stateful `step` spans; for a stateful property, also `Settings(maxSteps: …)` with half the steps |
+| cover | at the end of the generate phase, a `cover(percent, condition, label)` held in fewer than `percent`% of the valid cases, rounded up | each such label, as `t.cover(10, ..., 'long lists') held in 3 of 100 cases, and needs 10.` |
 | unbounded (exhaust only) | a draw with no bounds is reached | the label, and the bound to add, e.g. "label `xs`: give `maxLength` to enable exhaustive mode" |
 
 A set or map rejects its case when 3 draws in a row give an element or key it already holds. When
@@ -485,6 +486,11 @@ To find a property in the user's code, deputy uses the `testStart` event's `root
   in every record the generate phase prints, so a failure's counts are those of the cases before
   it. Replaying a reproduce string counts nothing. A verbose passing run prints one line per
   label after the wording, values from most to least collected: `  length: 1 (30), 0 (12)`.
+- `statistics.classify` maps each `classify` label to the number of valid cases in which its
+  condition held at least once: `{"empty": 12}`. `statistics.cover` lists each `cover` label as
+  `{"label": "long lists", "percent": 10, "cases": 13, "met": true}`, where `percent` is the
+  highest asked for that label and `cases` counts the valid cases in which it held. Verbose runs
+  print `  empty: 12 of 100 cases` and `  long lists: 13 of 100 cases (needs 10)`.
 
 ### 4.3 Wording (design §8.9)
 
@@ -1079,6 +1085,7 @@ Misuse errors in v0.1, each with its fix:
 | a draw from an empty pool (A11) | the action, and `precondition: (_) => !<pool>.isEmpty` |
 | an unbounded draw under `exhaustive:` (A12) | the label, and the bound to add (§3.4) |
 | too many cases filtered out | use a bounded generator, e.g. `integers(min: 1)`, instead of `.where` or `assume` |
+| `cover` with a percentage outside 0 to 100 | the range, and `t.cover(10, condition, '<label>');` |
 
 ### 10.2 deputy
 

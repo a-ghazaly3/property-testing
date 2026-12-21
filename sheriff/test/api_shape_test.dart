@@ -165,6 +165,9 @@ void exactSignatures() {
   expectType<void Function(bool condition)>(t.assume.exactType);
   expectType<void Function(String message)>(t.note.exactType);
   expectType<void Function(Object? value, {String label})>(t.collect.exactType);
+  expectType<void Function(bool condition, String label)>(t.classify.exactType);
+  expectType<void Function(double percent, bool condition, String label)>(
+      t.cover.exactType);
 
   // §2.3 Settings.
   expectType<
@@ -450,6 +453,8 @@ void testCaseForms() {
     t.note('n is $labelled');
     t.collect(labelled);
     t.collect(labelled.isEven, label: 'even');
+    t.classify(labelled > 100, 'large');
+    t.cover(10, labelled > 100, 'large');
   });
 }
 
@@ -930,6 +935,8 @@ void docExamples() {
     final sorted = [...xs]..sort();
     t.note('sorted = $sorted');
     t.collect(xs.length, label: 'length');
+    t.classify(xs.isEmpty, 'empty');
+    t.cover(10, xs.length > 5, 'long lists');
   });
 
   // Settings.

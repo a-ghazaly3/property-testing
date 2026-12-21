@@ -137,6 +137,23 @@ void main() {
       );
     });
 
+    test('a cover that held in too few cases says how many it needs', () async {
+      expect(
+        await _health((t) {
+          final xs = t.draw(lists(integers(), maxLength: 3), label: 'xs');
+          t.cover(10, xs.length > 5, 'long lists');
+          t.cover(1, xs.isEmpty, 'empty');
+          t.cover(50, xs.length == 1, "a 'single' list");
+        }),
+        "t.cover(10, ..., 'long lists') held in 0 of 100 cases, and needs 10.\n"
+        "t.cover(50, ..., 'a \\'single\\' list') held in 13 of 100 cases, and "
+        'needs 50.\n'
+        'Draw more cases where they hold, for example by mixing in a '
+        'generator that makes them:\n'
+        '    oneOf([generator, generatorWhereItHolds])',
+      );
+    });
+
     test('the JSON record carries the health-check message', () async {
       final lines = await _printed(() async {
         await expectLater(
@@ -393,6 +410,23 @@ void main() {
         'Settings(maxSteps: 0): maxSteps is the most steps a stateful case '
         'runs, and it has to be at least 1.\n'
         '    Settings(maxSteps: 50)',
+      );
+    });
+
+    test('a cover percentage out of range gives one that works', () async {
+      expect(
+        await _misuseAsync(
+          () => runProperty(
+            description: 'golden',
+            declarer: 'property',
+            settings: const Settings(seed: 1, runs: 1),
+            overrides: _quiet,
+            body: (t) => t.cover(150, true, 'long lists'),
+          ),
+        ),
+        "cover(150.0, ..., 'long lists'): percent is a share of the valid "
+        'cases, from 0 to 100.\n'
+        "    t.cover(10, condition, 'long lists');",
       );
     });
 
