@@ -70,7 +70,7 @@ class AgentRound {
   };
 }
 
-/// What `verify` found: the seam the property lock, triage and the report
+/// What `verify` found: the seam the property lock and the report
 /// (ticket B7) build on.
 ///
 /// It lists every test in the files with its id, file, line, description

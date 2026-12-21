@@ -52,7 +52,6 @@ class Verifier {
     this.git,
     this.rounds = 0,
     this.locked = const [],
-    this.triage = true,
     this.interrupts = const Stream.empty(),
   }) : assert(
          agent == null || agent is PrintAdapter || git != null,
@@ -88,11 +87,6 @@ class Verifier {
   /// caller already read it.
   final Iterable<String> locked;
 
-  /// Whether to triage failed properties (`--no-triage` turns it off).
-  ///
-  /// B7 (triage): read here.
-  final bool triage;
-
   /// Ctrl-C and SIGTERM, passed on to [runGuarded].
   final Stream<ProcessSignal> interrupts;
 
@@ -122,21 +116,12 @@ class Verifier {
     }
     outcome = await _applyLock(outcome);
     final lockError = outcome.lock.error();
-    // B7 (triage): unless `!triage`, triage `outcome.failures` in one agent
-    // call under `GuardPolicy.triage()`.
-    final triaged = TriageSummary.skipped(
-      agent == null || agent is PrintAdapter
-          ? 'no agent'
-          : !triage
-          ? '--no-triage'
-          : 'nothing to triage',
-    );
+    // Triage (spec §6.7) is deferred past v0.1: failures are reported as is.
     VerifyReport(
       files: files,
       agentRounds: agentRounds,
       outcome: outcome,
       error: lockError,
-      triage: triaged,
     ).write(package.root);
     log('deputy: wrote the report: $reportMarkdown and $reportJson.');
     if (lockError != null) throw lockError;

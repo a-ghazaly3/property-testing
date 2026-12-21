@@ -171,8 +171,8 @@ void main() {
       final tools = FakeTools(
         dir,
         testOutputs: [
-          _stream(dir, _codecPasses),
-          _stream(dir, [_codec]),
+          propertyStream(dir, _codecPasses),
+          propertyStream(dir, [_codec]),
         ],
       );
       final run = await deputy(
@@ -215,8 +215,8 @@ void main() {
       final tools = FakeTools(
         dir,
         testOutputs: [
-          _stream(dir, _codecPasses),
-          _stream(dir, [_codec.failing()], exitCode: 1),
+          propertyStream(dir, _codecPasses),
+          propertyStream(dir, [_codec.failing()], exitCode: 1),
         ],
       );
       final run = await deputy(
@@ -254,8 +254,8 @@ void main() {
         processes: FakeTools(
           dir,
           testOutputs: [
-            _stream(dir, _codecPasses),
-            _stream(dir, [_codec]),
+            propertyStream(dir, _codecPasses),
+            propertyStream(dir, [_codec]),
           ],
         ).runner,
       );
@@ -491,29 +491,7 @@ String _idOf(Directory dir, String file) =>
         .singleWhere((e) => (e.value! as Map)['file'] == file)
         .key;
 
-/// One property in a made-up test-event stream.
-class _Property {
-  const _Property(
-    this.file,
-    this.groups,
-    this.description,
-    this.line, {
-    this.failed = false,
-  });
-
-  final String file;
-  final String groups;
-  final String description;
-  final int line;
-  final bool failed;
-
-  String get name => '$groups $description';
-
-  _Property failing() =>
-      _Property(file, groups, description, line, failed: true);
-}
-
-const _codec = _Property(
+const _codec = StreamProperty(
   'properties/codec_test.dart',
   'encode and decode',
   'decode undoes encode',
@@ -522,106 +500,3 @@ const _codec = _Property(
 
 /// The codec property passing with a seed other than the locked one.
 const _codecPasses = [_codec];
-
-/// A `dart test --reporter json` stream in which [properties] ran.
-ProcessOutput _stream(
-  Directory dir,
-  List<_Property> properties, {
-  int exitCode = 0,
-}) {
-  final root = p.normalize(dir.path);
-  final events = <Map<String, Object?>>[
-    {'protocolVersion': '0.1.2', 'type': 'start', 'time': 0},
-  ];
-  var id = 0;
-  for (final prop in properties) {
-    final suite = id++;
-    events
-      ..add({
-        'suite': {'id': suite, 'platform': 'vm', 'path': prop.file},
-        'type': 'suite',
-      })
-      ..add({
-        'test': {
-          'id': id,
-          'name': 'loading ${prop.file}',
-          'suiteID': suite,
-          'groupIDs': [],
-          'line': null,
-          'url': null,
-        },
-        'type': 'testStart',
-      })
-      ..add({
-        'testID': id,
-        'result': 'success',
-        'hidden': true,
-        'type': 'testDone',
-      });
-    final test = ++id;
-    id++;
-    final record = {
-      'schema': 1,
-      'property': prop.description,
-      'kind': 'forAll',
-      'status': prop.failed ? 'failed' : 'passed',
-      'verdict': prop.failed ? null : 'tested',
-      'wording': prop.failed
-          ? null
-          : 'held on 100 random cases (seed 00000396). With 95% confidence, '
-                'fewer than 3.0% of generated inputs break it.',
-      'evidence': {
-        'cases': prop.failed ? 0 : 100,
-        'invalid': 0,
-        'seed': '00000396',
-        'platform': 'vm',
-        'exhaustive': null,
-      },
-      'failure': prop.failed
-          ? {
-              'error': 'Expected: [-1] Actual: [1]',
-              'errorType': 'TestFailure',
-              'counterexample': [
-                {'label': 'xs', 'value': '[-1]'},
-              ],
-              'steps': null,
-              'notes': [],
-              'casesBeforeFailure': 1,
-              'shrinks': 3,
-              'reproduce': 'sheriff1:AgABAQ',
-            }
-          : null,
-      'statistics': {'collect': {}, 'classify': {}, 'cover': []},
-      'healthCheck': null,
-    };
-    events
-      ..add({
-        'test': {
-          'id': test,
-          'name': prop.name,
-          'suiteID': suite,
-          'groupIDs': [],
-          'line': 408,
-          'url': 'package:sheriff/src/api/property.dart',
-          'root_line': prop.line,
-          'root_column': 5,
-          'root_url': 'file://$root/${prop.file}',
-        },
-        'type': 'testStart',
-      })
-      ..add({
-        'testID': test,
-        'messageType': 'print',
-        'message': 'SHERIFF/1 ${jsonEncode(record)}',
-        'type': 'print',
-      })
-      ..add({
-        'testID': test,
-        'result': prop.failed ? 'failure' : 'success',
-        'hidden': false,
-        'type': 'testDone',
-      });
-  }
-  events.add({'success': exitCode == 0, 'type': 'done'});
-  return ProcessOutput(exitCode, stdout: events.map(jsonEncode).join('\n'));
-}

@@ -15,8 +15,8 @@ import 'deputy_command.dart';
 /// property lock, and reports (spec §6.7).
 ///
 /// Ticket B6 built the tool runs, the test-event parsing and the rounds.
-/// Ticket B7 adds the property lock, triage and the report, in
-/// [Verifier.verify].
+/// Ticket B7 added the property lock and the report, in [Verifier.verify].
+/// Triage is deferred past v0.1.
 class VerifyCommand extends DeputyCommand {
   VerifyCommand(super.session) {
     argParser
@@ -33,11 +33,6 @@ class VerifyCommand extends DeputyCommand {
             'How many times compile errors go back to the agent (default: '
             '`rounds` in deputy.yaml, 3).',
         valueHelp: 'n',
-      )
-      ..addFlag(
-        'triage',
-        defaultsTo: true,
-        help: 'Ask the agent to classify each failed property.',
       );
   }
 
@@ -113,7 +108,6 @@ class VerifyCommand extends DeputyCommand {
       agent: agent,
       git: git,
       rounds: rounds,
-      triage: argResults!.flag('triage'),
       interrupts: host.interrupts,
     ).verify();
     return VerifyResult(package: package, outcome: outcome, rerun: rerun);

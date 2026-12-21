@@ -6,7 +6,7 @@
   "type": "object",
   "required": [
     "schema", "status", "error", "files", "targets", "bugs", "otherFailures",
-    "loadErrors", "diagnostics", "proposals", "triage", "lock", "guard",
+    "loadErrors", "diagnostics", "lock", "guard",
     "agent", "rounds", "costUsd"
   ],
   "additionalProperties": false,
@@ -62,11 +62,11 @@
       }
     },
     "bugs": {
-      "description": "Every property that found a counterexample, with its failure as deputy.verify/1 gives it (counterexample, steps, step failure, reproduce string).",
+      "description": "Every property that found a counterexample: a bug in the code under test or a wrong property, for a person to check (triage is deferred past v0.1). Each comes with its failure as deputy.verify/1 gives it (counterexample, steps, step failure, reproduce string).",
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "file", "line", "lockId", "seed", "failure", "triage"],
+        "required": ["name", "file", "line", "lockId", "seed", "failure"],
         "additionalProperties": false,
         "properties": {
           "name": { "type": "string" },
@@ -74,17 +74,7 @@
           "line": { "type": ["integer", "null"] },
           "lockId": { "type": ["string", "null"] },
           "seed": { "type": ["string", "null"] },
-          "failure": { "type": "object", "required": ["counterexample", "reproduce"] },
-          "triage": {
-            "type": ["object", "null"],
-            "required": ["classification", "reason", "proposedEdit", "applied"],
-            "properties": {
-              "classification": { "enum": ["bug", "wrong-property"] },
-              "reason": { "type": "string" },
-              "proposedEdit": { "type": ["string", "null"] },
-              "applied": { "type": "boolean" }
-            }
-          }
+          "failure": { "type": "object", "required": ["counterexample", "reproduce"] }
         }
       }
     },
@@ -106,30 +96,6 @@
     },
     "loadErrors": { "type": "array" },
     "diagnostics": { "type": "array" },
-    "proposals": {
-      "description": "Changes to a property the triage agent proposed and no person has applied.",
-      "type": "array",
-      "items": {
-        "type": "object",
-        "required": ["name", "file", "reason", "diff"],
-        "additionalProperties": false,
-        "properties": {
-          "name": { "type": "string" },
-          "file": { "type": ["string", "null"] },
-          "reason": { "type": "string" },
-          "diff": { "type": "string" }
-        }
-      }
-    },
-    "triage": {
-      "type": "object",
-      "required": ["status", "reason"],
-      "additionalProperties": false,
-      "properties": {
-        "status": { "enum": ["skipped", "done", "failed"] },
-        "reason": { "type": ["string", "null"] }
-      }
-    },
     "lock": {
       "description": "As in deputy.verify/1, except that `changed` lists the locked properties that changed since they failed.",
       "type": "object",

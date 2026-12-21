@@ -12,68 +12,20 @@ import 'test_events.dart';
 const reportMarkdown = '.dart_tool/deputy/report.md';
 const reportJson = '.dart_tool/deputy/report.json';
 
-/// What triage said about one failed property (spec §6.7).
-class TriageNote {
-  TriageNote({
-    required this.classification,
-    required this.reason,
-    this.proposedEdit,
-    this.applied = false,
-  });
-
-  /// `bug` or `wrong-property`.
-  final String classification;
-  final String reason;
-
-  /// A unified diff to the property, for a wrong property, or null.
-  final String? proposedEdit;
-
-  /// Whether a person applied [proposedEdit].
-  final bool applied;
-
-  /// Whether the proposal waits for a person.
-  bool get pending =>
-      classification == 'wrong-property' && proposedEdit != null && !applied;
-
-  Map<String, Object?> toJson() => {
-    'classification': classification,
-    'reason': reason,
-    'proposedEdit': proposedEdit,
-    'applied': applied,
-  };
-}
-
-/// How triage went: `skipped` (no agent, `--no-triage`, or nothing
-/// failed), `done`, or `failed` (the agent failed or wrote no valid
-/// triage file, so the failures are reported as they are).
-class TriageSummary {
-  const TriageSummary.skipped(this.reason)
-    : status = 'skipped',
-      notes = const {};
-  const TriageSummary.failed(this.reason) : status = 'failed', notes = const {};
-  const TriageSummary.done(this.notes) : status = 'done', reason = null;
-
-  final String status;
-
-  /// Why triage was skipped or failed.
-  final String? reason;
-
-  /// By test name.
-  final Map<String, TriageNote> notes;
-
-  Map<String, Object?> toJson() => {'status': status, 'reason': reason};
-}
-
 /// `.dart_tool/deputy/report.md` and `report.json` (spec §6.7): every
-/// property with its verdict, the bugs with their counterexamples and
-/// reproduce strings, pending proposals, guard violations, rounds and cost.
+/// property with its verdict, the failed properties with their
+/// counterexamples and reproduce strings, the lock, guard violations, rounds
+/// and cost.
+///
+/// Triage is deferred past v0.1, so each failed property is listed as it
+/// failed: a bug in the code under test or a wrong property, for a person to
+/// check.
 class VerifyReport {
   VerifyReport({
     required this.files,
     required this.agentRounds,
     this.outcome,
     this.error,
-    this.triage = const TriageSummary.skipped('no agent'),
   });
 
   final List<String> files;
@@ -86,8 +38,6 @@ class VerifyReport {
 
   /// The error that ended the run, or null.
   final DeputyException? error;
-
-  final TriageSummary triage;
 
   LockSummary get _lock => outcome?.lock ?? const LockSummary();
 
@@ -170,7 +120,6 @@ class VerifyReport {
             'lockId': lockId(t),
             'seed': t.record!.seed,
             'failure': t.record!.failure!.toJson(),
-            'triage': triage.notes[t.name]?.toJson(),
           },
       ],
       'otherFailures': [
@@ -189,17 +138,6 @@ class VerifyReport {
       'diagnostics': [
         for (final d in outcome?.diagnostics ?? const []) d.toJson(),
       ],
-      'proposals': [
-        for (final MapEntry(key: name, value: note) in triage.notes.entries)
-          if (note.pending)
-            {
-              'name': name,
-              'file': _fileOf(name),
-              'reason': note.reason,
-              'diff': note.proposedEdit,
-            },
-      ],
-      'triage': triage.toJson(),
       'lock': _lock.toJson(),
       'guard': [
         for (final r in agentRounds)
@@ -219,9 +157,6 @@ class VerifyReport {
     };
   }
 
-  String? _fileOf(String name) =>
-      outcome?.tests.where((t) => t.name == name).firstOrNull?.file;
-
   String toMarkdown() {
     final out = StringBuffer('# deputy verify report\n\n');
     out.writeln('Status: **$_status**. Test files: ${files.join(', ')}.\n');
@@ -233,7 +168,14 @@ class VerifyReport {
     }
 
     final bugs = _bugs;
-    out.writeln('## Bugs\n');
+    out.writeln('## Failed properties\n');
+    if (bugs.isNotEmpty) {
+      out.writeln(
+        'Each property below found a counterexample. Each one is a bug in '
+        'the code under test or a wrong property: a person checks which. Fix '
+        'the code, not the property: a failed property is locked.\n',
+      );
+    }
     if (bugs.isEmpty) {
       out.writeln(
         outcome == null
@@ -243,14 +185,10 @@ class VerifyReport {
     }
     for (final t in bugs) {
       final failure = t.record!.failure!;
-      final note = triage.notes[t.name];
       out.writeln('### ${t.name}\n');
       out.writeln('${_where(t)}, seed ${t.record!.seed ?? 'unknown'}.');
       if (t.file != null) {
         out.writeln('Locked as `${LockEntry.idFor(t.file!, t.name)}`.');
-      }
-      if (note != null) {
-        out.writeln('Triage: **${note.classification}**. ${note.reason}');
       }
       out.writeln('\n```');
       for (final c in failure.counterexample) {
@@ -292,29 +230,6 @@ class VerifyReport {
         out.writeln('- ${e.file}: ${e.message.split('\n').first}');
       }
       out.writeln();
-    }
-
-    final proposals = [
-      for (final MapEntry(key: name, value: note) in triage.notes.entries)
-        if (note.pending) (name, note),
-    ];
-    out.writeln('## Pending proposals\n');
-    if (proposals.isEmpty) out.writeln('None.\n');
-    for (final (name, note) in proposals) {
-      out
-        ..writeln('### $name\n')
-        ..writeln('The triage agent says the property is wrong: ${note.reason}')
-        ..writeln(
-          'A person decides. Apply it with `git apply`, then run `deputy '
-          'approve <id>`, since the property is locked.\n',
-        )
-        ..writeln('```diff\n${note.proposedEdit!.trimRight()}\n```\n');
-    }
-    if (triage.status == 'failed') {
-      out.writeln(
-        'Triage failed (${triage.reason}), so the failures above are as the '
-        'tests reported them.\n',
-      );
     }
 
     out.writeln('## Properties\n');

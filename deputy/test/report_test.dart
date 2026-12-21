@@ -48,10 +48,10 @@ void main() {
     );
     expect((counter['failure']! as Map)['steps'], hasLength(12));
     expect((report['lock']! as Map)['added'], hasLength(4));
-    expect(report['triage'], {'status': 'skipped', 'reason': 'no agent'});
 
     final md = readFile(dir, '.dart_tool/deputy/report.md')!;
-    expect(md, contains('## Bugs'));
+    expect(md, contains('## Failed properties'));
+    expect(md, contains('a bug in the code under test or a wrong property'));
     expect(md, contains('### encode and decode decode undoes encode'));
     expect(md, contains('xs = [-1]'));
     expect(md, contains("Reproduce: add `reproduce: 'sheriff1:AgABAQ'`"));
@@ -59,7 +59,7 @@ void main() {
       md,
       contains("invariant 'count matches model' failed after step 12"),
     );
-    expect(md, contains('## Pending proposals\n\nNone.'));
+    expect(md, isNot(contains('proposal')));
     expect(md, contains('No agent ran under the guard.'));
   });
 
