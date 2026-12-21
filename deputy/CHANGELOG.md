@@ -78,3 +78,11 @@
   ends the run, and `deputy.verify/1` gains `lock`. Triage is deferred past
   v0.1, and `--no-triage` is removed. New error codes
   `property.changed_after_failure`, `lock.invalid` and `lock.unknown_id`.
+- B7 review: the replay sets `SHERIFF_RUNS` from the failure's case count,
+  so an inherited one can't clear an entry. The fingerprint also covers the
+  file's imports and library annotations and the locals the property uses,
+  and counts only real references (not argument labels, names after a `.`,
+  or the property's own parameters). A skipped locked property counts as
+  failed. An entry with no seed stays, and a failed replay still writes the
+  lock and the report. The report no longer says to add `reproduce:` to a
+  locked property. New error code `lock.duplicate_name`.

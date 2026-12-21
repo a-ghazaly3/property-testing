@@ -1107,10 +1107,17 @@ Misuse errors in v0.1, each with its fix:
     so formatting and comments don't count.
   - The fingerprint covers the property's call (`property`, `forAll1`–`forAll4`, `law1`–`law4`
     or `stateful`, found by its groups and description, or by `root_line` when the description
-    isn't a plain string) and the top-level declarations in the same file that it uses, in
-    turn: a stateful property's `Behaviour` class, a helper generator. When the call can't be
-    found (a helper function declares the property), the fingerprint covers the whole test file
+    isn't a plain string), the file's directives and library annotations (an import swapped for
+    a fake, `@Skip`), and what the call refers to in the same file, in turn: top-level
+    declarations (a stateful property's `Behaviour` class, a helper generator) and the local
+    variables and functions declared before the call in the blocks around it (`main`, a `group`
+    body). References come from the AST: argument labels, names after a `.` and the names a node
+    declares itself (a closure's parameters) don't count. When the call can't be found (a helper
+    function declares the property), the fingerprint covers the whole test file
     (`"scope": "file"`).
+  - The entry also holds the failure's `casesBeforeFailure`, for the replay below.
+  - Two tests with a failed property's full name in one file would share an id: that is
+    `lock.duplicate_name` (exit 64), whose hint gives each its own description.
   - A `deputy.lock` deputy can't read is `lock.invalid` (exit 3), whose hint restores it with
     `git checkout -- deputy.lock`.
   - On a later run, every entry is checked, whichever files ran. A locked property whose
@@ -1129,10 +1136,22 @@ Misuse errors in v0.1, each with its fix:
     alone (`--name '^<full name>$'`), with `SHERIFF_SEED` set to the seed of its failure. Only
     when that passes too was the code fixed, and `verify` removes the entry by itself. When it
     fails, the first pass was a lucky seed: the property counts as failed, and its entry stays.
-    The last entry removed deletes `deputy.lock`.
+    The replay also sets `SHERIFF_RUNS` to the entry's `casesBeforeFailure` (at least 100), as an
+    environment variable and, for Flutter, a `--dart-define`, so an inherited `SHERIFF_RUNS`
+    can't stop it short of the failing case. An entry with no seed stays. When the replay itself
+    fails, the new entries and the report are still written. The last entry removed deletes
+    `deputy.lock`.
+  - A locked property whose file ran but that was skipped (`skip:` on it or its group), or didn't
+    run, counts as failed (exit 1, `testId` 0 when there's no test), and its entry stays.
   - **Limits.** The lock is a tripwire that makes changes visible in review, not a security
     boundary. An agent that edits `deputy.lock` shows up in the diff. The brief and the skills
-    forbid it, and in the first mode the guard undoes it.
+    forbid it, and in the first mode the guard undoes it. Known gaps, not fixed in v0.1:
+    - generators, helpers and `Behaviour`s declared in other files aren't in the fingerprint,
+      so changing one can let an entry clear;
+    - settings from `dart_test.yaml` aren't in the fingerprint;
+    - an edit to `deputy.lock` between agent runs shows only in the diff; the guard protects it
+      only while an agent runs;
+    - `approve`'s terminal check is a speed bump: a script can fake a terminal.
 
 ### 10.3 Skills (D27)
 
