@@ -1,0 +1,6 @@
+tags:
+  # deputy's end-to-end test on examples/cart (test/e2e_cart_test.dart). It
+  # compiles deputy and runs real tools: about 35 seconds on its own locally,
+  # and about 1.5 minutes within deputy's whole suite on CI. Skip it with
+  # `dart test -x e2e`.
+  e2e:

@@ -126,10 +126,12 @@ deputy generate lib/ --agent custom --json
 - **Agents** (`agent` in `deputy.yaml`, or `--agent`):
   - `claude` sends the brief on stdin to `claude -p --output-format json
     --permission-mode acceptEdits --allowedTools Read Edit Write Glob Grep
-    "Bash(dart analyze:*)" "Bash(dart test:*)" "Bash(dart format:*)"
-    --no-session-persistence --max-budget-usd <max_budget_usd>`, plus
-    `--model <model>` when `deputy.yaml` sets one. In a Flutter package the
-    agent may run `flutter analyze` and `flutter test` instead. The result
+    "Bash(dart analyze:*)" "Bash(dart test:*)"
+    "Bash(SHERIFF_REPORT=json dart test:*)" "Bash(dart format:*)"
+    "Bash(deputy scan:*)" --no-session-persistence --max-budget-usd
+    <max_budget_usd>`, plus `--model <model>` when `deputy.yaml` sets one.
+    In a Flutter package the agent may run `flutter analyze` and `flutter
+    test` instead of the `dart` ones. The result
     reports what the run cost.
   - `print` writes the brief, prints its path, and stops. Give it to any
     agent, then run `deputy verify`.
@@ -376,7 +378,7 @@ Codes are stable: agents match on them, and they are never renamed.
 | `target.syntax_error` | 4 | A Dart file given to `scan` doesn't parse. The message gives the first error's line and column. |
 | `package.not_found` | 4 | There's no `pubspec.yaml` in the working directory. |
 | `package.invalid_pubspec` | 4 | `pubspec.yaml` can't be read as a package's pubspec. |
-| `tool.not_found` | 4 | A tool deputy runs, `dart`, `flutter` or `git`, isn't on `PATH`. |
+| `tool.not_found` | 4 | A tool deputy runs, `dart`, `flutter` or `git`, isn't on `PATH`, or `scan` found no Dart SDK (set `DART_SDK`). |
 | `package.no_lockfile` | 4 | An agent would run, and the package (or its workspace root) has no `pubspec.lock`. Run `dart pub get` and commit it. |
 | `tool.failed` | 4 | A tool deputy ran failed, e.g. `pub get --enforce-lockfile` when `pubspec.lock` doesn't match `pubspec.yaml`. The message shows what it printed. |
 | `tool.timed_out` | 4 | A tool deputy ran didn't finish in time, and deputy stopped it. For `dart test`, the message names the tests still running. |

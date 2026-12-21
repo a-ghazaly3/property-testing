@@ -9,9 +9,9 @@ import 'agent.dart';
 /// The `claude` agent: Claude Code, run headless (spec §6.5, D18).
 ///
 /// The brief goes to `claude -p` on stdin, in the package root. Claude Code
-/// may read and edit files, and run only the analyzer, the tests and the
-/// formatter. It prints one JSON result, which says whether the run worked
-/// and what it cost.
+/// may read and edit files, and run only the analyzer, the tests, the
+/// formatter and `deputy scan`. It prints one JSON result, which says
+/// whether the run worked and what it cost.
 class ClaudeAdapter implements AgentAdapter {
   ClaudeAdapter(this._processes, {required this.config, required this.tool});
 
@@ -43,7 +43,13 @@ class ClaudeAdapter implements AgentAdapter {
     'Grep',
     'Bash($tool analyze:*)',
     'Bash($tool test:*)',
+    // The skill's machine-readable run (sheriff's JSON records). Claude Code
+    // matches the whole command, so `Bash(dart test:*)` doesn't cover it.
+    // Flutter passes the setting as `--dart-define`, under `flutter test`.
+    if (tool == 'dart') 'Bash(SHERIFF_REPORT=json dart test:*)',
     'Bash(dart format:*)',
+    // Read-only: the brief's scan result, on the agent's own targets.
+    'Bash(deputy scan:*)',
     '--no-session-persistence',
     '--max-budget-usd',
     '${config.maxBudgetUsd}',

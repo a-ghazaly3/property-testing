@@ -17,7 +17,7 @@ env:
   # The workspace's SDK floor (D32), the Dart in Flutter 3.41.0. Pinned, not
   # `stable`, so a new formatter or analyzer release can't turn CI red on its
   # own. Keep in step with the root pubspec.yaml.
-  DART_SDK: 3.11.0
+  DART_VERSION: 3.11.0
 
 jobs:
   check:
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: dart-lang/setup-dart@v1.8.2
         with:
-          sdk: ${{ env.DART_SDK }}
+          sdk: ${{ env.DART_VERSION }}
       - run: dart pub get
       - run: dart format --output=none --set-exit-if-changed .
       - run: dart analyze --fatal-infos
@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: dart-lang/setup-dart@v1.8.2
         with:
-          sdk: ${{ env.DART_SDK }}
+          sdk: ${{ env.DART_VERSION }}
       - run: dart pub get
       - name: No dart:io and no dart:math Random in sheriff/lib
         working-directory: sheriff
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: dart-lang/setup-dart@v1.8.2
         with:
-          sdk: ${{ env.DART_SDK }}
+          sdk: ${{ env.DART_VERSION }}
       - run: dart pub get
       - name: sheriff
         working-directory: sheriff
@@ -92,7 +92,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: dart-lang/setup-dart@v1.8.2
         with:
-          sdk: ${{ env.DART_SDK }}
+          sdk: ${{ env.DART_VERSION }}
       - run: dart pub get
       - name: sheriff on Chrome (JS)
         working-directory: sheriff
