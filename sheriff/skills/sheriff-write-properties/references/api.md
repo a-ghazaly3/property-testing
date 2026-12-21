@@ -210,7 +210,7 @@ void main() {
     final triple =
         t.draw(tuples3(booleans(), booleans(), booleans()), label: 'triple');
     final answer = t.draw(just(42), label: 'answer');
-    final price = t.draw(sampled([0, 1, 5, 99]), label: 'price');
+    final method = t.draw(sampled(['GET', 'POST', 'PUT']), label: 'method');
     final coin =
         t.draw(sampled(['heads', 'tails'], weights: [3, 1]), label: 'coin');
     final size = t.draw(enums(Size.values), label: 'size');
@@ -237,7 +237,7 @@ void main() {
     expect(pair.$2, isA<bool>());
     expect(triple.$1, isA<bool>());
     expect(answer, 42);
-    expect([0, 1, 5, 99], contains(price));
+    expect(['GET', 'POST', 'PUT'], contains(method));
     expect(['heads', 'tails'], contains(coin));
     expect(Size.values, contains(size));
     expect(key < 10 || key >= 100, isTrue);
@@ -266,7 +266,7 @@ void main() {
   test('bounds describes the values', () {
     expect(integers(min: 1, max: 5).bounds, 'integers 1–5');
     expect(lists(booleans(), maxLength: 3).bounds, 'lists up to 3');
-    expect(sampled([0, 1, 5]).bounds, 'one of {0, 1, 5}');
+    expect(sampled([2, 4, 8]).bounds, 'one of {2, 4, 8}');
   });
 }
 ```
