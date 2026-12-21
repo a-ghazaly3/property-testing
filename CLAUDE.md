@@ -24,7 +24,7 @@ A pub workspace (root `pubspec.yaml`, Dart SDK `^3.11.0`, the Dart in Flutter 3.
 
 | Directory | Package | Today |
 |---|---|---|
-| `sheriff/` | `sheriff`: the engine | Engine through A9: generators, `property`, `forAll1`–`forAll4`, shrinking, reproduce strings, JSON records. Exports only what works (D33). SDK floor `^3.5.0` (D30). |
+| `sheriff/` | `sheriff`: the engine | Engine through A9, and stateful testing (A11): generators, `property`, `forAll1`–`forAll4`, `stateful`, shrinking, reproduce strings, JSON records. The agent skills in `skills/` (A18 draft). Exports only what works (D33). SDK floor `^3.5.0` (D30). |
 | `deputy/` | `deputy`: the agent-driven CLI | B1: every command with `--json` and coded errors. `init` and `scan` (B2) work so far. |
 | `examples/cart/` | `cart`: small package with planted bugs (spec §9) | B3: four files with planted bugs. The prepared properties in `properties/` fail on purpose, so they stay out of `test/`; `test/` checks their counterexamples. `properties/README.md` is a spoiler. |
 | (not created yet) | `sheriff_flutter`: widget properties | |
@@ -47,10 +47,13 @@ dart analyze --fatal-infos                         # all packages, as CI runs it
 (cd sheriff && dart test -p chrome)                       # web (JS)
 (cd sheriff && dart test -p chrome --compiler dart2wasm)  # web (wasm)
 (cd sheriff && dart run tool/check_rules.dart)     # no dart:io, no dart:math Random in lib/
+dart pub global activate skills_lint 0.5.2         # once; the skills job's linter
+(cd sheriff && dart pub global run skills_lint --skills-directory skills \
+  --published-skill-name --check-relative-paths --check-absolute-paths)
 (cd deputy && dart run)
 ```
 
-CI (`.github/workflows/ci.yaml`, spec §5) runs these as the jobs `check`, `rules`, `vm` and `web`,
+CI (`.github/workflows/ci.yaml`, spec §5) runs these as the jobs `check`, `rules`, `skills`, `vm` and `web`,
 plus `min-sdk`, which tests a standalone copy of sheriff on Dart 3.5.0. The `web` job isn't
 required for v0.1 (D34): it runs, but a failure there doesn't block a merge.
 
@@ -81,7 +84,10 @@ These are design decisions, not style preferences. Breaking one is a bug.
   verified, or a "percentage correct", in code, docs or report text.
 - **Built for agents (§7.5).** A passing property prints nothing. Every misuse error gives the fix
   as code. Every deputy command takes `--json`, writes logs to stderr, and never prompts without a
-  terminal. The brief and the skills share one API sheet (`sheriff/skills/…/references/api.md`).
+  terminal. The brief and the skills share one API sheet
+  (`sheriff/skills/sheriff-write-properties/references/api.md`). Every ` ```dart ` block in the
+  skills' references is a whole test file that `sheriff/test/skills/` runs, and the sheet lists
+  only exported names, so update it in the same PR that changes an export.
 - **Who runs what:** Dart runs all tests, random and exhaustive. Lean runs no tests. Its compiled
   models run only during the refinement check (§8.7).
 

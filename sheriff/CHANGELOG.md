@@ -14,3 +14,6 @@
   `Exhaustive`, `exhaustive:` on `stateful`, `Phase.exhaust`, and `note`,
   `collect`, `classify` and `cover` on `TestCase` join the exports with the tickets
   that build them.
+- Agent skills in `skills/`: `sheriff-write-properties`, with the API sheet and
+  the pattern catalogue in its `references/`, and `sheriff-use-deputy`. Every
+  Dart block in the references runs as a test.

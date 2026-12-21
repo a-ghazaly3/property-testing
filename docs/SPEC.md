@@ -494,7 +494,8 @@ the workspace's floor (D32).
 | Job | Steps |
 |---|---|
 | check | `dart pub get`, `dart format --set-exit-if-changed .`, `dart analyze --fatal-infos` |
-| rules | fail if `sheriff/lib` imports `dart:io` outside `platform/env_io.dart`; fail if `sheriff/lib` uses `Random` from `dart:math`; `skills_lint` on `sheriff/skills/`; `tool/sync_skill_examples.dart --check` (§10) |
+| rules | fail if `sheriff/lib` imports `dart:io` outside `platform/env_io.dart`; fail if `sheriff/lib` uses `Random` from `dart:math`; `tool/sync_skill_examples.dart --check` (§10, A17) |
+| skills | `skills_lint` 0.5.2 on `sheriff/skills/` (§10.3). 0.5.3 and later need Dart 3.12. A separate job, so that branch protection can require it on its own. |
 | vm | `dart test` in `sheriff`, `deputy` and `examples/cart` |
 | web | `dart test -p chrome` and `dart test -p chrome --compiler dart2wasm` in `sheriff`. Not required for v0.1 (D34): the job runs with `continue-on-error`, and branch protection doesn't require it. |
 | min-sdk | resolve, analyze and test `sheriff` with Dart 3.5.0, its lowest supported SDK (D30) |
@@ -1166,18 +1167,28 @@ sheriff, not deputy, because an app depends on sheriff, so one dependency carrie
 | `sheriff-use-deputy` | running deputy, or when asked to generate or check property tests | the agent-drives-deputy loop, the `--json` outputs and exit codes, and failed properties: report them, never change a failed property, ask the user to approve |
 
 - Each `SKILL.md` stays under 300 lines (`package:skills` recommends under 500). Detail goes in
-  `references/`:
+  `sheriff-write-properties/references/`:
   - `api.md`: the API sheet, which deputy's brief also embeds. It lists only what
     `package:sheriff` exports (D33), so an agent never reaches for a stub.
   - `patterns.md`: one short example per pattern
-  - `examples/`: copies of sheriff's `example/` files
+  - `examples/`: copies of sheriff's `example/` files (A17)
+- **Shared references.** `package:skills` installs each skill directory on its own, so two
+  skills can't share a file. `sheriff-write-properties` owns the references, and
+  `sheriff-use-deputy` links to them as `../sheriff-write-properties/references/…`. That
+  resolves both in the repository and after `skills get --all`, which installs the two skills
+  side by side.
+- **Runnable references.** Every ` ```dart ` block in `references/*.md` is a complete test file.
+  `sheriff/test/skills/skill_examples_test.dart` writes each one to `.dart_tool/skill_examples/`,
+  analyzes it with `--fatal-infos` and runs it, so the sheet can't drift from the API. Fragments
+  are fenced ` ```text `. The same test checks each `SKILL.md`'s `name`, `install-from` and line
+  count.
 - **Frontmatter:**
   - `name`, the same as the directory
   - `description`, which says when to activate
   - `metadata: {install-from: package}`, so the installed skills always match the sheriff version
     the app resolved
 - **CI** runs `skills_lint` on `sheriff/skills/`, with `published-skill-name`,
-  `check-relative-paths` and `check-absolute-paths` as errors.
+  `check-relative-paths` and `check-absolute-paths` as errors, in the `skills` job (§5).
 - **Install.** `deputy init --skills` runs
   `dart run skills@ get -p sheriff --all --agent <agent>`, with stdin closed, once for each of
   `claude` (`.claude/skills/`) and `codex` (`.agents/skills/`, shared with other generic agents).

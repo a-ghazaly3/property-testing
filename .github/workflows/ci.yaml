@@ -45,6 +45,25 @@ jobs:
         working-directory: sheriff
         run: dart run tool/check_rules.dart
 
+  # The agent skills in sheriff/skills (spec §10.3). Their code examples run in
+  # the vm job, through sheriff/test/skills/skill_examples_test.dart.
+  skills:
+    name: skills
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dart-lang/setup-dart@v1.8.2
+        with:
+          sdk: ${{ env.DART_SDK }}
+      # Pinned: 0.5.2 is the newest skills_lint that runs on Dart 3.11; 0.5.3
+      # needs 3.12.
+      - run: dart pub global activate skills_lint 0.5.2
+      - name: skills_lint on sheriff/skills
+        working-directory: sheriff
+        run: >-
+          dart pub global run skills_lint --skills-directory skills
+          --published-skill-name --check-relative-paths --check-absolute-paths
+
   vm:
     name: vm
     runs-on: ubuntu-latest
