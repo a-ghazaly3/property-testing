@@ -325,6 +325,130 @@ void main() {
       expect(run.error['hint'], contains('git checkout -- deputy.lock'));
     });
   });
+
+  group('approve', () {
+    Future<(Directory, String)> changed() async {
+      final dir = _cart();
+      await _verify(dir, [('failing', 1)]);
+      writeFiles(dir, {
+        'properties/codec_test.dart': _fixture(
+          'codec',
+        ).replaceFirst('lists(integers())', 'lists(integers(min: -5))'),
+      });
+      return (dir, _idOf(dir, 'properties/codec_test.dart'));
+    }
+
+    test('refuses without a terminal, and changes nothing', () async {
+      final (dir, id) = await changed();
+      final before = readFile(dir, 'deputy.lock');
+      final run = await deputy(
+        ['approve', id],
+        directory: dir.path,
+        answers: ['y'],
+      );
+      expect(run.exitCode, 64);
+      expect(run.stderr, startsWith('error[needs.terminal]'));
+      expect(run.stdout, isEmpty);
+      expect(readFile(dir, 'deputy.lock'), before);
+    });
+
+    test('shows the diff and, on yes, locks the property as it is '
+        'now', () async {
+      final (dir, id) = await changed();
+      final run = await deputy(
+        ['approve', id],
+        directory: dir.path,
+        terminal: true,
+        stdinTerminal: true,
+        environment: {'NO_COLOR': ''},
+        answers: ['y'],
+      );
+      expect(run.exitCode, 0, reason: run.stderr);
+      expect(run.stdout, contains('-      lists(integers()),'));
+      expect(run.stdout, contains('+      lists(integers(min: -5)),'));
+      expect(
+        run.stdout,
+        contains('Approve this change to the property? [y/N]'),
+      );
+      expect(run.stdout, contains('Approved.'));
+      final entry =
+          (_lock(dir)['properties']! as Map<String, Object?>)[id]!
+              as Map<String, Object?>;
+      expect(entry['source'], contains('integers(min: -5)'));
+      expect(entry['seed'], '00000396');
+      expect(entry['reproduce'], 'sheriff1:AgABAQ');
+      // verify accepts the approved change, and the property stays locked.
+      final verify = await _verify(dir, [('failing', 1)]);
+      expect(verify.exitCode, 1, reason: verify.stderr);
+      expect(_lock(dir)['properties'], contains(id));
+    });
+
+    test('on no, or no answer, changes nothing', () async {
+      final (dir, id) = await changed();
+      final before = readFile(dir, 'deputy.lock');
+      for (final answers in [
+        ['n'],
+        <String>[],
+        [''],
+      ]) {
+        final run = await deputy(
+          ['approve', id],
+          directory: dir.path,
+          terminal: true,
+          stdinTerminal: true,
+          answers: answers,
+        );
+        expect(run.exitCode, 0);
+        expect(run.stdout, contains('Not approved.'));
+        expect(readFile(dir, 'deputy.lock'), before);
+      }
+    });
+
+    test('a removed property loses its entry on yes', () async {
+      final dir = _cart();
+      await _verify(dir, [('failing', 1)]);
+      final id = _idOf(dir, 'properties/codec_test.dart');
+      File(p.join(dir.path, 'properties', 'codec_test.dart')).deleteSync();
+      final run = await deputy(
+        ['approve', id],
+        directory: dir.path,
+        terminal: true,
+        stdinTerminal: true,
+        answers: ['yes'],
+      );
+      expect(run.exitCode, 0, reason: run.stderr);
+      expect(run.stdout, contains('It is gone'));
+      expect(_lock(dir)['properties'], isNot(contains(id)));
+    });
+
+    test('an unchanged property has nothing to approve', () async {
+      final dir = _cart();
+      await _verify(dir, [('failing', 1)]);
+      final id = _idOf(dir, 'properties/codec_test.dart');
+      final run = await deputy(
+        ['approve', id],
+        directory: dir.path,
+        terminal: true,
+        stdinTerminal: true,
+      );
+      expect(run.exitCode, 0);
+      expect(run.stdout, contains('nothing to approve'));
+    });
+
+    test('an unknown id is lock.unknown_id, and the hint lists the '
+        'ids', () async {
+      final (dir, id) = await changed();
+      final run = await deputy(
+        ['approve', 'ffffffff'],
+        directory: dir.path,
+        terminal: true,
+        stdinTerminal: true,
+      );
+      expect(run.exitCode, 64);
+      expect(run.stderr, contains('error[lock.unknown_id]'));
+      expect(run.stderr, contains(id));
+    });
+  });
 }
 
 const _files = [

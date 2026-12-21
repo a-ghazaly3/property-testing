@@ -176,7 +176,9 @@ Future<Run> deputy(
   bool stdinTerminal = false,
   Map<String, String> environment = const {},
   Stream<ProcessSignal> interrupts = const Stream.empty(),
+  List<String> answers = const [],
 }) async {
+  final input = List.of(answers);
   final out = StringBuffer();
   final err = StringBuffer();
   final runner = processes ?? FakeProcessRunner();
@@ -192,6 +194,7 @@ Future<Run> deputy(
       supportsAnsi: terminal,
       environment: environment,
       interrupts: interrupts,
+      readLine: () => input.isEmpty ? null : input.removeAt(0),
     ),
   );
   final run = Run(code, out.toString(), err.toString(), runner.calls);

@@ -183,13 +183,32 @@ void main() {
     });
 
     test('an interactive terminal gets past the check', () async {
+      final dir = package(dartPubspec);
       final run = await deputy(
         ['approve', 'abc123'],
+        directory: dir.path,
         terminal: true,
         stdinTerminal: true,
       );
       expect(run.exitCode, 64);
-      expect(run.stderr, contains('command.not_implemented'));
+      expect(run.stderr, contains('error[lock.unknown_id]'));
+    });
+
+    test('stdin not a terminal: needs.terminal', () async {
+      final run = await deputy(['approve', 'abc123'], terminal: true);
+      expect(run.exitCode, 64);
+      expect(run.stderr, contains('error[needs.terminal]'));
+    });
+
+    test('--json on a terminal: needs.terminal', () async {
+      final run = await deputy(
+        ['approve', 'abc123', '--json'],
+        terminal: true,
+        stdinTerminal: true,
+      );
+      expect(run.exitCode, 64);
+      expect(run.error['code'], 'needs.terminal');
+      expect(run.error['message'], contains('--json was given'));
     });
   });
 

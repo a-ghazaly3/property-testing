@@ -254,7 +254,10 @@ class Host {
     this.supportsAnsi = false,
     this.environment = const {},
     this.interrupts = const Stream.empty(),
-  });
+    String? Function()? readLine,
+  }) : readLine = readLine ?? _noInput;
+
+  static String? _noInput() => null;
 
   /// The host for a real run of `deputy`.
   factory Host.io() {
@@ -278,6 +281,7 @@ class Host {
       supportsAnsi: hasTerminal(() => io.stdout.supportsAnsiEscapes),
       environment: io.Platform.environment,
       interrupts: _signals(),
+      readLine: io.stdin.readLineSync,
     );
   }
 
@@ -330,6 +334,10 @@ class Host {
   /// signal from ending deputy, so the guard can check an agent run before
   /// deputy exits.
   final Stream<io.ProcessSignal> interrupts;
+
+  /// Reads one line a person typed on stdin, or null at the end of input.
+  /// Only for a step that may prompt (`Output.canPrompt`).
+  final String? Function() readLine;
 
   /// Whether `NO_COLOR` is set to a non-empty value (https://no-color.org).
   bool get noColor => (environment['NO_COLOR'] ?? '').isNotEmpty;
