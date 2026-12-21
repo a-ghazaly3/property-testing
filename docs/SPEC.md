@@ -664,11 +664,15 @@ both after the guard has checked the run.
 
 - **claude:** sends the brief on stdin to
   `claude -p --output-format json --permission-mode acceptEdits
-  --allowedTools Read Edit Write Glob Grep "Bash(dart analyze:*)" "Bash(dart test:*)" "Bash(dart format:*)"
+  --allowedTools Read Edit Write Glob Grep "Bash(dart analyze:*)" "Bash(dart test:*)"
+  "Bash(SHERIFF_REPORT=json dart test:*)" "Bash(dart format:*)" "Bash(deputy scan:*)"
   --no-session-persistence --max-budget-usd <max_budget_usd>`, run in the package root, plus
   `--model <model>` when `deputy.yaml` sets one. In a Flutter package the agent gets
-  `"Bash(flutter analyze:*)" "Bash(flutter test:*)"` in place of the `dart` ones (§6.1). These
-  flags were checked against the installed Claude Code CLI. The run succeeded when claude exits 0
+  `"Bash(flutter analyze:*)" "Bash(flutter test:*)"` in place of the three `dart` ones (§6.1;
+  Flutter takes `SHERIFF_REPORT` as a `--dart-define`). Claude Code matches a rule against the
+  whole command, so `Bash(dart test:*)` doesn't allow `SHERIFF_REPORT=json dart test`, the skill's
+  machine-readable run: B8's manual run was denied it, and `deputy scan`, every time. These
+  flags were checked against the installed Claude Code CLI (2.1.352). The run succeeded when claude exits 0
   and its JSON result has `"subtype": "success"` and `"is_error": false`. Its cost is
   `total_cost_usd`, and its closing message is `result`.
 - **print:** writes the brief and prints its path, then stops. The user runs any agent, then

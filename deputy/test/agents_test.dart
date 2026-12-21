@@ -57,7 +57,9 @@ void main() {
       'Grep',
       'Bash(dart analyze:*)',
       'Bash(dart test:*)',
+      'Bash(SHERIFF_REPORT=json dart test:*)',
       'Bash(dart format:*)',
+      'Bash(deputy scan:*)',
     ];
 
     test('runs the spec §6.5 command line with the brief on stdin', () async {
@@ -117,9 +119,14 @@ void main() {
           'Bash(flutter analyze:*)',
           'Bash(flutter test:*)',
           'Bash(dart format:*)',
+          'Bash(deputy scan:*)',
         ]),
       );
       expect(adapter.command, isNot(contains('Bash(dart test:*)')));
+      expect(
+        adapter.command,
+        isNot(contains('Bash(SHERIFF_REPORT=json dart test:*)')),
+      );
       expect(adapter.command.last, '5');
     });
 

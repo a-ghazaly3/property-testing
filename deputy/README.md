@@ -126,10 +126,12 @@ deputy generate lib/ --agent custom --json
 - **Agents** (`agent` in `deputy.yaml`, or `--agent`):
   - `claude` sends the brief on stdin to `claude -p --output-format json
     --permission-mode acceptEdits --allowedTools Read Edit Write Glob Grep
-    "Bash(dart analyze:*)" "Bash(dart test:*)" "Bash(dart format:*)"
-    --no-session-persistence --max-budget-usd <max_budget_usd>`, plus
-    `--model <model>` when `deputy.yaml` sets one. In a Flutter package the
-    agent may run `flutter analyze` and `flutter test` instead. The result
+    "Bash(dart analyze:*)" "Bash(dart test:*)"
+    "Bash(SHERIFF_REPORT=json dart test:*)" "Bash(dart format:*)"
+    "Bash(deputy scan:*)" --no-session-persistence --max-budget-usd
+    <max_budget_usd>`, plus `--model <model>` when `deputy.yaml` sets one.
+    In a Flutter package the agent may run `flutter analyze` and `flutter
+    test` instead of the `dart` ones. The result
     reports what the run cost.
   - `print` writes the brief, prints its path, and stops. Give it to any
     agent, then run `deputy verify`.

@@ -102,3 +102,6 @@
   compile exe`: the analyzer looked for the Dart SDK next to deputy's
   executable. deputy now looks there, then in `DART_SDK`, then through `dart`
   or `flutter` on `PATH`, and without one fails with `tool.not_found`.
+- The `claude` adapter also allows `SHERIFF_REPORT=json dart test` (the
+  skill's machine-readable run, which `Bash(dart test:*)` doesn't match) and
+  `deputy scan`. B8's manual run was denied both every time.
