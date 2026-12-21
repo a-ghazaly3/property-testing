@@ -23,10 +23,10 @@ Generator<T> just<T>(T value) => _Just(value);
 ///
 /// - **Shrinks toward** the first value, so list the simplest one first.
 /// - **Exhaustible**: every value.
-/// - **Bounds** read like `one of {0, 1, 5, 99}`.
+/// - **Bounds** read like `one of {1, 2, 4, 8}`.
 ///
 /// ```dart
-/// final price = t.draw(sampled([0, 1, 5, 99]), label: 'price');
+/// final size = t.draw(sampled([1, 2, 4, 8]), label: 'size');
 /// ```
 ///
 /// Throws an [ArgumentError] when [values] is empty, or when [weights] has a
@@ -46,16 +46,16 @@ Generator<T> sampled<T>(List<T> values, {List<double>? weights}) {
 ///
 /// - **Shrinks toward** the first value.
 /// - **Exhaustible**: every value.
-/// - **Bounds** read like `every Promo`.
+/// - **Bounds** read like `every Weekday`.
 ///
 /// ```dart
-/// final code = t.draw(enums(Promo.values), label: 'code');
+/// final day = t.draw(enums(Weekday.values), label: 'day');
 /// ```
 ///
 /// Throws an [ArgumentError] when [values] is empty.
 Generator<E> enums<E extends Enum>(List<E> values) {
   if (values.isEmpty) {
-    misuse('enums([]) has no values to pick from.', 'enums(Promo.values)');
+    misuse('enums([]) has no values to pick from.', 'enums(Weekday.values)');
   }
   return _Enums(List<E>.of(values));
 }

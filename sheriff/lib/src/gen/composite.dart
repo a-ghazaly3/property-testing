@@ -10,9 +10,9 @@ import 'generator.dart';
 /// the labels show up in the failure report.
 ///
 /// ```dart
-/// Generator<Item> items({int maxQty = 5}) => composite((t) => Item(
-///       price: t.draw(sampled([0, 1, 5, 99]), label: 'price'),
-///       qty: t.draw(integers(min: 1, max: maxQty), label: 'qty'),
+/// Generator<Rect> rects({int maxSide = 9}) => composite((t) => Rect(
+///       width: t.draw(sampled([1, 2, 4, 8]), label: 'width'),
+///       height: t.draw(integers(min: 1, max: maxSide), label: 'height'),
 ///     ));
 /// ```
 Generator<T> composite<T>(T Function(TestCase t) body) => _Composite(body);

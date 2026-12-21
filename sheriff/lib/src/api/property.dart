@@ -295,13 +295,13 @@ void law1<A>(
 /// [body] in that order.
 ///
 /// ```dart
-/// law2('promo never exceeds subtotal',
-///     carts(maxItems: 3, maxQty: 5, prices: [0, 1, 5, 99]),
-///     enums(Promo.values),
-///     (cart, code) {
-///   assume(cart.isValid);
-///   return applyPromo(cart, code).total <= cart.subtotal;
-/// }, exhaustive: Exhaustive(budget: 200000));
+/// law2('merging sorted lists keeps them sorted',
+///     lists(integers(min: 0, max: 9), maxLength: 3),
+///     lists(integers(min: 0, max: 9), maxLength: 3),
+///     (a, b) {
+///   final merged = merge(a..sort(), b..sort());
+///   return isSorted(merged) && merged.length == a.length + b.length;
+/// }, exhaustive: Exhaustive(budget: 2000000));
 /// ```
 ///
 /// The inputs are labelled `arg1` and `arg2`, unless [labels] names them.

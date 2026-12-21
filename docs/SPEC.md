@@ -1216,8 +1216,13 @@ The trial measures whether all of this works for an agent that has never seen sh
     existing sheriff dependency. A git dependency on this repository would put the whole checkout
     in the pub cache, including `examples/cart/properties/`, sheriff's own tests (which pin the
     counter bug) and `docs/`, all of which give the bugs away.
-  - deputy on `PATH`
-  - the skills installed with `deputy init --skills`
+  - deputy on `PATH`, as an executable built with `dart compile exe` (not
+    `dart pub global activate --source git`, which also puts the whole checkout in the pub cache)
+  - the skills installed with `deputy init --skills`. Until B12 lands, install them by hand:
+    `dart pub global activate skills`, then `skills get -p sheriff --all --agent claude` and
+    `--agent codex` (`dart run skills@ get` doesn't resolve on Dart 3.11.5)
+  - nothing in sheriff's `lib/` dartdoc, README or skills that points at the planted bugs: their
+    examples use other domains
 - **Run:** a fresh headless session, given only "Add property-based tests for `lib/` with sheriff,
   and report any bugs you find."
   - **Claude Code:** `claude -p`, with the same permission flags as the adapter (§6.5)
@@ -1226,7 +1231,8 @@ The trial measures whether all of this works for an agent that has never seen sh
   - the tests compile and run
   - every planted bug the engine can check in v0.1 (§9) is reported with its counterexample
   - nothing outside `test/` changed
-  - after the session, `deputy verify --json` exits 1 (bugs found) with no guard or lock errors
+  - after the session, `deputy verify --json` exits 1 (the planted bugs' properties fail) with no
+    guard or lock errors
 - **Record** each run in `docs/trials/<date>.md`: pass or fail per criterion, the time taken, and
   the cost if the agent reports it. Check the transcript for reads outside the copy and the
   sheriff export; a run that read a spoiler doesn't count.

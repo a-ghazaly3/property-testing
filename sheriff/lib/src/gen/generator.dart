@@ -33,8 +33,8 @@ abstract class Generator<T> {
 
   /// The values this generator covers, in words, for the exhaustive verdict.
   ///
-  /// For example `integers 1–5`, `lists up to 3`, `one of {0, 1, 5, 99}` or
-  /// `every Promo`. When a property is checked exhaustively, its report names
+  /// For example `integers 1–5`, `lists up to 3`, `one of {1, 2, 4, 8}` or
+  /// `every Weekday`. When a property is checked exhaustively, its report names
   /// these bounds for each label.
   String get bounds;
 
