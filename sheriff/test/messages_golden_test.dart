@@ -7,7 +7,8 @@
 //
 // The filter health check names the line of the `assume` that rejected the
 // cases, so _rejectEverything stays at the top of this file, where edits
-// below don't move it.
+// below don't move it. Only the VM's stack traces name Dart lines, so those
+// goldens run on the VM only.
 import 'dart:async';
 
 import 'package:sheriff/sheriff.dart';
@@ -17,7 +18,7 @@ import 'package:sheriff/src/runner/runner.dart';
 import 'package:sheriff/src/stateful/stateful.dart' show runStateful;
 import 'package:test/test.dart';
 
-void _rejectEverything(TestCase t) => t.assume(false); // line 20
+void _rejectEverything(TestCase t) => t.assume(false); // line 21
 
 const SheriffOverrides _quiet = SheriffOverrides();
 const SheriffOverrides _json = SheriffOverrides(reportJson: true);
@@ -28,13 +29,13 @@ void main() {
       expect(
         await _health((t) => _rejectEverything(t)),
         'Too many cases were rejected: 51 rejected, 0 valid.\n'
-        'Most were rejected by `assume` at messages_golden_test.dart:20 '
+        'Most were rejected by `assume` at messages_golden_test.dart:21 '
         '(51 of 51).\n'
         'Use a bounded generator, e.g. integers(min: 1), instead of .where '
         'or assume:\n'
         '    integers(min: 1)',
       );
-    });
+    }, testOn: 'vm');
 
     test('too many cases rejected by where names its draw', () async {
       expect(
@@ -176,9 +177,9 @@ void main() {
         lines.single,
         contains(r'"healthCheck":{"message":"Too many cases were rejected: '
             r'51 rejected, 0 valid.\nMost were rejected by `assume` at '
-            r'messages_golden_test.dart:20 (51 of 51).\n'),
+            r'messages_golden_test.dart:21 (51 of 51).\n'),
       );
-    });
+    }, testOn: 'vm');
   });
 
   group('note', () {

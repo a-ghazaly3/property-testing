@@ -206,8 +206,9 @@ void main() {
     });
     expect(record['healthCheck'], {
       'message': allOf(
+        // On the VM it also gives the line, `at record_test.dart:185`.
         startsWith('Too many cases were rejected: 51 rejected, 0 valid.\n'
-            'Most were rejected by `assume` at record_test.dart:'),
+            'Most were rejected by `assume`'),
         endsWith('\n$boundedGeneratorAdvice'),
       ),
     });

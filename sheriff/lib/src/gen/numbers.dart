@@ -70,15 +70,15 @@ Generator<double> doubles({
 }) {
   if ((min != null && min.isNaN) || (max != null && max.isNaN)) {
     misuse(
-      'doubles(min: ${_show(min)}, max: ${_show(max)}): a bound is NaN.',
+      'doubles(min: ${showDouble(min)}, max: ${showDouble(max)}): a bound is NaN.',
       'doubles(min: 0, max: 1)',
     );
   }
   if (min != null && max != null && min > max) {
     misuse(
-      'doubles(min: ${_show(min)}, max: ${_show(max)}): '
+      'doubles(min: ${showDouble(min)}, max: ${showDouble(max)}): '
           'min is greater than max.',
-      'doubles(min: ${_show(max)}, max: ${_show(min)})',
+      'doubles(min: ${showDouble(max)}, max: ${showDouble(min)})',
     );
   }
   final nan = allowNaN ?? (min == null && max == null);
@@ -156,10 +156,10 @@ final class _Doubles extends Generator<double> {
   @override
   String get bounds {
     if (min != null && max != null) {
-      return 'doubles ${_show(min)}–${_show(max)}';
+      return 'doubles ${showDouble(min)}–${showDouble(max)}';
     }
-    if (min != null) return 'doubles from ${_show(min)}';
-    if (max != null) return 'doubles up to ${_show(max)}';
+    if (min != null) return 'doubles from ${showDouble(min)}';
+    if (max != null) return 'doubles up to ${showDouble(max)}';
     return 'doubles';
   }
 }
@@ -168,14 +168,3 @@ final class _Doubles extends Generator<double> {
 ///
 /// JS's `toString` drops the decimal point of a whole number, so `0.0`
 /// would read `0`. Bounds text and misuse messages keep the `.0`.
-String _show(double? value) {
-  if (value == null) return 'null';
-  if (value.isNaN) return 'NaN';
-  if (value == double.infinity) return 'Infinity';
-  if (value == double.negativeInfinity) return '-Infinity';
-  final text = value.toString();
-  if (text.contains('.') || text.contains('e') || text.contains('E')) {
-    return text;
-  }
-  return '$text.0';
-}

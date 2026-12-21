@@ -15,3 +15,17 @@ final class MisuseError extends ArgumentError {
 /// can match it.
 Never misuse(String problem, String fix) =>
     throw MisuseError('$problem\n    $fix');
+
+/// [value] as the VM writes a double, such as `2.0` or `-1.5`, on every
+/// platform, so a message reads the same on the web. `null` is `null`.
+String showDouble(double? value) {
+  if (value == null) return 'null';
+  if (value.isNaN) return 'NaN';
+  if (value == double.infinity) return 'Infinity';
+  if (value == double.negativeInfinity) return '-Infinity';
+  final text = value.toString();
+  if (text.contains('.') || text.contains('e') || text.contains('E')) {
+    return text;
+  }
+  return '$text.0';
+}
