@@ -114,7 +114,19 @@ class Verifier {
       ).write(package.root);
       rethrow;
     }
-    outcome = await _applyLock(outcome);
+    try {
+      outcome = await _applyLock(outcome);
+    } on DeputyException catch (e) {
+      // The replay failed: the new entries are written, and so is the
+      // report, before the error ends the run.
+      VerifyReport(
+        files: files,
+        agentRounds: agentRounds,
+        outcome: outcome,
+        error: e,
+      ).write(package.root);
+      rethrow;
+    }
     final lockError = outcome.lock.error();
     // Triage (spec §6.7) is deferred past v0.1: failures are reported as is.
     VerifyReport(
@@ -175,6 +187,21 @@ class Verifier {
       }
       final id = LockEntry.idFor(file, test.name);
       if (lock.entries.containsKey(id)) continue;
+      final twins = outcome.tests.where(
+        (t) => t.file == file && t.name == test.name,
+      );
+      if (twins.length > 1) {
+        throw DeputyException(
+          ErrorCode.lockDuplicateName,
+          '"${test.name}" failed, and ${twins.length} tests in $file have '
+          'that full name, so deputy can\'t lock the one that failed: they '
+          'would share an id in $lockFile.',
+          hint:
+              'Give each property in $file its own description, e.g. '
+              "`forAll1('${record!.property ?? test.name} (2)', …)`. Then "
+              'run `$rerun` again.',
+        );
+      }
       final source = sourceToLock(package.root, test);
       if (source == null) continue;
       final entry = LockEntry(
@@ -199,8 +226,24 @@ class Verifier {
     final tests = List.of(outcome.tests);
     if (changed.isEmpty) {
       for (final entry in fixed) {
-        final again = await _replay(entry);
-        if (again == null || again.status == TestStatus.passed) {
+        if (entry.seed == null) {
+          log(
+            'deputy: "${entry.name}" passed, but its entry in $lockFile has '
+            'no seed to replay, so it stays locked. A person can remove the '
+            'entry in review.',
+          );
+          continue;
+        }
+        final TestOutcome again;
+        try {
+          again = await _replay(entry);
+        } on DeputyException {
+          // Keep what this run found: new entries, and those already
+          // cleared.
+          if (added.isNotEmpty || cleared.isNotEmpty) lock.write(package.root);
+          rethrow;
+        }
+        if (again.status == TestStatus.passed) {
           lock.entries.remove(entry.id);
           cleared.add(entry);
           continue;
@@ -279,10 +322,9 @@ class Verifier {
   }
 
   /// Runs [entry]'s property again with the seed of its locked failure, and
-  /// returns how it ended, or null when there's no seed to replay.
-  Future<TestOutcome?> _replay(LockEntry entry) async {
-    final seed = entry.seed;
-    if (seed == null) return null;
+  /// returns how it ended.
+  Future<TestOutcome> _replay(LockEntry entry) async {
+    final seed = entry.seed!;
     log(
       'deputy: "${entry.name}" passed. Running it again with seed $seed, '
       'the seed of its locked failure.',

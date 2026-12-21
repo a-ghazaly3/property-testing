@@ -88,6 +88,11 @@ void main() {
 
     final md = readFile(dir, '.dart_tool/deputy/report.md')!;
     expect(md, contains('No property found a counterexample.'));
+    expect(
+      md,
+      contains('## Properties\n\n### test/sheriff/passing_test.dart\n'),
+    );
+    expect(md, isNot(contains('\n\n\n')));
     expect(md, contains('tested. held on 100 random cases (seed 00000396)'));
     // Verdict wording (spec §4.3, §8.9): only sheriff's own sentences.
     final lower = md.toLowerCase();

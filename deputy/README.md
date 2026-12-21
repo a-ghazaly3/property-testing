@@ -395,6 +395,7 @@ Codes are stable: agents match on them, and they are never renamed.
 | `guard.link_planted` | 3 | A directory on the way to one of deputy's own files under `.dart_tool/deputy/` (a brief) is a link, which an earlier agent run may have planted. deputy won't write through it; the hint removes the link. |
 | `property.changed_after_failure` | 3 | A property in `deputy.lock` changed, or was removed or renamed, since it failed. The hint names `deputy approve <id>`, which a person runs in their own terminal, and how to drop the change. |
 | `lock.invalid` | 3 | `deputy.lock` isn't a property lock deputy can read: it was edited by hand. The hint restores it with `git checkout -- deputy.lock`. |
+| `lock.duplicate_name` | 64 | A failed property has the same full name as another test in its file, so deputy can't lock it by name. Give each property its own description. |
 | `lock.unknown_id` | 64 | `deputy approve` was given an id that isn't in `deputy.lock`. The hint lists the ids. |
 | `internal.error` | 70 | A bug in deputy. |
 

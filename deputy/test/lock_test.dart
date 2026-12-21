@@ -496,6 +496,89 @@ void main() {
       }
     });
 
+    test('an entry with no seed stays, with no replay', () async {
+      final dir = _cart();
+      await _verify(dir, [('failing', 1)]);
+      final id = _idOf(dir, 'properties/codec_test.dart');
+      final lock = _lock(dir);
+      ((lock['properties']! as Map)[id]! as Map).remove('seed');
+      writeFiles(dir, {'deputy.lock': jsonEncode(lock)});
+      final tools = FakeTools(
+        dir,
+        testOutputs: [propertyStream(dir, _codecPasses)],
+      );
+      final run = await deputy(
+        ['verify', 'properties/codec_test.dart', '--json'],
+        directory: dir.path,
+        processes: tools.runner,
+      );
+      expect(run.exitCode, 0, reason: run.stderr);
+      expect(run.stderr, contains('no seed to replay, so it stays locked'));
+      expect(
+        tools.runner.calls.where((c) => c.arguments.first == 'test'),
+        hasLength(1),
+      );
+      expect(_lock(dir)['properties'], contains(id));
+    });
+
+    test('when the replay fails, the new entries and the report are still '
+        'written', () async {
+      final dir = _cart();
+      await _verify(dir, [('failing', 1)]);
+      final cartId = _idOf(dir, 'properties/cart_test.dart');
+      final lock = _lock(dir);
+      (lock['properties']! as Map).remove(cartId);
+      writeFiles(dir, {'deputy.lock': jsonEncode(lock)});
+
+      const cart = StreamProperty(
+        'properties/cart_test.dart',
+        'applyPromo',
+        'a promotion never raises the total above the subtotal',
+        21,
+        failed: true,
+      );
+      final run = await deputy(
+        [
+          'verify',
+          'properties/cart_test.dart',
+          'properties/codec_test.dart',
+          '--json',
+        ],
+        directory: dir.path,
+        // No output left for the replay: the runner fails.
+        processes: FakeTools(
+          dir,
+          testOutputs: [
+            propertyStream(dir, [cart, _codec], exitCode: 1),
+          ],
+        ).runner,
+      );
+      expect(run.exitCode, 4, reason: run.stderr);
+      expect(_lock(dir)['properties'], contains(cartId));
+      final report = readReport(dir);
+      expect(report['status'], 'error');
+      expect(report['bugs'], hasLength(1));
+    });
+
+    test('two tests with the failed property\'s full name in one file are '
+        'lock.duplicate_name', () async {
+      final dir = _cart();
+      final run = await deputy(
+        ['verify', 'properties/codec_test.dart', '--json'],
+        directory: dir.path,
+        processes: FakeTools(
+          dir,
+          testOutputs: [
+            propertyStream(dir, [_codec.failing(), _codec], exitCode: 1),
+          ],
+        ).runner,
+      );
+      expect(run.exitCode, 64, reason: run.stderr);
+      expect(run.error['code'], 'lock.duplicate_name');
+      expect(run.error['hint'], contains('its own description'));
+      expect(readFile(dir, '.dart_tool/deputy/report.json'), isNotNull);
+    });
+
     test('a hand-edited deputy.lock is lock.invalid', () async {
       final dir = _cart();
       writeFiles(dir, {'deputy.lock': 'locked: []\n'});

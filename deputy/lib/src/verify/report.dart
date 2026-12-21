@@ -243,10 +243,12 @@ class VerifyReport {
     final properties = outcome?.properties ?? const <TestOutcome>[];
     if (properties.isEmpty) out.writeln('None ran.\n');
     String? file;
+    var first = true;
     for (final t in properties) {
-      if (t.file != file) {
+      if (first || t.file != file) {
         file = t.file;
-        out.writeln('\n### ${file ?? '(unknown file)'}\n');
+        out.writeln('${first ? '' : '\n'}### ${file ?? '(unknown file)'}\n');
+        first = false;
       }
       final verdict = t.record?.verdict;
       final wording = t.record?.wording;

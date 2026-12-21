@@ -163,6 +163,10 @@ enum ErrorCode {
   /// by hand.
   lockInvalid('lock.invalid', ExitCodes.violation),
 
+  /// A failed property shares its full name with another test in its file,
+  /// so deputy can't lock it by name.
+  lockDuplicateName('lock.duplicate_name', ExitCodes.usage),
+
   /// `deputy approve` was given an id that isn't in `deputy.lock`.
   lockUnknownId('lock.unknown_id', ExitCodes.usage),
 
