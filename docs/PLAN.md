@@ -134,7 +134,7 @@ names each of A10 to A13 exports.
 | B4 | Brief builder, API sheet, pattern catalogue, `tool/embed_assets.dart` (spec §6.4) | A2 | The brief for `lib/cart.dart` has all 8 sections | Sat |
 | B5 | Adapters and guard (spec §6.5, §6.6) | B1 | A fake agent that edits `lib/` is undone, and deputy exits with 3 | Sat |
 | B6 | `verify` without an agent and with rounds: tool runs, test-event parsing, `SHERIFF/1` extraction (spec §6.7) | B5; A9 for real records, mocked before that | Recorded event streams parse. The round limit exits with 2. `--json` output validates against its schema. | Sun |
-| B7 | Triage, the property lock, `approve`, and the report (spec §6.7, §10.2) | B6 | Changing a failed property makes `verify` exit 3. `approve` refuses to run without a terminal. A fixed bug clears its lock entry. The report lists bugs with reproduce strings. | Sun–Mon |
+| B7 | The property lock, `approve`, and the report (spec §6.7, §10.2). Triage was dropped on 2026-12-21 (drop order 7). | B6 | Changing a failed property makes `verify` exit 3. `approve` refuses to run without a terminal. A fixed bug clears its lock entry. The report lists bugs with reproduce strings. | Sun–Mon |
 | B8 | End-to-end test on `examples/cart`, plus one manual Claude Code run (spec §9) | B3, B7, A11 | Every planted bug the engine can check in v0.1 is reported with the right counterexample | Mon |
 | B9 | **App integration** (after the package) | B8, the app named | The app's suite runs sheriff properties, and deputy's report for the app exists | after v0.1 |
 | B10 | deputy README, including every error code and exit code | B8 | It covers `init` to report on a sample package | Wed |
@@ -174,6 +174,20 @@ files under `lib/`), and the fixes are in progress, followed by a second review.
 the engine slot, and B6 to B8 follow B5 as stacked PRs, so the chain doesn't wait on merges. The
 account's 5-hour usage limit stopped the agents once in the afternoon (R11).
 
+**Status, 2026-12-21 morning:** A11 (#19), B5 (#20), the shrinker overflow fix (#22) and the
+mobile-first docs (#18) are merged. B3 (#21) and B6 (#23) passed review and are rebased onto
+`main`, waiting to merge. B7 is in progress on `b7-lock-report`, stacked on B6, and the A18 skills
+draft started this morning. The 5-hour usage limit and API outages cost most of Sunday afternoon
+and night (R11), so the schedule moves:
+
+- **Triage is dropped from B7** (drop-order item 7, agreed with the user today). The report lists
+  the raw failures, and the triage contract in spec §6.7 waits until after v0.1. It comes back
+  if there's time.
+- **The first agent trial (S4) moves to Tue 22**, once B8 and the A18 draft are in. CP2 moves
+  with it.
+- **Next in the two slots:** B8 after B7, then B11, B12 and A4. A10, A16 and A17 follow. If they
+  fall behind, `cover` and `classify` from A10 are next in the drop order.
+
 - **CP1, Sat 19 evening.** A1 to A9 are merged. `property` finds and shrinks a planted bug on the
   VM, and the reproduce string replays it.
 - **CP2, Mon 21 evening.** A11 and B8 are merged, and the engine freezes except stretch tickets and
@@ -190,7 +204,7 @@ If a stream falls behind, drop work in this order:
 4. A14 (stateful exhaustive)
 5. A15 (swarm testing)
 6. the Codex run in S4
-7. triage in B7 (report the raw failures instead)
+7. triage in B7 (report the raw failures instead): **dropped on 2026-12-21**
 8. `cover` and `classify` from A10
 
 Never drop shrinking, reproduce strings, the JSON records, stateful testing, the guard, the property
