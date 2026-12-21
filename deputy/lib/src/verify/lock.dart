@@ -291,21 +291,41 @@ PropertySource? sourceToLock(String root, TestOutcome test) {
 }
 
 PropertySource _sourceOf(CompilationUnit unit, String content, AstNode call) {
-  // The top-level declarations of the file, by name.
-  final declarations = <String, CompilationUnitMember>{};
+  // What a name in the call can refer to: the file's top-level
+  // declarations, then the locals declared before the call in the blocks
+  // around it (`main`, a `group` body), the inner ones winning.
+  final scope = <String, AstNode>{};
   for (final d in unit.declarations) {
     for (final name in _names(d)) {
-      declarations[name] = d;
+      scope[name] = d;
+    }
+  }
+  final blocks = [
+    for (AstNode? n = call.parent; n != null; n = n.parent)
+      if (n is Block) n,
+  ];
+  for (final block in blocks.reversed) {
+    for (final statement in block.statements) {
+      if (statement.containsOffset(call.offset)) break;
+      switch (statement) {
+        case VariableDeclarationStatement(:final variables):
+          for (final v in variables.variables) {
+            scope[v.name.lexeme] = statement;
+          }
+        case FunctionDeclarationStatement(:final functionDeclaration):
+          scope[functionDeclaration.name.lexeme] = statement;
+        default:
+      }
     }
   }
   // Those the call uses, and those they use in turn.
-  final used = <CompilationUnitMember>{};
+  final used = <AstNode>{};
   final queue = <AstNode>[call];
   while (queue.isNotEmpty) {
     final node = queue.removeLast();
     for (var t = node.beginToken; ; t = t.next!) {
       if (t.type == TokenType.IDENTIFIER) {
-        final d = declarations[t.lexeme];
+        final d = scope[t.lexeme];
         if (d != null && !d.containsOffset(call.offset) && used.add(d)) {
           queue.add(d);
         }
@@ -313,7 +333,10 @@ PropertySource _sourceOf(CompilationUnit unit, String content, AstNode call) {
       if (t == node.endToken || t.next == null || t.isEof) break;
     }
   }
-  final nodes = [...unit.declarations.where(used.contains), call];
+  final nodes = [
+    ...used.toList()..sort((a, b) => a.offset.compareTo(b.offset)),
+    call,
+  ];
   return PropertySource._(
     nodes.map((n) => content.substring(n.offset, n.end)).join('\n\n'),
     _hash([for (final n in nodes) _tokens(n.beginToken, n.endToken)]),

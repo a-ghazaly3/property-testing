@@ -68,6 +68,45 @@ void main() {
       expect(after.fingerprint, isNot(before.fingerprint));
     });
 
+    test('covers the locals declared before it in main and group '
+        'bodies', () {
+      const file = """
+import 'package:sheriff/sheriff.dart';
+
+void main() {
+  final values = integers(min: -10, max: 10);
+  final unused = integers();
+  group('abs', () {
+    int twice(int x) => x * 2;
+    forAll1('is never negative', values, (x) {
+      expect(twice(x).abs(), greaterThanOrEqualTo(0));
+    });
+  });
+}
+""";
+      const name = 'abs is never negative';
+      final before = findProperty(file, name: name)!;
+      expect(before.source, contains('final values = integers('));
+      expect(before.source, contains('int twice(int x)'));
+      expect(before.source, isNot(contains('unused')));
+      for (final changed in [
+        file.replaceFirst('min: -10', 'min: 0'),
+        file.replaceFirst('x * 2', 'x * 0'),
+      ]) {
+        expect(
+          findProperty(changed, name: name)!.fingerprint,
+          isNot(before.fingerprint),
+        );
+      }
+      expect(
+        findProperty(
+          file.replaceFirst('final unused = integers();', ''),
+          name: name,
+        )!.fingerprint,
+        before.fingerprint,
+      );
+    });
+
     test('covers the declarations a stateful property uses', () {
       final counter = _fixture('counter');
       const name = 'Counter add and reset match a plain running sum';
@@ -135,6 +174,35 @@ void main() {
         contains('git checkout -- properties/codec_test.dart'),
       );
       expect(readFile(dir, 'deputy.lock'), lockBefore);
+    });
+
+    test('a changed local the locked property uses exits 3', () async {
+      final dir = _cart();
+      const original = """
+import 'package:cart/codec.dart';
+import 'package:sheriff/sheriff.dart';
+import 'package:test/test.dart';
+
+void main() {
+  final values = lists(integers(min: -10, max: 10));
+  group('encode and decode', () {
+    forAll1('decode undoes encode', values, (xs) {
+      expect(decode(encode(xs)), xs);
+    }, labels: ['xs']);
+  });
+}
+""";
+      writeFiles(dir, {'properties/codec_test.dart': original});
+      await _verify(dir, [('failing', 1)]);
+      writeFiles(dir, {
+        'properties/codec_test.dart': original.replaceFirst(
+          'min: -10',
+          'min: 0',
+        ),
+      });
+      final run = await _verify(dir, [('failing', 1)]);
+      expect(run.exitCode, 3, reason: run.stderr);
+      expect(run.error['code'], 'property.changed_after_failure');
     });
 
     test('a reformatted locked property is not a change', () async {
