@@ -54,7 +54,10 @@ void main() {
     expect(md, contains('a bug in the code under test or a wrong property'));
     expect(md, contains('### encode and decode decode undoes encode'));
     expect(md, contains('xs = [-1]'));
-    expect(md, contains("Reproduce: add `reproduce: 'sheriff1:AgABAQ'`"));
+    expect(md, contains('Reproduce string: `sheriff1:AgABAQ`.'));
+    expect(md, contains('in a copy of the property'));
+    expect(md, contains('`SHERIFF_SEED=00000396`'));
+    expect(md, isNot(contains('to the property')));
     expect(
       md,
       contains("invariant 'count matches model' failed after step 12"),

@@ -202,8 +202,15 @@ class VerifyReport {
       if (failure.error case final String error) out.writeln(error);
       out.writeln('```\n');
       if (failure.reproduce case final String reproduce) {
+        // Adding `reproduce:` to the property itself would change a locked
+        // property, and the next verify would exit 3.
+        final seed = t.record!.seed;
         out.writeln(
-          'Reproduce: add `reproduce: \'$reproduce\'` to the property.\n',
+          'Reproduce string: `$reproduce`. The property is locked, so leave '
+          'it as it is: replay the case in a copy of the property with '
+          '`reproduce: \'$reproduce\'`'
+          '${seed == null ? '' : ', or run its file with `SHERIFF_SEED=$seed`'}'
+          '.\n',
         );
       }
     }
