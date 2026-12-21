@@ -27,6 +27,7 @@ sheriff="$(dirname "$here")"
 work="${1:-$(mktemp -d)}"
 app="$work/sheriff_compat"
 out="$work/out.txt"
+mkdir -p "$work"
 
 log() { echo "flutter_compat: $*" >&2; }
 fail() {
