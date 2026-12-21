@@ -1,10 +1,11 @@
 // Keeps the skills' references in step with the API (spec §10.3).
 //
-// Every ```dart block in skills/*/references/*.md is a complete test file.
+// Every ```dart block in skills/**/*.md is a complete test file.
 // This test writes each one to .dart_tool/skill_examples/, then analyzes and
 // runs them with the Dart that runs this test, so an example an agent copies
-// always compiles and passes. Blocks fenced with anything other than exactly
-// ```dart (```text, ```sh) aren't checked.
+// always compiles and passes. A fence whose language starts with dart, at any
+// indent and in any case, is checked. Fragments are fenced ```text, and any
+// language other than text, sh, shell, bash, json or yaml fails the test.
 @TestOn('vm')
 library;
 
@@ -29,10 +30,10 @@ void main() {
   });
 
   test(
-    'every Dart block in the references compiles and passes',
+    'every Dart block in the skills compiles and passes',
     () async {
       final blocks = [
-        for (final file in _references(skills)) ..._dartBlocks(file),
+        for (final file in _markdown(skills)) ..._dartBlocks(file),
       ];
       expect(blocks, isNotEmpty);
 
@@ -67,12 +68,11 @@ void main() {
   );
 }
 
-Iterable<File> _references(Directory skills) sync* {
+Iterable<File> _markdown(Directory skills) sync* {
   final files = skills
       .listSync(recursive: true)
       .whereType<File>()
-      .where((f) =>
-          f.path.endsWith('.md') && f.uri.pathSegments.contains('references'))
+      .where((f) => f.path.endsWith('.md'))
       .toList()
     ..sort((a, b) => a.path.compareTo(b.path));
   yield* files;
@@ -90,27 +90,50 @@ final class _Block {
 
   String get fileName {
     final segments = source.uri.pathSegments;
-    final skill = segments[segments.indexOf('references') - 1];
+    final skill = segments[segments.indexOf('skills') + 1];
     final doc = segments.last.replaceAll('.md', '');
     return '${skill.replaceAll('-', '_')}_${doc}_${index}_test.dart';
   }
 }
 
+/// The fence languages a skill may use besides Dart. Every other one fails,
+/// so no block goes unchecked by accident.
+const _otherLanguages = {'text', 'sh', 'shell', 'bash', 'json', 'yaml'};
+
+/// The Dart blocks in [file]: every fence, at any indent, whose language
+/// starts with `dart` in any case. Fails on a fence with another language,
+/// or none, and on a fence that's never closed.
 List<_Block> _dartBlocks(File file) {
   final lines = file.readAsLinesSync();
   final blocks = <_Block>[];
   for (var i = 0; i < lines.length; i++) {
-    if (lines[i] != '```dart') continue;
-    final start = i + 1;
-    var end = start;
-    while (end < lines.length && lines[end] != '```') {
+    final open = lines[i].trimLeft();
+    if (!open.startsWith('```')) continue;
+    final indent = lines[i].length - open.length;
+    final info = open.substring(3).trim();
+    final language = info.split(RegExp(r'\s+')).first.toLowerCase();
+    final isDart = language.startsWith('dart');
+    if (!isDart && !_otherLanguages.contains(language)) {
+      fail('${file.path} line ${i + 1}: a fence with language '
+          '"$language". Use ```dart for a whole test file, or one of '
+          '${_otherLanguages.join(', ')}.');
+    }
+    var end = i + 1;
+    while (end < lines.length && lines[end].trim() != '```') {
       end++;
     }
     if (end == lines.length) {
-      fail('${file.path} line ${i + 1}: a ```dart block is never closed.');
+      fail('${file.path} line ${i + 1}: a ``` fence is never closed.');
     }
-    blocks.add(_Block(file, i + 1, blocks.length + 1,
-        '${lines.sublist(start, end).join('\n')}\n'));
+    if (isDart) {
+      final code = [
+        for (final line in lines.sublist(i + 1, end))
+          line.length >= indent && line.substring(0, indent).trim().isEmpty
+              ? line.substring(indent)
+              : line.trimLeft(),
+      ].join('\n');
+      blocks.add(_Block(file, i + 1, blocks.length + 1, '$code\n'));
+    }
     i = end;
   }
   return blocks;

@@ -4,7 +4,7 @@ description: >-
   Drive the deputy CLI to add and check sheriff property tests in a Dart or
   Flutter package. Use when asked to generate, add, run or check property-based
   tests with deputy or sheriff, when running any `deputy` command
-  (scan, verify, doctor, brief, approve), when reading deputy's `--json`
+  (scan, verify, approve), when reading deputy's `--json`
   output or exit codes, or when deputy reports a locked property
   (`property.changed_after_failure`, `deputy.lock`).
 metadata:
@@ -35,25 +35,24 @@ use.
 4. **Don't start a nested agent.** Run `deputy verify` without `--agent`, and don't run
    `deputy generate`, unless the user asks for them.
 5. **Always pass `--json`** and read stdout as one JSON document. Logs go to stderr.
+6. **Read `deputy.lock` before editing a test file** (it may not exist yet). Don't touch a
+   locked property, or anything it uses in that file: the generators, behaviours, helpers,
+   locals and imports. deputy's fingerprint covers all of them. To test more, add new
+   properties and helpers under new names.
 
 ## The loop
 
 Run every command from the package root (where `pubspec.yaml` is).
 
 ```sh
-deputy doctor --json                  # 1. setup problems, each with a hint
-deputy scan lib/ --json               # 2. what to test, and which pattern fits
-# 3. write test/sheriff/<file>_test.dart for each file in lib/
-deputy verify --json                  # 4. format, analyze, run, check the lock
-# 5. act on the exit code (table below), then run verify again
-# 6. report to the user
+deputy scan lib/ --json               # 1. what to test, and which pattern fits
+# 2. write test/sheriff/<file>_test.dart for each file in lib/
+deputy verify --json                  # 3. format, analyze, run, check the lock
+# 4. act on the exit code (table below), then run verify again
+# 5. report to the user
 ```
 
-1. **`deputy doctor --json`** lists each check as ok, warn or fail with a hint. Fix what the
-   hints say before going on, asking the user for anything outside `test/`. If it fails with
-   `command.not_implemented`, skip it. `deputy brief <file>` prints the brief deputy would give
-   an agent; read it if it works, skip it if it doesn't.
-2. **`deputy scan <file|dir> --json`** reads `lib/` without running anything. Each file's
+1. **`deputy scan <file|dir> --json`** reads `lib/` without running anything. Each file's
    `candidates` name a `pattern`, the `declarations` it covers, and a `why`:
 
    ```json
@@ -67,14 +66,14 @@ deputy verify --json                  # 4. format, analyze, run, check the lock
    **tested**, so write it the same way whatever they say. Each pattern has an
    example in [patterns.md](../sheriff-write-properties/references/patterns.md). Cover every
    candidate, and add properties for what the doc comments promise.
-3. **Write the tests** in the `tests` directory of `deputy.yaml` (default `test/sheriff/`): one
+2. **Write the tests** in the `tests` directory of `deputy.yaml` (default `test/sheriff/`): one
    `test/sheriff/<file>_test.dart` per file in `lib/`, one `group` per declaration, a `label:`
    on every draw and `labels:` on every `forAll`.
-4. **`deputy verify --json`** runs every `_test.dart` under that directory (or the files and
+3. **`deputy verify --json`** runs every `_test.dart` under that directory (or the files and
    directories you pass). It formats them, analyzes them, runs them with sheriff's JSON
    records on, checks the property lock, and writes `.dart_tool/deputy/report.md` and
    `report.json`.
-5. **Act on the exit code** and repeat until verify exits 0, or 1 with only real
+4. **Act on the exit code** and repeat until verify exits 0, or 1 with only real
    counterexamples left. `next` in the output is the command to run next.
 
 ## Exit codes
@@ -84,9 +83,9 @@ deputy verify --json                  # 4. format, analyze, run, check the lock
 | 0 | every test passed | Report each property's `wording`. Done. |
 | 1 | a test failed | Each failed property with a `failure` found a counterexample: report it, don't change it. A `healthCheck` is a test problem: apply its fix and rerun. A plain `test` that failed: read its `error`. |
 | 2 | the tests don't compile or load | Fix the test files from `diagnostics` and `loadErrors`, then rerun. 2 wins over 1: failures can be listed too. |
-| 3 | a guard or property-lock violation | Read `error.code` below. Usually a locked property changed: restore it. |
+| 3 | a guard or property-lock violation | Read `error.code` below. Usually a locked property changed: put it back as `deputy.lock` holds it. |
 | 4 | a blocking problem in the setup | Follow `error.hint` (e.g. run `dart pub get`). Ask the user before changing anything outside `test/`. |
-| 64 | a usage error | Fix the command line as `error.hint` says (`verify.no_tests`: write tests first). |
+| 64 | a usage error | Fix the command line as `error.hint` says (`verify.no_tests`: write tests first). For `command.not_implemented`, skip that command and don't follow its hint. |
 | 70 | a bug in deputy | Stop and give the user the whole output. |
 
 ## Reading `deputy verify --json`
@@ -133,7 +132,7 @@ Trimmed to what you act on:
 
 - `tests[].status` is `passed`, `failed`, `healthCheck`, `skipped` or `didNotFinish`.
 - For `property`, `kind` is `property`, `forAll` or `stateful`. A failure has either a
-  `counterexample` (`[{"label": "xs", "value": "[0, -1]"}]`) or, for `stateful`, `steps` and
+  `counterexample` (`[{"label": "xs", "value": "[3, 1]"}]`) or, for `stateful`, `steps` and
   `stepFailure`.
 - `wording` is sheriff's verdict sentence for a passing property, such as
   `held on 100 random cases (seed 4f2a9c11). …`. Quote it as it is.
@@ -161,7 +160,12 @@ When verify sees a property fail with a counterexample, it adds the property to 
      "hint": "A person must review the change and run `deputy approve 9f2c41d0` in their own terminal. To drop the change instead: `git checkout -- test/sheriff/stack_test.dart`."}}
   ```
 
-  Undo your change with the `git checkout` from the hint, then run verify again.
+  Put the property back exactly as it was locked: `deputy.lock` holds its text under
+  `properties.<id>.source`, the declarations it uses, then its call. Restore that text in the
+  test file (formatting and comments don't count), keep your other properties, and run verify
+  again. Use the hint's `git checkout` only when the file is committed and holds nothing else
+  of yours: it throws away every change in the file, and fails on a file git doesn't track.
+  Or ask the user to review your change and run `deputy approve <id>`.
 - If you believe the property itself is wrong (it checks something the code never promised),
   don't change it. Ask the user:
 

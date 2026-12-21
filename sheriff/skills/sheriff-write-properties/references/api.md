@@ -78,7 +78,7 @@ void main() {
 The `t` a property body gets. sheriff creates it; you only call it.
 
 - `T draw<T>(Generator<T> generator, {String? label})`: draws one value. The label names it in
-  the report (`xs = [0, -1]`). Unlabelled draws show up as `draw 1`, `draw 2`. Label every draw.
+  the report (`xs = [3, 1]`). Unlabelled draws show up as `draw 1`, `draw 2`. Label every draw.
 - `void assume(bool condition)`: rejects the case when `condition` is false. Rejected cases
   don't count toward `runs` and aren't failures. Too many rejections fail the health check.
 
@@ -112,9 +112,9 @@ import 'package:sheriff/sheriff.dart';
 import 'package:test/test.dart';
 
 void main() {
-  property('abs is never negative for small ints', (t) {
-    final n = t.draw(integers(min: -1000000, max: 1000000), label: 'n');
-    expect(n.abs(), greaterThanOrEqualTo(0));
+  property('reverse twice is identity', (t) {
+    final xs = t.draw(lists(integers()), label: 'xs');
+    expect(xs.reversed.toList().reversed.toList(), xs);
   },
       settings: const Settings(
         runs: 500,

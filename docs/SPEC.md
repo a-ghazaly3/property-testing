@@ -1177,11 +1177,13 @@ sheriff, not deputy, because an app depends on sheriff, so one dependency carrie
   `sheriff-use-deputy` links to them as `../sheriff-write-properties/references/…`. That
   resolves both in the repository and after `skills get --all`, which installs the two skills
   side by side.
-- **Runnable references.** Every ` ```dart ` block in `references/*.md` is a complete test file.
+- **Runnable examples.** Every Dart block in the skills' Markdown (any fence whose language
+  starts with `dart`, at any indent) is a complete test file.
   `sheriff/test/skills/skill_examples_test.dart` writes each one to `.dart_tool/skill_examples/`,
   analyzes it with `--fatal-infos` and runs it, so the sheet can't drift from the API. Fragments
-  are fenced ` ```text `. The same test checks each `SKILL.md`'s `name`, `install-from` and line
-  count.
+  are fenced ` ```text `, and a fence in any language other than `text`, `sh`, `shell`, `bash`,
+  `json` or `yaml` fails the test. The same test checks each `SKILL.md`'s `name`,
+  `install-from` and line count.
 - **Frontmatter:**
   - `name`, the same as the directory
   - `description`, which says when to activate

@@ -30,6 +30,8 @@ These hold in every task. Each comes with what to do instead.
 2. **Never change a property after it fails.** A failed property is the spec. Don't loosen the
    `expect`, narrow a generator, add an `assume` or `where`, lower `runs`, add `skip:`, or delete
    it. Leave it failing and report the counterexample. Only a person can approve changing it.
+   If the package has a `deputy.lock`, also leave alone everything a locked property uses in
+   its file (generators, behaviours, helpers, imports); see the `sheriff-use-deputy` skill.
 3. **Never use `Random`**, `DateTime.now()` or anything else nondeterministic in a test. Every
    value comes from a generator through `t.draw`, so it shrinks and replays:
 
@@ -76,11 +78,9 @@ These hold in every task. Each comes with what to do instead.
    property itself is wrong (it tests something the code never promised), say so in your report
    and ask the user before changing it.
 
-The package needs sheriff as a dev dependency. `deputy init` adds it; otherwise:
-
-```text
-dart pub add 'dev:sheriff@{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"main"}}'
-```
+The package needs sheriff as a dev dependency. If `pubspec.yaml` doesn't list `sheriff` under
+`dev_dependencies`, stop and ask the user to run `deputy init`. Don't edit `pubspec.yaml`
+yourself.
 
 ## Choosing a pattern
 
