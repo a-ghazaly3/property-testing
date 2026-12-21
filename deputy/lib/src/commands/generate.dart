@@ -205,7 +205,7 @@ class GenerateCommand extends DeputyCommand {
 /// Where the brief for [target] goes, relative to the package root:
 /// `.dart_tool/deputy/briefs/<target>.md` (spec §6.4).
 ///
-/// For B4: two targets with the same basename (`lib/a/cart.dart` and
+/// A known limit: two targets with the same basename (`lib/a/cart.dart` and
 /// `lib/b/cart.dart`) share a brief path here, and the same test file name in
 /// [buildBrief]. The second run overwrites the first one's brief, and its
 /// agent is told to write into the first one's test file.

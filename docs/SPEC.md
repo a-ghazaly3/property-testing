@@ -633,6 +633,9 @@ still scanned, with a warning and an `analysisErrors` count.
    model-based.
 2. **Rules:** write only under `test/`. Never touch `lib/`. Give every draw a label. Don't weaken
    a property to make it pass. When the code looks wrong, leave the failing property in place.
+   Read `deputy.lock` if there is one, and don't change a locked property or anything it uses in
+   its file. Never edit `deputy.lock`. The compile-fix brief (§6.7) shares the rules for `test/`
+   and labels (`deputy/lib/src/brief/rules.dart`).
 3. **Target source.**
 4. **Scan result.**
 5. **sheriff API sheet:** the skill's `references/api.md` (§10.3), embedded at build time by
@@ -641,6 +644,11 @@ still scanned, with a warning and an `analysisErrors` count.
 7. **Conventions:** one file `test/sheriff/<target>_test.dart` per target, one `group` per
    declaration, `labels:` on every `forAll` and `law`.
 8. **When done:** print a one-paragraph summary.
+
+The headings are numbered (`## 1. Task` to `## 8. When done`), since the embedded API sheet and
+catalogue bring their own `#` and `##` headings, which the brief keeps as they are. The scan
+result is the target's own `deputy scan` output, in Markdown. The brief shows nothing else from
+the package.
 
 ### 6.5 Agent adapters (D18)
 

@@ -91,3 +91,10 @@
   properties in a tracked one. It says to put the property back as the
   entry's `source` in `deputy.lock` stores it, or to have a person run
   `deputy approve <id>`.
+- B4: the brief builder. `generate` writes the full brief of spec §6.4: the
+  task, the rules, the target's source, its scan result, the sheriff API
+  sheet, the pattern catalogue, the conventions and what to do when done.
+  `tool/embed_assets.dart` embeds the skill's `references/api.md` and
+  `references/patterns.md`, and a test fails when the embedded copy is
+  stale. The rules now cover `deputy.lock`, and the compile-fix brief shares
+  the rules for `test/` and labels.
