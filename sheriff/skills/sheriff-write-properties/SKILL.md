@@ -135,6 +135,9 @@ Use `stateful` for a class whose methods change its state. Write:
 - one **`action`** per public method that changes state, or that reads it;
 - **`Invariant`s** that compare the SUT with the model after every step.
 
+In a Flutter test file, import Flutter with `hide Action`
+(`import 'package:flutter/material.dart' hide Action;`): it exports its own `Action`.
+
 ```text
 final class TodoBehaviour extends Behaviour<TodoModel, TodoList> {
   final ids = Pool<int>('ids');

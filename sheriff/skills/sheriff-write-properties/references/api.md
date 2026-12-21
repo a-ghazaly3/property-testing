@@ -289,7 +289,9 @@ checks every invariant after every step. A failure is shrunk to a short sequence
   makes one kind of step. A step checks `precondition` on the model, draws `args` (label each
   draw), runs `run` on the SUT, applies `update` to the model, then checks `postcondition`
   against `run`'s result. Without `args`, the arguments are `null` (write `_`).
-- `Action<M, S>`: the type `action` returns. Never construct or extend it.
+- `Action<M, S>`: the type `action` returns. Never construct or extend it. Flutter's
+  `widgets.dart` and `material.dart` export an `Action` too: in a test file that imports either,
+  write `import 'package:flutter/material.dart' hide Action;`.
 - `Invariant<M, S>(String name, FutureOr<void> Function(M model, S sut) check)`: must hold
   after every step; fails by throwing, usually through `expect`.
 - `Pool<T>(String name)`: values one action makes for later ones (ids, keys). `add(T value)`
