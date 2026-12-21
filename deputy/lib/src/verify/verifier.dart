@@ -146,6 +146,10 @@ class Verifier {
 
     final changed = <LockViolation>[];
     final fixed = <LockEntry>[];
+    final notRun = <LockEntry>[];
+    final loaded = {
+      ...files,
+    }.difference({for (final e in outcome.loadErrors) e.file});
     for (final entry in lock.entries.values) {
       final test = ran(entry);
       final current = currentSource(package.root, entry, test: test);
@@ -153,6 +157,10 @@ class Verifier {
         changed.add(LockViolation(entry, current));
       } else if (test?.status == TestStatus.passed) {
         fixed.add(entry);
+      } else if (loaded.contains(entry.file) &&
+          outcome.status != VerifyStatus.compileErrors &&
+          (test == null || test.status == TestStatus.skipped)) {
+        notRun.add(entry);
       }
     }
 
@@ -220,6 +228,35 @@ class Verifier {
                 'from $lockFile.',
         ].join(' '),
       );
+    }
+    // A skipped locked property would hide its bug: it counts as failed.
+    for (final entry in notRun) {
+      final test = ran(entry);
+      final why = test == null ? 'didn\'t run' : 'was skipped';
+      log(
+        'deputy: the locked property "${entry.name}" $why, so it counts as '
+        'failed: a locked property must run until its bug is fixed.',
+      );
+      final failed = TestOutcome(
+        // 0 is never a test's id: the runner gives it to the first suite.
+        id: test?.id ?? 0,
+        name: entry.name,
+        file: entry.file,
+        line: test?.line,
+        status: TestStatus.failed,
+        errors: [
+          'This property is locked in $lockFile (id ${entry.id}) and $why. '
+              'Remove the skip, or run its file, until its bug is fixed.',
+        ],
+      );
+      final i = tests.indexWhere(
+        (t) => t.file == entry.file && t.name == entry.name,
+      );
+      if (i < 0) {
+        tests.add(failed);
+      } else {
+        tests[i] = failed;
+      }
     }
     final status =
         outcome.status == VerifyStatus.passed &&

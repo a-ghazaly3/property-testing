@@ -439,6 +439,46 @@ void main() {
       );
     });
 
+    test('a skipped locked property, or one that didn\'t run, exits '
+        '1', () async {
+      final dir = _cart();
+      await _verify(dir, [('failing', 1)]);
+      final codec = propertyStream(dir, [_codec]);
+      final skipped = ProcessOutput(
+        0,
+        stdout: codec.stdout.replaceFirst(
+          '"result":"success","hidden":false',
+          '"result":"success","skipped":true,"hidden":false',
+        ),
+      );
+      expect(skipped.stdout, contains('"skipped":true'));
+      for (final output in [
+        skipped,
+        // The file ran, but declared no such test.
+        propertyStream(dir, [
+          const StreamProperty(
+            'properties/codec_test.dart',
+            'encode and decode',
+            'something else',
+            10,
+          ),
+        ]),
+      ]) {
+        final run = await deputy(
+          ['verify', 'properties/codec_test.dart', '--json'],
+          directory: dir.path,
+          processes: FakeTools(dir, testOutputs: [output]).runner,
+        );
+        expect(run.exitCode, 1, reason: run.stderr);
+        expect(run.json['status'], 'failed');
+        expect(run.stderr, contains('so it counts as failed'));
+        final tests = (run.json['tests']! as List).cast<Map>();
+        final locked = tests.singleWhere((t) => t['name'] == _codec.name);
+        expect(locked['status'], 'failed');
+        expect(locked['error'], contains('is locked in deputy.lock'));
+      }
+    });
+
     test('a hand-edited deputy.lock is lock.invalid', () async {
       final dir = _cart();
       writeFiles(dir, {'deputy.lock': 'locked: []\n'});

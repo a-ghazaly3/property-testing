@@ -197,7 +197,7 @@
       "additionalProperties": false,
       "properties": {
         "testId": {
-          "description": "The test's id in the run's event stream. It holds for one run only.",
+          "description": "The test's id in the run's event stream. It holds for one run only. 0 for a locked property that didn't run (no test in the stream has that id).",
           "type": "integer",
           "minimum": 0
         },
