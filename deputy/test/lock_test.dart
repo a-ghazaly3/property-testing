@@ -108,6 +108,23 @@ void main() {
       );
     });
 
+    test('doesn\'t count argument labels, names after a dot, or the '
+        'property\'s own parameters as uses', () {
+      const name = 'encode and decode decode undoes encode';
+      final before = findProperty(codec, name: name)!;
+      for (final unrelated in [
+        'const settings = Settings(runs: 5);',
+        'List<int> xs() => [];',
+        'int get labels => 0;',
+        'const length = 3;',
+      ]) {
+        final added = '$codec\n$unrelated\n';
+        final after = findProperty(added, name: name)!;
+        expect(after.fingerprint, before.fingerprint, reason: unrelated);
+        expect(after.source, isNot(contains(unrelated)));
+      }
+    });
+
     test('covers the declarations a stateful property uses', () {
       final counter = _fixture('counter');
       const name = 'Counter add and reset match a plain running sum';

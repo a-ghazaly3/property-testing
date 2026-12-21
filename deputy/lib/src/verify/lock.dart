@@ -323,14 +323,11 @@ PropertySource _sourceOf(CompilationUnit unit, String content, AstNode call) {
   final queue = <AstNode>[call];
   while (queue.isNotEmpty) {
     final node = queue.removeLast();
-    for (var t = node.beginToken; ; t = t.next!) {
-      if (t.type == TokenType.IDENTIFIER) {
-        final d = scope[t.lexeme];
-        if (d != null && !d.containsOffset(call.offset) && used.add(d)) {
-          queue.add(d);
-        }
+    for (final name in _References.of(node)) {
+      final d = scope[name];
+      if (d != null && !d.containsOffset(call.offset) && used.add(d)) {
+        queue.add(d);
       }
-      if (t == node.endToken || t.next == null || t.isEof) break;
     }
   }
   final nodes = [
@@ -361,6 +358,61 @@ PropertySource _sourceOf(CompilationUnit unit, String content, AstNode call) {
     ]),
     wholeFile: false,
   );
+}
+
+/// The names [node] refers to: identifiers and type names, but not
+/// argument labels (`settings:`), names after a `.` (`x.length`, a cascade),
+/// nor the names [node] declares itself (a closure's `(xs)`, a local), so a
+/// top-level declaration with the same name isn't counted as used.
+class _References extends RecursiveAstVisitor<void> {
+  final _used = <String>{};
+  final _declared = <String>{};
+
+  static Set<String> of(AstNode node) {
+    final visitor = _References();
+    node.accept(visitor);
+    return visitor._used.difference(visitor._declared);
+  }
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    final parent = node.parent;
+    final member = switch (parent) {
+      Label() => true,
+      PropertyAccess(:final propertyName) => propertyName == node,
+      PrefixedIdentifier(:final identifier) => identifier == node,
+      MethodInvocation(:final methodName, :final target, :final isCascaded) =>
+        methodName == node && (target != null || isCascaded),
+      _ => false,
+    };
+    if (!member) _used.add(node.name);
+  }
+
+  @override
+  void visitNamedType(NamedType node) {
+    _used.add(node.name.lexeme);
+    super.visitNamedType(node);
+  }
+
+  @override
+  void visitFormalParameterList(FormalParameterList node) {
+    for (final parameter in node.parameters) {
+      if (parameter.name case final name?) _declared.add(name.lexeme);
+    }
+    super.visitFormalParameterList(node);
+  }
+
+  @override
+  void visitVariableDeclaration(VariableDeclaration node) {
+    _declared.add(node.name.lexeme);
+    super.visitVariableDeclaration(node);
+  }
+
+  @override
+  void visitFunctionDeclarationStatement(FunctionDeclarationStatement node) {
+    _declared.add(node.functionDeclaration.name.lexeme);
+    super.visitFunctionDeclarationStatement(node);
+  }
 }
 
 extension on AstNode {
