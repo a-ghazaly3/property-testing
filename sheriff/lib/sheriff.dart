@@ -48,7 +48,7 @@ import 'src/stateful/pool.dart';
 
 // Only what works is exported (D33). The rest of spec §2 is in lib/src as
 // stubs, and joins these exports with the ticket that builds it:
-// note, collect, classify and cover on TestCase (A10); Exhaustive,
+// collect, classify and cover on TestCase (A10); Exhaustive,
 // `exhaustive:` and Phase.exhaust (A12); law1–law4 and the top-level assume
 // (A13); `exhaustive:` on stateful (A14). test/api_shape_pending_test.dart
 // keeps their shapes until then.

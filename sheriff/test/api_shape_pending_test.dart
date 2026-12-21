@@ -2,8 +2,8 @@
 // (D33). They live in lib/src as stubs, or are recorded but not reported, and
 // join package:sheriff with the ticket that builds them:
 //
-// - A10: `note`, `collect`, `classify` and `cover` on TestCase. They are
-//   checked here on ConcreteTestCase, which records them today.
+// - A10: `collect`, `classify` and `cover` on TestCase. They are checked
+//   here on ConcreteTestCase, which records them today.
 // - A12: Exhaustive, the `exhaustive:` argument of `property` and
 //   `forAll1`–`forAll4`, and `Phase.exhaust`.
 // - A13: `law1`–`law4` and the top-level `assume`.
@@ -114,7 +114,6 @@ void exactSignatures() {
 
   // §2.2 The TestCase members A10 exports.
   final ConcreteTestCase t = _unreachable();
-  expectType<void Function(String message)>(t.note.exactType);
   expectType<void Function(Object? value, {String label})>(t.collect.exactType);
   expectType<void Function(bool condition, String label)>(t.classify.exactType);
   expectType<void Function(double percent, bool condition, String label)>(
@@ -175,11 +174,10 @@ void lawForms() {
 // Spec §2.2: the TestCase members A10 exports.
 // ---------------------------------------------------------------------------
 
-/// `note`, `collect`, `classify` and `cover`, as a property body calls them.
+/// `collect`, `classify` and `cover`, as a property body calls them.
 void testCaseForms() {
   final ConcreteTestCase t = _unreachable();
   final labelled = t.draw(integers(min: 1), label: 'n');
-  t.note('n is $labelled');
   t.collect(labelled);
   t.collect(labelled.isEven, label: 'even');
   t.classify(labelled > 100, 'large');

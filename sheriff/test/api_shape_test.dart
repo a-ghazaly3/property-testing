@@ -163,6 +163,7 @@ void exactSignatures() {
   expectType<T Function<T>(Generator<T> generator, {String? label})>(
       t.draw.exactType);
   expectType<void Function(bool condition)>(t.assume.exactType);
+  expectType<void Function(String message)>(t.note.exactType);
 
   // §2.3 Settings.
   expectType<
@@ -445,6 +446,7 @@ void testCaseForms() {
     expectType<int>(unlabelled.exactType);
     expectType<int>(labelled.exactType);
     t.assume(labelled > unlabelled);
+    t.note('n is $labelled');
   });
 }
 
@@ -922,6 +924,8 @@ void docExamples() {
     t.assume(xs.isNotEmpty);
     final n = t.draw(integers(min: 0, max: 9), label: 'n');
     expectType<int>(n.exactType);
+    final sorted = [...xs]..sort();
+    t.note('sorted = $sorted');
   });
 
   // Settings.

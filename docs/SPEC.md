@@ -327,7 +327,7 @@ sealed class Choice { }  // IntegerChoice(min, max, value, unbounded)
 
 | Check | Fails when | Message names |
 |---|---|---|
-| filter | invalid cases exceed `max(50, 10 × valid)` | the `where` or `assume` that rejected the most cases |
+| filter | invalid cases exceed `max(50, 10 × valid)` | the `where`, `assume`, set or map that rejected the most cases: `` `.where` on `n` `` by its draw's label, `` `assume` at cart_test.dart:12 `` by its line (on the VM; just `` `assume` `` where the stack trace names no Dart file) |
 | too large | more than 10% of cases overrun | the label of the largest draw, skipping stateful `step` spans; for a stateful property, also `Settings(maxSteps: …)` with half the steps |
 | unbounded (exhaust only) | a draw with no bounds is reached | the label, and the bound to add, e.g. "label `xs`: give `maxLength` to enable exhaustive mode" |
 
@@ -382,6 +382,18 @@ Falsified after 37 cases, shrunk 112 times.
   xs = [0, -1]
 Reproduce: add reproduce: 'sheriff1:AAEC…' to property('reverse twice is identity')
 ```
+
+Notes from `t.note` follow the values, one per line, each cut at 500 characters like a value:
+
+```
+Falsified after 3 cases, shrunk 5 times.
+  xs = [0, -1]
+  note: sorted = [-1, 0]
+Reproduce: …
+```
+
+The notes are the reported case's, after shrinking. The JSON record's `failure.notes` holds them
+in full. A passing property prints none of them.
 
 Stateful failures list the steps instead of labelled values:
 
@@ -1036,7 +1048,7 @@ check behind it.
 | Rule | Checked by |
 |---|---|
 | A passing property prints nothing, unless `verbosity: Verbosity.verbose` | a test that captures output |
-| Failure output uses fixed prefixes: `Falsified after`, `  <label> = `, `  <n>. ` for steps, and `Reproduce:`. Each value is cut at 500 characters (`… (N more characters)`), and at most 50 steps are listed (`… (N more steps)`). | golden tests |
+| Failure output uses fixed prefixes: `Falsified after`, `  <label> = `, `  <n>. ` for steps, `  note: `, and `Reproduce:`. Each value is cut at 500 characters (`… (N more characters)`), and at most 50 steps are listed (`… (N more steps)`). | golden tests |
 | The `Reproduce:` line is the exact code change, e.g. `Reproduce: add reproduce: 'sheriff1:…' to property('reverse twice is identity')` | a golden test |
 | Every error sheriff throws for misuse says what's wrong and gives the fix as code (list below) | a golden test per message |
 | Every public symbol has dartdoc, and the `public_member_api_docs` lint is on | `dart analyze --fatal-infos` |

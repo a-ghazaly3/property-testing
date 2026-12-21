@@ -44,4 +44,23 @@ abstract interface class TestCase {
   /// t.assume(xs.isNotEmpty);
   /// ```
   void assume(bool condition);
+
+  /// Adds [message] to the failure report, if this case is the one
+  /// reported.
+  ///
+  /// Use it for values the report doesn't show by itself, such as an
+  /// intermediate result. A passing property prints nothing, notes included.
+  /// The report lists each note after the drawn values:
+  ///
+  /// ```text
+  /// Falsified after 3 cases, shrunk 5 times.
+  ///   xs = [0, -1]
+  ///   note: sorted = [-1, 0]
+  /// ```
+  ///
+  /// ```dart
+  /// final sorted = [...xs]..sort();
+  /// t.note('sorted = $sorted');
+  /// ```
+  void note(String message);
 }

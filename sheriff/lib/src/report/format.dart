@@ -111,8 +111,10 @@ final class StepView {
 /// [shrinks] is how many simpler candidates were accepted. [draws] are the
 /// labelled values, and only depth 0 is printed. When [steps] is given, the
 /// report lists those instead, then [stepFailure]: how the last step failed.
+/// Each of [notes] follows, as `  note: <message>`.
 ///
-/// A value is cut after 500 characters, and a step list after 50 steps.
+/// A value or note is cut after 500 characters, and a step list after 50
+/// steps.
 String formatFailure({
   required Object error,
   required int cases,
@@ -123,6 +125,7 @@ String formatFailure({
   required String description,
   List<String>? steps,
   String? stepFailure,
+  List<String> notes = const [],
 }) {
   final caseWord = cases == 1 ? 'case' : 'cases';
   final shrinkWord = shrinks == 1 ? 'time' : 'times';
@@ -143,6 +146,9 @@ String formatFailure({
       if (draw.depth != 0) continue;
       lines.add('  ${draw.label} = ${_cut(draw.value)}');
     }
+  }
+  for (final note in notes) {
+    lines.add('  note: ${_cut(note)}');
   }
   lines.add(
     "Reproduce: add reproduce: '$reproduce' to "

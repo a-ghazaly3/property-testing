@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import '../core/case.dart';
+import '../core/rejection.dart';
 import '../core/test_case.dart';
 import 'composite.dart';
 
@@ -111,7 +112,8 @@ final class _Where<T> extends Generator<T> {
       final value = _source.generate(t);
       if (_test(value)) return value;
     }
-    ConcreteTestCase.of(t).reject();
+    final c = ConcreteTestCase.of(t);
+    c.reject(Rejection.where(c.openLabel));
   }
 
   @override

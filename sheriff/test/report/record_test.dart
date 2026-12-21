@@ -3,10 +3,10 @@ import 'dart:convert';
 
 import 'package:sheriff/sheriff.dart';
 import 'package:sheriff/src/core/choice.dart';
+import 'package:sheriff/src/core/rejection.dart';
 import 'package:sheriff/src/platform/overrides.dart';
 import 'package:sheriff/src/report/format.dart';
 import 'package:sheriff/src/report/record.dart';
-import 'package:sheriff/src/runner/health.dart';
 import 'package:sheriff/src/runner/runner.dart';
 import 'package:test/test.dart';
 
@@ -205,7 +205,11 @@ void main() {
       'exhaustive': null,
     });
     expect(record['healthCheck'], {
-      'message': filterFailure(valid: 0, invalid: 51),
+      'message': allOf(
+        startsWith('Too many cases were rejected: 51 rejected, 0 valid.\n'
+            'Most were rejected by `assume` at record_test.dart:'),
+        endsWith('\n$boundedGeneratorAdvice'),
+      ),
     });
   });
 

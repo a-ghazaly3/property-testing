@@ -256,6 +256,7 @@ Future<void> _run(
   var invalid = 0;
   var overruns = 0;
   final largest = _SpanSize();
+  final rejections = RejectionCounts();
 
   while (valid < resolved.runs) {
     final outcome = await _runBody(
@@ -288,6 +289,7 @@ Future<void> _run(
         );
       case CaseStatus.invalid:
         invalid++;
+        rejections.add(outcome.case_.rejection);
         if (tooManyRejections(valid: valid, invalid: invalid)) {
           _health(
             resolved: resolved,
@@ -295,7 +297,11 @@ Future<void> _run(
             description: property.description,
             cases: valid,
             invalid: invalid,
-            message: filterFailure(valid: valid, invalid: invalid),
+            message: filterFailure(
+              valid: valid,
+              invalid: invalid,
+              rejections: rejections,
+            ),
           );
         }
       case CaseStatus.overrun:
@@ -513,6 +519,7 @@ Never _fail(
           reproduce: reproduce,
           steps: steps?.steps.map((step) => step.text(cut: false)).toList(),
           stepFailure: steps?.failure,
+          notes: reported.notes.toList(),
         ),
       ),
     );
@@ -527,6 +534,7 @@ Never _fail(
     description: property.description,
     steps: steps?.steps.map((step) => step.text()).toList(),
     stepFailure: steps?.failure,
+    notes: reported.notes.toList(),
   );
   Error.throwWithStackTrace(PropertyFailure(message), stack);
 }

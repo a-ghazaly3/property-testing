@@ -1,4 +1,5 @@
 import '../core/case.dart';
+import '../core/rejection.dart';
 
 /// Whether rejected cases have passed the filter health check (spec §3.4).
 ///
@@ -17,16 +18,52 @@ bool tooManyRejections({required int valid, required int invalid}) {
 bool tooManyOverruns({required int total, required int overruns}) =>
     total >= 10 && overruns * 10 > total;
 
+/// How many cases each source rejected, for the filter health check.
+final class RejectionCounts {
+  final Map<String, ({Rejection first, int count})> _bySource = {};
+
+  /// Counts one case rejected by [rejection]. A `null` one isn't counted.
+  void add(Rejection? rejection) {
+    if (rejection == null) return;
+    final previous = _bySource[rejection.source];
+    _bySource[rejection.source] = (
+      first: previous?.first ?? rejection,
+      count: (previous?.count ?? 0) + 1,
+    );
+  }
+
+  /// The source that rejected the most cases, with its count, or `null`
+  /// when none was counted. A tie goes to the source seen first.
+  ({Rejection rejection, int count})? get top {
+    ({Rejection rejection, int count})? best;
+    for (final entry in _bySource.values) {
+      if (best == null || entry.count > best.count) {
+        best = (rejection: entry.first, count: entry.count);
+      }
+    }
+    return best;
+  }
+}
+
 /// The filter health-check message (spec §3.4, §10.1).
 ///
-/// It tells the user to use a bounded generator instead of `.where` or
-/// `assume`.
-String filterFailure({required int valid, required int invalid}) =>
-    'Too many cases were rejected by where or assume: '
-    '$invalid rejected, $valid valid.\n'
-    'Use a bounded generator, e.g. integers(min: 1), instead of '
-    '.where or assume:\n'
-    '    integers(min: 1)';
+/// It names the source in [rejections] that rejected the most cases, and
+/// gives that source's advice, which ends with the fix as code. For `where`
+/// and `assume`, that's a bounded generator.
+String filterFailure({
+  required int valid,
+  required int invalid,
+  RejectionCounts? rejections,
+}) {
+  final top = rejections?.top;
+  return [
+    'Too many cases were rejected: $invalid rejected, $valid valid.',
+    if (top != null)
+      'Most were rejected by ${top.rejection.source} '
+          '(${top.count} of $invalid).',
+    top?.rejection.advice ?? boundedGeneratorAdvice,
+  ].join('\n');
+}
 
 /// The too-large health-check message (spec §3.4).
 ///
