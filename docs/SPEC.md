@@ -579,6 +579,11 @@ packages and generated files (`.g.dart`, `.freezed.dart`, `.mocks.dart`). Errors
 `target.syntax_error` exits 4. A file with other analysis errors, such as an unresolved import, is
 still scanned, with a warning and an `analysisErrors` count.
 
+The analyzer reads the `dart:` libraries from a Dart SDK. deputy looks next to its own executable
+(right under `dart run`), then in `DART_SDK`, then through `dart` or `flutter` on `PATH`, following
+links (a Flutter SDK's Dart SDK is `bin/cache/dart-sdk`). A deputy built with `dart compile exe`
+needs one of the last two. Without an SDK, scan fails with `tool.not_found` (exit 4).
+
 - **Declarations:** public top-level functions and getters, classes and enums, and their public
   methods, getters and operators. Setters, abstract and external members aren't listed, and
   neither are `==`, `hashCode`, `toString`, `noSuchMethod` or `compareTo`, which the class-level
@@ -1029,11 +1034,17 @@ each failed property as it failed, for a person to check.
 - The cart bug is built for the exhaust phase, so v0.1 requires it only if A12 lands. Random cases
   find it too with the bounds in `properties/cart_test.dart`.
 
-deputy's end-to-end test runs `scan`, `generate` and `verify` on this package. In place of a live
-agent, it uses the `custom` adapter with a command that copies `properties/*_test.dart` into
-`test/sheriff/`. It checks that each planted bug the engine can check in v0.1 is reported with the
-counterexample in the table: the counter, codec and discount bugs. One manual run with
-`--agent claude` is recorded before the release.
+deputy's end-to-end test (`deputy/test/e2e_cart_test.dart`, tag `e2e`, run by CI's vm job) builds
+deputy with `dart compile exe` and runs `init`, `scan`, `generate` and `verify` on a copy of this
+package made as below, with sheriff as a path dependency on an export of `sheriff/` (§10.4). In
+place of a live agent, it uses the `custom` adapter with a command that copies each target's
+`properties/<file>_test.dart` into `test/sheriff/`. It checks that each planted bug is reported
+with the counterexample in the table (the counter, codec and discount bugs, and the cart bug,
+which random cases find too) and a reproduce string, in the `--json` output and the report, with
+four lock entries. Then it checks the loop: a weakened locked property exits 3
+(`property.changed_after_failure`), fixing the codec bug in `lib/` clears its entry and keeps the
+others, and a `custom` agent that edits `lib/` exits 3 (`guard.outside_test`) and is undone. One
+manual run with `--agent claude` is recorded in `docs/trials/` before the release.
 
 The agent trial's copy (§10.4) is a fresh git repository with one commit, holding only `lib/`,
 `pubspec.yaml` and `analysis_options.yaml`: no `test/`, `properties/` or `.dart_tool/`, and none of
