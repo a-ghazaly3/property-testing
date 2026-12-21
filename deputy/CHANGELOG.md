@@ -91,3 +91,14 @@
   properties in a tracked one. It says to put the property back as the
   entry's `source` in `deputy.lock` stores it, or to have a person run
   `deputy approve <id>`.
+- B8: an end-to-end test (`test/e2e_cart_test.dart`, tag `e2e`) builds deputy
+  with `dart compile exe` and runs `init`, `scan`, `generate` and `verify` on
+  a one-commit copy of `examples/cart`, with a `custom` agent that writes the
+  prepared properties. It checks each planted bug's counterexample in the
+  output, the lock and the report, then a weakened locked property (exit 3),
+  a fixed bug clearing its entry, and an agent that edits `lib/` (exit 3,
+  undone).
+- `scan` no longer crashes (`internal.error`) in a deputy built with `dart
+  compile exe`: the analyzer looked for the Dart SDK next to deputy's
+  executable. deputy now looks there, then in `DART_SDK`, then through `dart`
+  or `flutter` on `PATH`, and without one fails with `tool.not_found`.

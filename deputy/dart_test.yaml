@@ -1,0 +1,5 @@
+tags:
+  # deputy's end-to-end test on examples/cart (test/e2e_cart_test.dart). It
+  # compiles deputy and runs real tools, so it takes about a minute. Skip it
+  # with `dart test -x e2e`.
+  e2e:

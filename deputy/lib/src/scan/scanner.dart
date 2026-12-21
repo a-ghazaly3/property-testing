@@ -86,10 +86,14 @@ class SyntaxError {
 /// Runs `package:analyzer` over Dart files and finds the declarations and
 /// candidate properties in them (spec §6.3).
 class Scanner {
-  Scanner(this.packageRoot);
+  Scanner(this.packageRoot, {this.sdkPath});
 
   /// The absolute package root. Paths in the results are relative to it.
   final String packageRoot;
+
+  /// The Dart SDK to read the `dart:` libraries from (`findDartSdk`), or
+  /// null for the analyzer's default: the SDK of the running executable.
+  final String? sdkPath;
 
   /// Scans [files], absolute paths of Dart files in the package, sorted.
   ///
@@ -98,7 +102,10 @@ class Scanner {
     List<String> files, {
     required String tool,
   }) async {
-    final collection = AnalysisContextCollection(includedPaths: files);
+    final collection = AnalysisContextCollection(
+      includedPaths: files,
+      sdkPath: sdkPath,
+    );
     try {
       final units = <UnitFacts>[];
       final bodies = <Element, Body>{};
