@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -128,5 +129,44 @@ void main() {
       readFile(dir, '.dart_tool/deputy/report.md'),
       contains('A person must run `deputy approve'),
     );
+  });
+
+  test('report.json matches deputy.report/1 (report-1.schema.json), also '
+      'on the error path', () async {
+    final schema = schemaFor('deputy.report/1');
+    Map<String, Object?> json(Directory dir) =>
+        jsonDecode(readFile(dir, '.dart_tool/deputy/report.json')!)
+            as Map<String, Object?>;
+
+    final dir = cart();
+    final tools = FakeTools(dir, tests: [('failing', 1), ('failing', 1)]);
+    await deputy(
+      ['verify', 'properties'],
+      directory: dir.path,
+      processes: tools.runner,
+    );
+    final failed = json(dir);
+    expect(failed['status'], 'failed');
+    expectMatchesSchema(failed);
+
+    // The error path: a lock violation ends the run.
+    final codec = p.join(dir.path, 'properties', 'codec_test.dart');
+    File(codec).writeAsStringSync(
+      File(
+        codec,
+      ).readAsStringSync().replaceFirst('integers()', 'integers(min: 0)'),
+    );
+    final run = await deputy(
+      ['verify', 'properties'],
+      directory: dir.path,
+      processes: tools.runner,
+    );
+    expect(run.exitCode, 3);
+    final error = json(dir);
+    expect(error['status'], 'error');
+    expectMatchesSchema(error);
+
+    // The schema does check: a report without its bugs is rejected.
+    expect(schema.validate({...error}..remove('bugs')).isValid, isFalse);
   });
 }
