@@ -40,7 +40,8 @@ fail() {
 }
 
 # Runs `flutter test` in the app with the given arguments, writes its output to
-# $out, and sets $status to its exit code.
+# $out, and sets $status to its exit code. Callers name the reporter: on CI,
+# `flutter test` otherwise picks its GitHub reporter, which prints differently.
 run_test() {
   set +e
   (cd "$app" && flutter test "$@") >"$out" 2>&1
@@ -76,14 +77,14 @@ mkdir -p "$app/test"
 cp "$here"/flutter_compat/*_test.dart "$app/test/"
 
 log "passing properties, forAll, stateful and a widget test"
-run_test test/passing_test.dart
+run_test --reporter expanded test/passing_test.dart
 expect_status 0 "passing tests"
 expect_output "All tests passed!" "passing tests"
 expect_no_output "SHERIFF/1" "passing tests"
 expect_no_output "Falsified" "passing tests"
 
 log "failing properties report a shrunk case and a reproduce string"
-run_test test/failing_test.dart
+run_test --reporter expanded test/failing_test.dart
 expect_status 1 "failing tests"
 expect_output "Some tests failed." "failing tests"
 expect_output "  x = 100" "forAll1 shrink"
@@ -111,7 +112,7 @@ expect_output '\"platform\":\"vm\"' "--dart-define"
 
 log "environment variables reach sheriff"
 SHERIFF_SEED=0badc0de SHERIFF_RUNS=9 SHERIFF_REPORT=json \
-  run_test test/overrides_test.dart
+  run_test --reporter expanded test/overrides_test.dart
 expect_status 0 "environment variables"
 expect_output 'SHERIFF/1 {' "environment variables: SHERIFF_REPORT"
 expect_output '"seed":"0badc0de"' "environment variables: SHERIFF_SEED"
@@ -119,7 +120,8 @@ expect_output '"cases":9,' "environment variables: SHERIFF_RUNS"
 
 log "an environment variable wins over a --dart-define of the same name"
 SHERIFF_SEED=0badc0de SHERIFF_REPORT=json \
-  run_test --dart-define=SHERIFF_SEED=1a2b3c4d test/overrides_test.dart
+  run_test --reporter expanded --dart-define=SHERIFF_SEED=1a2b3c4d \
+  test/overrides_test.dart
 expect_status 0 "both set"
 expect_output '"seed":"0badc0de"' "both set"
 expect_no_output '1a2b3c4d' "both set"
