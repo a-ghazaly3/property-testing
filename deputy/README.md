@@ -120,9 +120,14 @@ deputy generate lib/cart.dart --agent print  # write the brief and stop
 deputy generate lib/ --agent custom --json
 ```
 
-- It writes the brief to `.dart_tool/deputy/briefs/<target>.md`. (For now
-  the brief has the task, the rules, the target source and the conventions;
-  the full brief comes with the API sheet and the pattern catalogue.)
+- It writes the brief to `.dart_tool/deputy/briefs/<target>.md`: the task,
+  the rules, the target's source, its scan result, the sheriff API sheet,
+  the pattern catalogue, the conventions, and what to do when done. The API
+  sheet and the catalogue are the `sheriff-write-properties` skill's
+  `references/api.md` and `references/patterns.md`, embedded in deputy by
+  `tool/embed_assets.dart`. After changing either file, run
+  `dart run tool/embed_assets.dart` in `deputy/`; a test fails until you
+  do.
 - **Agents** (`agent` in `deputy.yaml`, or `--agent`):
   - `claude` sends the brief on stdin to `claude -p --output-format json
     --permission-mode acceptEdits --allowedTools Read Edit Write Glob Grep

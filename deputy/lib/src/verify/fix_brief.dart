@@ -1,5 +1,6 @@
 import 'package:path/path.dart' as p;
 
+import '../brief/rules.dart';
 import '../package.dart';
 import 'diagnostics.dart';
 import 'test_events.dart';
@@ -53,8 +54,7 @@ $what. Fix them so that `${_analyze(tool, files)}` reports no errors and
 
 ## Rules
 
-- Change only files under `test/`. Never touch `lib/` or any other file:
-  deputy undoes every change outside `test/` and fails the run.
+$onlyTestRule
 - Never edit `deputy.lock`, and never delete a test file.${lockedFiles.isEmpty ? '' : '''
 - Don't change these files: each holds a property that failed, and only a
   person may change it (`deputy approve`):
@@ -62,7 +62,7 @@ ${lockedFiles.map((f) => '  - `$f`').join('\n')}'''}
 - Fix only what stops the tests from compiling or loading. Don't change what
   a property checks, and don't weaken or delete a property to make it pass.
   A property that fails is a result, not an error to fix.
-- Give every draw a label.
+$labelRule
 
 ## Errors
 

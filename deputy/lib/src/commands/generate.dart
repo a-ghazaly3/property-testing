@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import '../agents/agent.dart';
 import '../agents/guarded_run.dart';
 import '../agents/print.dart';
+import '../brief/brief.dart';
 import '../config.dart';
 import '../deputy_files.dart';
 import '../errors.dart';
@@ -119,7 +120,13 @@ class GenerateCommand extends DeputyCommand {
       writeDeputyFile(
         package.root,
         brief,
-        buildBrief(package: package, config: config, target: target),
+        await buildBrief(
+          package: package,
+          config: config,
+          target: target,
+          environment: host.environment,
+          warn: output.log,
+        ),
       );
       output.log('deputy: wrote the brief for $target: $brief');
       if (git == null) {
@@ -204,7 +211,7 @@ class GenerateCommand extends DeputyCommand {
 /// Where the brief for [target] goes, relative to the package root:
 /// `.dart_tool/deputy/briefs/<target>.md` (spec §6.4).
 ///
-/// For B4: two targets with the same basename (`lib/a/cart.dart` and
+/// A known limit: two targets with the same basename (`lib/a/cart.dart` and
 /// `lib/b/cart.dart`) share a brief path here, and the same test file name in
 /// [buildBrief]. The second run overwrites the first one's brief, and its
 /// agent is told to write into the first one's test file.
@@ -214,53 +221,6 @@ String briefPath(String target) => p.posix.join(
   'briefs',
   '${p.posix.basenameWithoutExtension(target)}.md',
 );
-
-/// The brief for [target], a path relative to the package root.
-///
-/// **Placeholder, to be replaced by ticket B4.** This is the one seam where
-/// the brief builder (spec §6.4: task, rules, target source, scan result, API
-/// sheet, pattern catalogue, conventions, when done) plugs in. It writes
-/// only the task, the rules, the target source and the conventions.
-String buildBrief({
-  required DartPackage package,
-  required DeputyConfig config,
-  required String target,
-}) {
-  final source = File(p.join(package.root, target)).readAsStringSync();
-  final testFile =
-      '${config.tests}/${p.posix.basenameWithoutExtension(target)}_test.dart';
-  return '''
-# Write sheriff properties for `$target`
-
-## Task
-
-Write sheriff properties for the public declarations in `$target`. Use
-behaviours for classes whose methods change their state.
-
-## Rules
-
-- Write only under `test/`. Never touch `lib/` or any other file: deputy
-  undoes every change outside `test/` and fails the run.
-- Never edit `deputy.lock`.
-- Give every draw a label.
-- Don't weaken a property to make it pass. When the code looks wrong, leave
-  the failing property in place.
-
-## Target source
-
-```dart
-$source```
-
-## Conventions
-
-Put the properties in `$testFile`, one `group` per declaration. Check them
-with `${package.tool} analyze` and `${package.tool} test`.
-
-## When done
-
-Print a one-paragraph summary.
-''';
-}
 
 /// What generate did for one target.
 class TargetResult {
