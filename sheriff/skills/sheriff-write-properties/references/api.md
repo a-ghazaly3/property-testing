@@ -150,6 +150,11 @@ To build a custom generator, use `composite` or the combinators: don't extend `G
 | `deferred(Generator<T> Function() g)` | the value of `g()`, created on first use, for generators that refer to each other | as `g()` |
 | `composite(T Function(TestCase t) body)` | whatever `body` builds from its own draws | as its draws |
 
+List the simplest generator first in `oneOf`. A failure shrinks within its own branch, and
+toward the first branch only when that branch fails too, so a counterexample found in a later
+branch can stop short of a simpler one in an earlier branch. For integers, one
+`integers(min: …, max: …)` over the whole range shrinks further than `oneOf` over sub-ranges.
+
 On every `Generator<T>`:
 
 - `Generator<R> map<R>(R Function(T value) convert)`: converts each value.
