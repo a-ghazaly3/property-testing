@@ -84,6 +84,47 @@ void main() {
     );
   });
 
+  test("a DART_SDK that isn't an SDK is skipped, with a warning", () {
+    final dart = sdk('dart-sdk', tool: 'dart');
+    final warnings = <String>[];
+    expect(
+      findDartSdk(
+        environment: {'DART_SDK': '3.11.0', 'PATH': p.join(dart, 'bin')},
+        resolvedExecutable: exe(),
+        warn: warnings.add,
+      ),
+      p.normalize(dart),
+    );
+    expect(warnings.single, contains('DART_SDK is "3.11.0"'));
+  });
+
+  test('a DART_SDK that is an SDK gives no warning', () {
+    final dart = sdk('custom-sdk');
+    final warnings = <String>[];
+    findDartSdk(
+      environment: {'DART_SDK': dart},
+      resolvedExecutable: exe(),
+      warn: warnings.add,
+    );
+    expect(warnings, isEmpty);
+  });
+
+  test("the package's fvm Flutter SDK comes before PATH", () {
+    final package = p.join(root.path, 'app');
+    final fvm = sdk(
+      p.join('app', '.fvm', 'flutter_sdk', 'bin', 'cache', 'dart-sdk'),
+    );
+    final other = sdk('dart-sdk', tool: 'dart');
+    expect(
+      findDartSdk(
+        environment: {'PATH': p.join(other, 'bin')},
+        packageRoot: package,
+        resolvedExecutable: exe(),
+      ),
+      p.normalize(fvm),
+    );
+  });
+
   test('no SDK anywhere is tool.not_found', () {
     expect(
       () => findDartSdk(
@@ -93,7 +134,15 @@ void main() {
       throwsA(
         isA<DeputyException>()
             .having((e) => e.code, 'code', ErrorCode.toolNotFound)
-            .having((e) => e.hint, 'hint', contains('DART_SDK')),
+            .having(
+              (e) => e.hint,
+              'hint',
+              allOf(
+                contains('export DART_SDK=/path/to/dart-sdk'),
+                contains('bin/cache/dart-sdk'),
+                contains('lib/_internal/'),
+              ),
+            ),
       ),
     );
   });

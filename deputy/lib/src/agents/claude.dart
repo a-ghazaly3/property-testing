@@ -10,8 +10,8 @@ import 'agent.dart';
 ///
 /// The brief goes to `claude -p` on stdin, in the package root. Claude Code
 /// may read and edit files, and run only the analyzer, the tests, the
-/// formatter and `deputy scan`. It prints one JSON result, which says whether the run worked
-/// and what it cost.
+/// formatter and `deputy scan`. It prints one JSON result, which says
+/// whether the run worked and what it cost.
 class ClaudeAdapter implements AgentAdapter {
   ClaudeAdapter(this._processes, {required this.config, required this.tool});
 

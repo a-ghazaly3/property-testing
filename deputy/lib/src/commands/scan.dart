@@ -59,7 +59,9 @@ class ScanCommand extends DeputyCommand {
     final files = resolveTargets(package.root, targets);
     final sdk = findDartSdk(
       environment: host.environment,
+      packageRoot: package.root,
       windows: Platform.isWindows,
+      warn: output.log,
     );
     final scans = await Scanner(
       package.root,

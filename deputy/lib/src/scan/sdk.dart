@@ -13,22 +13,36 @@ import '../errors.dart';
 /// sit anywhere. So this looks, in order:
 ///
 /// 1. next to the running executable ([resolvedExecutable]);
-/// 2. in `DART_SDK`, when [environment] sets it;
-/// 3. through `dart` on `PATH`, following links: `<sdk>/bin/dart`, a
+/// 2. in `DART_SDK`, when [environment] sets it. A `DART_SDK` that isn't an
+///    SDK (CI often sets it to a version) is passed to [warn] and skipped;
+/// 3. in the Flutter SDK that fvm pins for the package at [packageRoot]:
+///    `.fvm/flutter_sdk/bin/cache/dart-sdk`;
+/// 4. through `dart` on `PATH`, following links: `<sdk>/bin/dart`, a
 ///    Flutter SDK's `bin/dart`, whose Dart SDK is `bin/cache/dart-sdk`, or
 ///    Homebrew's, whose SDK is `libexec/`;
-/// 4. through `flutter` on `PATH`, the same way.
+/// 5. through `flutter` on `PATH`, the same way.
 ///
 /// Throws `tool.not_found` (exit 4) when none of them holds an SDK.
 String findDartSdk({
   required Map<String, String> environment,
+  String? packageRoot,
   String? resolvedExecutable,
   bool windows = false,
+  void Function(String message)? warn,
 }) {
   final executable = resolvedExecutable ?? Platform.resolvedExecutable;
+  final dartSdk = environment['DART_SDK'] ?? '';
+  if (dartSdk.isNotEmpty && !isDartSdk(dartSdk)) {
+    warn?.call(
+      'deputy: warning: DART_SDK is "$dartSdk", which isn\'t a Dart SDK '
+      '(no lib/_internal/ in it), so scan ignores it.',
+    );
+  }
   final candidates = <String>[
     p.dirname(p.dirname(executable)),
-    if (environment['DART_SDK'] case final String sdk when sdk.isNotEmpty) sdk,
+    if (dartSdk.isNotEmpty) dartSdk,
+    if (packageRoot != null)
+      p.join(packageRoot, '.fvm', 'flutter_sdk', 'bin', 'cache', 'dart-sdk'),
     for (final bin in _onPath('dart', environment, windows: windows)) ...[
       p.dirname(bin),
       p.join(bin, 'cache', 'dart-sdk'),
@@ -46,8 +60,10 @@ String findDartSdk({
     'deputy could not find the Dart SDK that `scan` reads the `dart:` '
     'libraries from.',
     hint:
-        'Put `dart` on PATH, or set DART_SDK to the SDK directory, e.g. '
-        '`export DART_SDK="\$(dirname "\$(dirname "\$(command -v dart)")")"`.',
+        'Set DART_SDK to the Dart SDK directory, the one that holds '
+        '`bin/dart` and `lib/_internal/`: `export DART_SDK=/path/to/dart-sdk`. '
+        'With Flutter, it is `bin/cache/dart-sdk` under the Flutter root: '
+        '`export DART_SDK=/path/to/flutter/bin/cache/dart-sdk`.',
   );
 }
 

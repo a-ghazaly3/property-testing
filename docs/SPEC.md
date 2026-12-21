@@ -580,9 +580,12 @@ packages and generated files (`.g.dart`, `.freezed.dart`, `.mocks.dart`). Errors
 still scanned, with a warning and an `analysisErrors` count.
 
 The analyzer reads the `dart:` libraries from a Dart SDK. deputy looks next to its own executable
-(right under `dart run`), then in `DART_SDK`, then through `dart` or `flutter` on `PATH`, following
-links (a Flutter SDK's Dart SDK is `bin/cache/dart-sdk`). A deputy built with `dart compile exe`
-needs one of the last two. Without an SDK, scan fails with `tool.not_found` (exit 4).
+(right under `dart run`), then in `DART_SDK` (a value that isn't an SDK, such as a version, gets a
+warning on stderr and is skipped), then in the package's `.fvm/flutter_sdk/bin/cache/dart-sdk`,
+then through `dart` or `flutter` on `PATH`, following links (a Flutter SDK's Dart SDK is
+`bin/cache/dart-sdk`). A deputy built with `dart compile exe` needs one of the last three. Without
+an SDK, scan fails with `tool.not_found` (exit 4); the hint says `DART_SDK` must hold `bin/dart` and
+`lib/_internal/`, and gives the Flutter path.
 
 - **Declarations:** public top-level functions and getters, classes and enums, and their public
   methods, getters and operators. Setters, abstract and external members aren't listed, and

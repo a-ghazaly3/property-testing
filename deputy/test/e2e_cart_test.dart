@@ -90,19 +90,25 @@ void main() {
   /// Runs the compiled deputy in the copy, with `--json`, and checks its
   /// output against its schema.
   Future<_DeputyRun> run(List<String> args) async {
-    final result = await Process.run(
+    final process = await Process.start(
       deputyExe,
       [...args, '--json'],
       workingDirectory: cart.path,
       environment: _environment(),
       includeParentEnvironment: false,
-    ).timeout(const Duration(minutes: 3));
-    final run = _DeputyRun(
-      args,
-      result.exitCode,
-      result.stdout as String,
-      result.stderr as String,
     );
+    final stdout = process.stdout.transform(utf8.decoder).join();
+    final stderr = process.stderr.transform(utf8.decoder).join();
+    // The test's own timeout wouldn't stop a hung deputy, so kill it here.
+    final exitCode = await process.exitCode.timeout(
+      const Duration(minutes: 3),
+      onTimeout: () {
+        process.kill(ProcessSignal.sigkill);
+        return -1;
+      },
+    );
+    final run = _DeputyRun(args, exitCode, await stdout, await stderr);
+    if (exitCode == -1) fail('deputy timed out.\n${run.describe()}');
     expectMatchesSchema(run.json);
     return run;
   }
@@ -147,7 +153,12 @@ void main() {
       expect(edited, contains('path: ${sheriff.path}'));
       return edited;
     });
-    await _dart(['pub', 'get'], cart.path);
+    // The workspace's lock file, so the versions don't float and pub can
+    // resolve from the cache CI's `dart pub get` filled.
+    File(
+      p.join(_repo, 'pubspec.lock'),
+    ).copySync(p.join(cart.path, 'pubspec.lock'));
+    await _dart(['pub', 'get', '--offline'], cart.path);
 
     // The agents, as `custom` commands (spec §6.5).
     File(p.join(scratch.path, 'copy_properties.sh')).writeAsStringSync('''
