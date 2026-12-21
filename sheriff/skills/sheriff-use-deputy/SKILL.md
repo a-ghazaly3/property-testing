@@ -57,12 +57,14 @@ deputy verify --json                  # 4. format, analyze, run, check the lock
    `candidates` name a `pattern`, the `declarations` it covers, and a `why`:
 
    ```json
-   {"pattern": "round-trip", "declarations": ["Rgb.toHex", "Rgb.fromHex"],
+   {"pattern": "model-based", "declarations": ["Stack"],
     "reach": "exhaustive-ready", "provable": false,
-    "why": "Name pair toHex/fromHex: check that fromHex undoes toHex. …"}
+    "why": "Mutable field `_items`, changed by `push` and `pop`: test it with a Behaviour against a model. Action arguments `int` can be enumerated within bounds."}
    ```
 
-   `model-based` means a class with state: write a `stateful` behaviour. Each pattern has an
+   `model-based` means a class with state: write a `stateful` behaviour. `reach` and
+   `provable` say which verdict a property could reach later; in v0.1 every property gets
+   **tested**, so write it the same way whatever they say. Each pattern has an
    example in [patterns.md](../sheriff-write-properties/references/patterns.md). Cover every
    candidate, and add properties for what the doc comments promise.
 3. **Write the tests** in the `tests` directory of `deputy.yaml` (default `test/sheriff/`): one
