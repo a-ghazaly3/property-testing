@@ -141,13 +141,13 @@ void main() {
     test('a cover that held in too few cases says how many it needs', () async {
       expect(
         await _health((t) {
-          final xs = t.draw(lists(integers(), maxLength: 3), label: 'xs');
+          final xs = t.draw(lists(booleans(), maxLength: 3), label: 'xs');
           t.cover(10, xs.length > 5, 'long lists');
           t.cover(1, xs.isEmpty, 'empty');
           t.cover(50, xs.length == 1, "a 'single' list");
         }),
         "t.cover(10, ..., 'long lists') held in 0 of 100 cases, and needs 10.\n"
-        "t.cover(50, ..., 'a \\'single\\' list') held in 13 of 100 cases, and "
+        "t.cover(50, ..., 'a \\'single\\' list') held in 10 of 100 cases, and "
         'needs 50.\n'
         'Draw more cases where they hold, for example by mixing in a '
         'generator that makes them:\n'

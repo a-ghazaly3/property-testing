@@ -566,7 +566,7 @@ final class ConcreteTestCase implements TestCase {
     _checkNotFinished();
     if (!(percent >= 0 && percent <= 100)) {
       misuse(
-        "cover($percent, ..., '$label'): percent is a share of the valid "
+        "cover(${showDouble(percent)}, ..., '$label'): percent is a share of the valid "
             'cases, from 0 to 100.',
         "t.cover(10, condition, '$label');",
       );
