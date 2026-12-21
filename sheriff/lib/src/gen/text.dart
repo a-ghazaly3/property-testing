@@ -1,5 +1,6 @@
 import '../core/case.dart';
 import '../core/test_case.dart';
+import 'distinct.dart';
 import 'generator.dart';
 import 'misuse.dart';
 import 'sizing.dart';
@@ -148,7 +149,7 @@ final class _Strings extends Generator<String> {
   }
 }
 
-final class _Characters extends Generator<String> {
+final class _Characters extends Generator<String> implements CountsValues {
   _Characters(this._alphabet, this._default);
 
   final List<String> _alphabet;
@@ -161,6 +162,9 @@ final class _Characters extends Generator<String> {
     ).drawInteger(min: 0, max: _alphabet.length - 1);
     return _alphabet[index];
   }
+
+  @override
+  int get distinctValues => _alphabet.toSet().length;
 
   @override
   String get bounds =>

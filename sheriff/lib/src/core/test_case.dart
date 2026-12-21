@@ -44,4 +44,62 @@ abstract interface class TestCase {
   /// t.assume(xs.isNotEmpty);
   /// ```
   void assume(bool condition);
+
+  /// Adds [message] to the failure report, if this case is the one
+  /// reported.
+  ///
+  /// Use it for values the report doesn't show by itself, such as an
+  /// intermediate result. A passing property prints nothing, notes included.
+  /// The report lists each note after the drawn values:
+  ///
+  /// ```text
+  /// Falsified after 3 cases, shrunk 5 times.
+  ///   xs = [0, -1]
+  ///   note: sorted = [-1, 0]
+  /// ```
+  ///
+  /// ```dart
+  /// final sorted = [...xs]..sort();
+  /// t.note('sorted = $sorted');
+  /// ```
+  void note(String message);
+
+  /// Counts [value] under [label], to show how the generated cases are
+  /// spread.
+  ///
+  /// sheriff counts each distinct value, by its `toString()`, over the
+  /// valid cases. A passing property prints the counts only with
+  /// `Verbosity.verbose`, and the `SHERIFF/1` record carries them in
+  /// `statistics.collect`. Counting doesn't change which cases are drawn.
+  ///
+  /// ```dart
+  /// final xs = t.draw(lists(integers()), label: 'xs');
+  /// t.collect(xs.length, label: 'length');
+  /// ```
+  void collect(Object? value, {String label = 'collect'});
+
+  /// Counts the valid cases in which [condition] held, under [label].
+  ///
+  /// Like [collect], it shows how the generated cases are spread, and it
+  /// doesn't change which cases are drawn. The `SHERIFF/1` record carries
+  /// the counts in `statistics.classify`.
+  ///
+  /// ```dart
+  /// t.classify(xs.isEmpty, 'empty');
+  /// ```
+  void classify(bool condition, String label);
+
+  /// Asks that [condition] holds in at least [percent] percent of the valid
+  /// cases, under [label].
+  ///
+  /// When a run ends with fewer, the property fails with a
+  /// `HealthCheckFailure`: the generated cases didn't cover what the
+  /// property needs, whatever the code under test does. Ask for well below
+  /// what the generators usually give, since the count varies with the
+  /// seed. [percent] is from 0 to 100.
+  ///
+  /// ```dart
+  /// t.cover(10, xs.length > 5, 'long lists');
+  /// ```
+  void cover(double percent, bool condition, String label);
 }

@@ -11,9 +11,11 @@ import 'dart:collection';
 
 import '../api/settings.dart';
 import '../gen/generator.dart';
+import '../gen/misuse.dart';
 import '../random/prng.dart';
 import 'choice.dart';
 import 'random_values.dart';
+import 'rejection.dart';
 import 'test_case.dart';
 
 /// The most choices one case may make (spec §3.3). Making one more stops the
@@ -253,6 +255,7 @@ final class ConcreteTestCase implements TestCase {
   final List<({String label, String hint})> _unbounded = [];
 
   CaseStatus _status = CaseStatus.valid;
+  Rejection? _rejection;
   bool _finished = false;
   int _drawDepth = 0;
   int _topLevelDraws = 0;
@@ -290,6 +293,17 @@ final class ConcreteTestCase implements TestCase {
 
   /// How the case ended, or [CaseStatus.valid] while it runs.
   CaseStatus get status => _status;
+
+  /// What rejected the case, when its [status] is [CaseStatus.invalid].
+  ///
+  /// The filter health check counts rejections by [Rejection.source]
+  /// (spec §3.4).
+  Rejection? get rejection => _rejection;
+
+  /// The label of the innermost open span, or `draw` when none is open.
+  ///
+  /// Inside [Generator.generate] it's the label of the draw being made.
+  String get openLabel => _openSpans.isEmpty ? 'draw' : _openSpans.last.label;
 
   /// Draws that can't be exhausted, in the order they were made.
   ///
@@ -457,17 +471,20 @@ final class ConcreteTestCase implements TestCase {
   /// [Generator.generate], which runs inside the draw's span.
   void noteUnboundedDraw(String hint) {
     _checkNotFinished();
-    final label = _openSpans.isEmpty ? 'draw' : _openSpans.last.label;
-    _unbounded.add((label: label, hint: hint));
+    _unbounded.add((label: openLabel, hint: hint));
   }
 
   /// Rejects this case: marks it [CaseStatus.invalid] and throws [StopCase].
   ///
   /// [assume] calls it when its condition is false, and a `where` that gives
-  /// up calls it too. An overrun case stays an overrun.
-  Never reject() {
+  /// up calls it too. [by] says what rejected the case, for the filter
+  /// health check. An overrun case stays an overrun.
+  Never reject([Rejection? by]) {
     _checkNotFinished();
-    if (_status == CaseStatus.valid) _status = CaseStatus.invalid;
+    if (_status == CaseStatus.valid) {
+      _status = CaseStatus.invalid;
+      _rejection = by ?? const Rejection('a rejection', boundedGeneratorAdvice);
+    }
     throw StopCase(_status);
   }
 
@@ -521,26 +538,39 @@ final class ConcreteTestCase implements TestCase {
 
   @override
   void assume(bool condition) {
-    if (!condition) reject();
+    _checkNotFinished();
+    if (condition) return;
+    reject(Rejection.assume(callerLocation(StackTrace.current)));
   }
 
-  // note, collect, classify and cover are recorded here, but nothing
-  // reports them yet, so they join the public TestCase with ticket A10 (D33).
+  @override
+  void note(String message) {
+    _checkNotFinished();
+    _notes.add(message);
+  }
 
-  /// Adds [message] to the failure report if this case fails.
-  void note(String message) => _notes.add(message);
+  @override
+  void collect(Object? value, {String label = 'collect'}) {
+    _checkNotFinished();
+    _collected.add((label: label, value: value));
+  }
 
-  /// Counts [value] under [label] in the property's statistics.
-  void collect(Object? value, {String label = 'collect'}) =>
-      _collected.add((label: label, value: value));
+  @override
+  void classify(bool condition, String label) {
+    _checkNotFinished();
+    _classified[label] = (_classified[label] ?? false) || condition;
+  }
 
-  /// Counts whether [condition] held, under [label].
-  void classify(bool condition, String label) =>
-      _classified[label] = (_classified[label] ?? false) || condition;
-
-  /// Records whether [condition] held, for the coverage check that fails
-  /// the property when it holds in fewer than [percent] percent of cases.
+  @override
   void cover(double percent, bool condition, String label) {
+    _checkNotFinished();
+    if (!(percent >= 0 && percent <= 100)) {
+      misuse(
+        "cover(${showDouble(percent)}, ..., '$label'): percent is a share of the valid "
+            'cases, from 0 to 100.',
+        "t.cover(10, condition, '$label');",
+      );
+    }
     final previous = _covered[label];
     _covered[label] = (
       percent: percent,
@@ -575,8 +605,8 @@ final class ConcreteTestCase implements TestCase {
   void _checkNotFinished() {
     if (_finished) {
       throw StateError(
-        'A test case was used after it ended: a draw or '
-        'assume ran after the property body returned. Await everything '
+        'A test case was used after it ended: a draw, assume or '
+        'note ran after the property body returned. Await everything '
         'inside the property body, so it all runs before the body '
         'returns:\n'
         '    await later(t);   // not: later(t);',

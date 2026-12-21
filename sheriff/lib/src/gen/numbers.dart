@@ -1,5 +1,6 @@
 import '../core/case.dart';
 import '../core/test_case.dart';
+import 'distinct.dart';
 import 'generator.dart';
 import 'misuse.dart';
 
@@ -69,15 +70,15 @@ Generator<double> doubles({
 }) {
   if ((min != null && min.isNaN) || (max != null && max.isNaN)) {
     misuse(
-      'doubles(min: ${_show(min)}, max: ${_show(max)}): a bound is NaN.',
+      'doubles(min: ${showDouble(min)}, max: ${showDouble(max)}): a bound is NaN.',
       'doubles(min: 0, max: 1)',
     );
   }
   if (min != null && max != null && min > max) {
     misuse(
-      'doubles(min: ${_show(min)}, max: ${_show(max)}): '
+      'doubles(min: ${showDouble(min)}, max: ${showDouble(max)}): '
           'min is greater than max.',
-      'doubles(min: ${_show(max)}, max: ${_show(min)})',
+      'doubles(min: ${showDouble(max)}, max: ${showDouble(min)})',
     );
   }
   final nan = allowNaN ?? (min == null && max == null);
@@ -85,7 +86,7 @@ Generator<double> doubles({
   return _Doubles(min, max, nan, infinity);
 }
 
-final class _Integers extends Generator<int> {
+final class _Integers extends Generator<int> implements CountsValues {
   const _Integers(this.min, this.max);
 
   final int? min;
@@ -101,6 +102,16 @@ final class _Integers extends Generator<int> {
   }
 
   @override
+  int? get distinctValues {
+    final low = min;
+    final high = max;
+    if (low == null || high == null) return null;
+    // high - low wraps past 2^63 - 1, and then reads as negative.
+    final span = high - low;
+    return span < 0 || span >= manyValues ? null : span + 1;
+  }
+
+  @override
   String get bounds {
     if (min != null && max != null) return 'integers $min–$max';
     if (min != null) return 'integers from $min';
@@ -109,11 +120,14 @@ final class _Integers extends Generator<int> {
   }
 }
 
-final class _Booleans extends Generator<bool> {
+final class _Booleans extends Generator<bool> implements CountsValues {
   const _Booleans();
 
   @override
   bool generate(TestCase t) => ConcreteTestCase.of(t).drawBoolean();
+
+  @override
+  int get distinctValues => 2;
 
   @override
   String get bounds => 'booleans';
@@ -142,10 +156,10 @@ final class _Doubles extends Generator<double> {
   @override
   String get bounds {
     if (min != null && max != null) {
-      return 'doubles ${_show(min)}–${_show(max)}';
+      return 'doubles ${showDouble(min)}–${showDouble(max)}';
     }
-    if (min != null) return 'doubles from ${_show(min)}';
-    if (max != null) return 'doubles up to ${_show(max)}';
+    if (min != null) return 'doubles from ${showDouble(min)}';
+    if (max != null) return 'doubles up to ${showDouble(max)}';
     return 'doubles';
   }
 }
@@ -154,14 +168,3 @@ final class _Doubles extends Generator<double> {
 ///
 /// JS's `toString` drops the decimal point of a whole number, so `0.0`
 /// would read `0`. Bounds text and misuse messages keep the `.0`.
-String _show(double? value) {
-  if (value == null) return 'null';
-  if (value.isNaN) return 'NaN';
-  if (value == double.infinity) return 'Infinity';
-  if (value == double.negativeInfinity) return '-Infinity';
-  final text = value.toString();
-  if (text.contains('.') || text.contains('e') || text.contains('E')) {
-    return text;
-  }
-  return '$text.0';
-}

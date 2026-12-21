@@ -28,7 +28,9 @@ String recordKind(String declarer) {
 ///
 /// [status] is `passed`, `failed`, or `healthCheck`. [verdict] and [wording]
 /// are set only when the property passed. [failure] is set only when it
-/// failed, and [healthCheck] only for a health check.
+/// failed, and [healthCheck] only for a health check. [statistics] is what
+/// `collect`, `classify` and `cover` recorded, empty when they recorded
+/// nothing.
 String sheriffRecord({
   required String property,
   required String kind,
@@ -41,6 +43,7 @@ String sheriffRecord({
   required String platform,
   Map<String, Object?>? failure,
   Map<String, Object?>? healthCheck,
+  Map<String, Object?>? statistics,
 }) {
   return 'SHERIFF/1 ${jsonEncode(<String, Object?>{
         'schema': 1,
@@ -57,11 +60,12 @@ String sheriffRecord({
           'exhaustive': null,
         },
         'failure': failure,
-        'statistics': <String, Object?>{
-          'collect': <String, Object?>{},
-          'classify': <String, Object?>{},
-          'cover': <Object?>[],
-        },
+        'statistics': statistics ??
+            <String, Object?>{
+              'collect': <String, Object?>{},
+              'classify': <String, Object?>{},
+              'cover': <Object?>[],
+            },
         'healthCheck': healthCheck,
       })}';
 }
@@ -71,7 +75,7 @@ String sheriffRecord({
 /// [cases] is the count in `Falsified after N cases`. [draws] contribute
 /// only their depth-0 values, as in the human report. A stateful property
 /// gives [steps], the step texts, and [stepFailure], how the last step
-/// failed, and no draws.
+/// failed, and no draws. [notes] are the case's notes, in full.
 Map<String, Object?> failureRecord({
   required Object error,
   required List<({String label, String value, int depth})> draws,
@@ -80,6 +84,7 @@ Map<String, Object?> failureRecord({
   required String reproduce,
   List<String>? steps,
   String? stepFailure,
+  List<String> notes = const [],
 }) {
   return <String, Object?>{
     'error': error.toString().trimRight(),
@@ -91,7 +96,7 @@ Map<String, Object?> failureRecord({
     ],
     'steps': steps,
     'stepFailure': stepFailure,
-    'notes': <Object?>[],
+    'notes': notes,
     'casesBeforeFailure': cases,
     'shrinks': shrinks,
     'reproduce': reproduce,

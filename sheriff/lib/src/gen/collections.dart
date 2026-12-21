@@ -1,5 +1,7 @@
 import '../core/case.dart';
+import '../core/rejection.dart';
 import '../core/test_case.dart';
+import 'distinct.dart';
 import 'generator.dart';
 import 'sizing.dart';
 
@@ -72,19 +74,24 @@ Generator<Map<K, V>> maps<K, V>(
   int minLength = 0,
   int? maxLength,
 }) {
-  _checkCollectionLength('maps', minLength, maxLength);
+  _checkCollectionLength('maps', minLength, maxLength, of: 'keys, values');
   return _Maps(keys, values, minLength, maxLength);
 }
 
-void _checkCollectionLength(String name, int minLength, int? maxLength) {
+void _checkCollectionLength(
+  String name,
+  int minLength,
+  int? maxLength, {
+  String of = 'of',
+}) {
   checkLength(
     name: name,
     minLength: minLength,
     maxLength: maxLength,
-    nonNegativeFix: '$name(of, minLength: 0)',
+    nonNegativeFix: '$name($of, minLength: 0)',
     swappedFix: maxLength == null
-        ? '$name(of, minLength: 0)'
-        : '$name(of, minLength: $maxLength, maxLength: $minLength)',
+        ? '$name($of, minLength: 0)'
+        : '$name($of, minLength: $maxLength, maxLength: $minLength)',
   );
 }
 
@@ -140,7 +147,18 @@ final class _Sets<T> extends Generator<Set<T>> {
           break;
         }
       }
-      if (!added) c.reject();
+      if (!added) {
+        c.reject(
+          _repeated(
+            c.openLabel,
+            sets: true,
+            distinct: distinctValuesOf(_of),
+            minLength: _minLength,
+            maxLength: _maxLength,
+            length: out.length,
+          ),
+        );
+      }
     }
     return out;
   }
@@ -178,11 +196,79 @@ final class _Maps<K, V> extends Generator<Map<K, V>> {
           break;
         }
       }
-      if (!added) c.reject();
+      if (!added) {
+        c.reject(
+          _repeated(
+            c.openLabel,
+            sets: false,
+            distinct: distinctValuesOf(_keys),
+            minLength: _minLength,
+            maxLength: _maxLength,
+            length: out.length,
+          ),
+        );
+      }
     }
     return out;
   }
 
   @override
   String get bounds => lengthBounds('maps', _minLength, _maxLength);
+}
+
+/// Why a set or map labelled [label] rejected its case: 3 draws in a row
+/// gave an element or key it already held, when it held [length] of them
+/// (spec §3.4).
+///
+/// [distinct] is the most distinct elements or keys the generator can
+/// produce, when known. When the length allows more than that, the message
+/// says so, and gives the `maxLength` that fits.
+Rejection _repeated(
+  String label, {
+  required bool sets,
+  required int? distinct,
+  required int minLength,
+  required int? maxLength,
+  required int length,
+}) {
+  final name = sets ? 'sets' : 'maps';
+  final what = sets ? 'elements' : 'keys';
+  final item = sets ? 'an element' : 'a key';
+  final entries = sets ? 'elements' : 'entries';
+  final call = sets ? 'sets(of' : 'maps(keys, values';
+  final source = '`$name` on `$label`';
+  final its = 'Its $what can take only $distinct distinct '
+      '${distinct == 1 ? 'value' : 'values'}';
+  if (distinct != null && minLength > distinct) {
+    return Rejection(
+      source,
+      '$its, but minLength is $minLength, so every case is rejected. Make '
+      'the length fit the $what:\n'
+      '    $call, minLength: $distinct, maxLength: $distinct)',
+    );
+  }
+  if (distinct != null && (maxLength == null || maxLength > distinct)) {
+    final limit =
+        maxLength == null ? 'it has no maxLength' : 'maxLength is $maxLength';
+    final keep = minLength > 0 ? 'minLength: $minLength, ' : '';
+    return Rejection(
+      source,
+      '$its, but $limit. Past $distinct $entries, it keeps drawing '
+      '$what it already holds, and the case is rejected. Bound its length '
+      'by the $what:\n'
+      '    $call, ${keep}maxLength: $distinct)',
+    );
+  }
+  final keep = minLength > length
+      ? 'minLength: $length, '
+      : minLength > 0
+          ? 'minLength: $minLength, '
+          : '';
+  return Rejection(
+    source,
+    'It drew $item it already held 3 times in a row, at $length '
+    '$entries, and the case was rejected. Give the $what more distinct '
+    'values, or bound its length:\n'
+    '    $call, ${keep}maxLength: $length)',
+  );
 }

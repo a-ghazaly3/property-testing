@@ -335,9 +335,16 @@ sealed class Choice { }  // IntegerChoice(min, max, value, unbounded)
 
 | Check | Fails when | Message names |
 |---|---|---|
-| filter | invalid cases exceed `max(50, 10 × valid)` | the `where` or `assume` that rejected the most cases |
+| filter | invalid cases exceed `max(50, 10 × valid)` | the `where`, `assume`, set or map that rejected the most cases: `` `.where` on `n` `` by its draw's label, `` `assume` at cart_test.dart:12 `` by its line (on the VM; just `` `assume` `` where the stack trace names no Dart file) |
 | too large | more than 10% of cases overrun | the label of the largest draw, skipping stateful `step` spans; for a stateful property, also `Settings(maxSteps: …)` with half the steps |
+| cover | at the end of the generate phase, a `cover(percent, condition, label)` held in fewer than `percent`% of the valid cases, rounded up | each such label, as `t.cover(10, ..., 'long lists') held in 3 of 100 cases, and needs 10.` |
 | unbounded (exhaust only) | a draw with no bounds is reached | the label, and the bound to add, e.g. "label `xs`: give `maxLength` to enable exhaustive mode" |
+
+A set or map rejects its case when 3 draws in a row give an element or key it already holds. When
+the filter check blames one, and its element or key generator can produce fewer distinct values
+than its `minLength` or `maxLength` allows, the message says how many, and gives the call with the
+`maxLength` that fits, e.g. `maps(keys, values, maxLength: 3)` for three keys. Otherwise it gives
+the length the set or map had reached.
 
 Health checks throw `HealthCheckFailure`. "Too slow" waits for v0.2.
 
@@ -390,6 +397,18 @@ Falsified after 37 cases, shrunk 112 times.
   xs = [0, -1]
 Reproduce: add reproduce: 'sheriff1:AAEC…' to property('reverse twice is identity')
 ```
+
+Notes from `t.note` follow the values, one per line, each cut at 500 characters like a value:
+
+```
+Falsified after 3 cases, shrunk 5 times.
+  xs = [0, -1]
+  note: sorted = [-1, 0]
+Reproduce: …
+```
+
+The notes are the reported case's, after shrinking. The JSON record's `failure.notes` holds them
+in full. A passing property prints none of them.
 
 Stateful failures list the steps instead of labelled values:
 
@@ -470,6 +489,16 @@ To find a property in the user's code, deputy uses the `testStart` event's `root
 - `error` is the thrown value's `toString()`, with trailing whitespace removed. Counterexample
   values are `toString()` output. The reproduce string, not the JSON, is what replays a case.
   `statistics` stays empty until `collect`, `classify`, and `cover` record anything.
+- `statistics.collect` maps each `collect` label to how many valid cases collected each value,
+  keyed by the value's `toString()`: `{"length": {"0": 12, "1": 30}}`. Only valid cases count,
+  in every record the generate phase prints, so a failure's counts are those of the cases before
+  it. Replaying a reproduce string counts nothing. A verbose passing run prints one line per
+  label after the wording, values from most to least collected: `  length: 1 (30), 0 (12)`.
+- `statistics.classify` maps each `classify` label to the number of valid cases in which its
+  condition held at least once: `{"empty": 12}`. `statistics.cover` lists each `cover` label as
+  `{"label": "long lists", "percent": 10, "cases": 13, "met": true}`, where `percent` is the
+  highest asked for that label and `cases` counts the valid cases in which it held. Verbose runs
+  print `  empty: 12 of 100 cases` and `  long lists: 13 of 100 cases (needs 10)`.
 
 ### 4.3 Wording (design §8.9)
 
@@ -1077,7 +1106,7 @@ check behind it.
 | Rule | Checked by |
 |---|---|
 | A passing property prints nothing, unless `verbosity: Verbosity.verbose` | a test that captures output |
-| Failure output uses fixed prefixes: `Falsified after`, `  <label> = `, `  <n>. ` for steps, and `Reproduce:`. Each value is cut at 500 characters (`… (N more characters)`), and at most 50 steps are listed (`… (N more steps)`). | golden tests |
+| Failure output uses fixed prefixes: `Falsified after`, `  <label> = `, `  <n>. ` for steps, `  note: `, and `Reproduce:`. Each value is cut at 500 characters (`… (N more characters)`), and at most 50 steps are listed (`… (N more steps)`). | golden tests |
 | The `Reproduce:` line is the exact code change, e.g. `Reproduce: add reproduce: 'sheriff1:…' to property('reverse twice is identity')` | a golden test |
 | Every error sheriff throws for misuse says what's wrong and gives the fix as code (list below) | a golden test per message |
 | Every public symbol has dartdoc, and the `public_member_api_docs` lint is on | `dart analyze --fatal-infos` |
@@ -1097,6 +1126,7 @@ Misuse errors in v0.1, each with its fix:
 | a draw from an empty pool (A11) | the action, and `precondition: (_) => !<pool>.isEmpty` |
 | an unbounded draw under `exhaustive:` (A12) | the label, and the bound to add (§3.4) |
 | too many cases filtered out | use a bounded generator, e.g. `integers(min: 1)`, instead of `.where` or `assume` |
+| `cover` with a percentage outside 0 to 100 | the range, and `t.cover(10, condition, '<label>');` |
 
 ### 10.2 deputy
 

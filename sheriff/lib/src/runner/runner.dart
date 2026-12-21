@@ -15,6 +15,7 @@ import '../report/record.dart';
 import '../report/reproduce.dart';
 import 'health.dart';
 import 'shrink.dart';
+import 'statistics.dart';
 
 /// Set on the zone while a property body runs, so a nested property fails
 /// at once (spec §10.1).
@@ -256,6 +257,8 @@ Future<void> _run(
   var invalid = 0;
   var overruns = 0;
   final largest = _SpanSize();
+  final rejections = RejectionCounts();
+  final statistics = Statistics();
 
   while (valid < resolved.runs) {
     final outcome = await _runBody(
@@ -285,9 +288,11 @@ Future<void> _run(
           cases: valid + 1,
           invalid: invalid,
           shrinks: shrunk.shrinks,
+          statistics: statistics,
         );
       case CaseStatus.invalid:
         invalid++;
+        rejections.add(outcome.case_.rejection);
         if (tooManyRejections(valid: valid, invalid: invalid)) {
           _health(
             resolved: resolved,
@@ -295,7 +300,12 @@ Future<void> _run(
             description: property.description,
             cases: valid,
             invalid: invalid,
-            message: filterFailure(valid: valid, invalid: invalid),
+            statistics: statistics,
+            message: filterFailure(
+              valid: valid,
+              invalid: invalid,
+              rejections: rejections,
+            ),
           );
         }
       case CaseStatus.overrun:
@@ -309,6 +319,7 @@ Future<void> _run(
             description: property.description,
             cases: valid,
             invalid: invalid,
+            statistics: statistics,
             message: overrunFailure(
               overruns: overruns,
               total: total,
@@ -319,7 +330,21 @@ Future<void> _run(
         }
       case CaseStatus.valid:
         valid++;
+        statistics.add(outcome.case_);
     }
+  }
+
+  final uncovered = statistics.coverFailure();
+  if (uncovered != null) {
+    _health(
+      resolved: resolved,
+      declarer: property.declarer,
+      description: property.description,
+      cases: valid,
+      invalid: invalid,
+      statistics: statistics,
+      message: uncovered,
+    );
   }
 
   final wording = property.wording(resolved, valid);
@@ -335,10 +360,12 @@ Future<void> _run(
         invalid: invalid,
         seed: resolved.seed,
         platform: currentPlatform,
+        statistics: statistics.toJson(),
       ),
     );
   } else if (resolved.verbosity == Verbosity.verbose) {
     print(wording);
+    statistics.lines().forEach(print);
   }
 }
 
@@ -486,6 +513,7 @@ Never _fail(
   required int cases,
   required int invalid,
   required int shrinks,
+  Statistics? statistics,
 }) {
   final steps = property.stepsOf?.call(reported);
   final draws = steps != null
@@ -505,6 +533,7 @@ Never _fail(
         invalid: invalid,
         seed: resolved.seed,
         platform: currentPlatform,
+        statistics: statistics?.toJson(),
         failure: failureRecord(
           error: error,
           draws: draws,
@@ -513,6 +542,7 @@ Never _fail(
           reproduce: reproduce,
           steps: steps?.steps.map((step) => step.text(cut: false)).toList(),
           stepFailure: steps?.failure,
+          notes: reported.notes.toList(),
         ),
       ),
     );
@@ -527,6 +557,7 @@ Never _fail(
     description: property.description,
     steps: steps?.steps.map((step) => step.text()).toList(),
     stepFailure: steps?.failure,
+    notes: reported.notes.toList(),
   );
   Error.throwWithStackTrace(PropertyFailure(message), stack);
 }
@@ -538,6 +569,7 @@ Never _health({
   required int cases,
   required int invalid,
   required String message,
+  required Statistics statistics,
 }) {
   if (resolved.reportJson) {
     print(
@@ -549,6 +581,7 @@ Never _health({
         invalid: invalid,
         seed: resolved.seed,
         platform: currentPlatform,
+        statistics: statistics.toJson(),
         healthCheck: healthRecord(message),
       ),
     );

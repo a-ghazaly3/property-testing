@@ -24,7 +24,7 @@ void checkWeights(String name, int count, List<double>? weights) {
     if (!w.isFinite || w < 0) {
       final ones = List.filled(count, 1).join(', ');
       misuse(
-        '$name(..., weights: ...): a weight is $w. Each weight is a finite '
+        '$name(..., weights: ...): a weight is ${showDouble(w)}. Each weight is a finite '
             'number, zero or greater.',
         '$name(..., weights: [$ones])',
       );

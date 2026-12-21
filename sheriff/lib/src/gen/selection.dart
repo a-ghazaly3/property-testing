@@ -1,6 +1,7 @@
 import '../core/case.dart';
 import '../core/test_case.dart';
 import '../random/prng.dart';
+import 'distinct.dart';
 import 'generator.dart';
 import 'misuse.dart';
 import 'weights.dart';
@@ -103,7 +104,7 @@ Generator<T?> nullable<T>(Generator<T> generator) => _Nullable(generator);
 int _pickIndex(Prng prng, int count, List<double>? weights) =>
     weights == null ? uniformBelow(prng, count) : weightedIndex(prng, weights);
 
-final class _Just<T> extends Generator<T> {
+final class _Just<T> extends Generator<T> implements CountsValues {
   const _Just(this._value);
 
   final T _value;
@@ -113,9 +114,12 @@ final class _Just<T> extends Generator<T> {
 
   @override
   String get bounds => 'just $_value';
+
+  @override
+  int get distinctValues => 1;
 }
 
-final class _Sampled<T> extends Generator<T> {
+final class _Sampled<T> extends Generator<T> implements CountsValues {
   _Sampled(this._values, this._weights);
 
   final List<T> _values;
@@ -133,9 +137,13 @@ final class _Sampled<T> extends Generator<T> {
 
   @override
   String get bounds => 'one of {${_values.join(', ')}}';
+
+  @override
+  int get distinctValues => _values.toSet().length;
 }
 
-final class _Enums<E extends Enum> extends Generator<E> {
+final class _Enums<E extends Enum> extends Generator<E>
+    implements CountsValues {
   _Enums(this._values);
 
   final List<E> _values;
@@ -152,9 +160,12 @@ final class _Enums<E extends Enum> extends Generator<E> {
 
   @override
   String get bounds => 'every ${_values.first.runtimeType}';
+
+  @override
+  int get distinctValues => _values.toSet().length;
 }
 
-final class _OneOf<T> extends Generator<T> {
+final class _OneOf<T> extends Generator<T> implements CountsValues {
   _OneOf(this._generators, this._weights);
 
   final List<Generator<T>> _generators;
@@ -173,9 +184,20 @@ final class _OneOf<T> extends Generator<T> {
   @override
   String get bounds =>
       'one of (${_generators.map((g) => g.bounds).join(', ')})';
+
+  @override
+  int? get distinctValues {
+    var total = 0;
+    for (final generator in _generators) {
+      final count = distinctValuesOf(generator);
+      if (count == null) return null;
+      total += count;
+    }
+    return capped(total);
+  }
 }
 
-final class _Nullable<T> extends Generator<T?> {
+final class _Nullable<T> extends Generator<T?> implements CountsValues {
   _Nullable(this._generator);
 
   final Generator<T> _generator;
@@ -189,4 +211,10 @@ final class _Nullable<T> extends Generator<T?> {
 
   @override
   String get bounds => 'null or ${_generator.bounds}';
+
+  @override
+  int? get distinctValues {
+    final count = distinctValuesOf(_generator);
+    return count == null ? null : capped(count + 1);
+  }
 }
