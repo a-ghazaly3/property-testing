@@ -225,14 +225,16 @@ class VerifyTools {
   /// still running; `verify.no_tests` when the files declare no tests; and
   /// `tool.failed` when the runner stopped without finishing.
   ///
-  /// With [name], only the test with that full name runs, and [seed] sets
-  /// `SHERIFF_SEED`: how verify replays a locked property's failing run
+  /// With [name], only the test with that full name runs, and [seed] and
+  /// [runs] set `SHERIFF_SEED` and `SHERIFF_RUNS`, overriding any the
+  /// environment sets: how verify replays a locked property's failing run
   /// (spec §10.2).
   Future<TestRunReport> test(
     List<String> files, {
     required String rerun,
     String? name,
     String? seed,
+    int? runs,
   }) async {
     final arguments = [
       'test',
@@ -242,6 +244,7 @@ class VerifyTools {
         'json',
         '--dart-define=SHERIFF_REPORT=json',
         if (seed != null) '--dart-define=SHERIFF_SEED=$seed',
+        if (runs != null) '--dart-define=SHERIFF_RUNS=$runs',
       ] else ...[
         '--reporter',
         'json',
@@ -253,7 +256,11 @@ class VerifyTools {
       package.tool,
       arguments,
       timeout: timeouts.test,
-      environment: {'SHERIFF_REPORT': 'json', 'SHERIFF_SEED': ?seed},
+      environment: {
+        'SHERIFF_REPORT': 'json',
+        'SHERIFF_SEED': ?seed,
+        'SHERIFF_RUNS': ?runs?.toString(),
+      },
     );
     final report = parseTestEvents(result.stdout, packageRoot: package.root);
     final command = '${package.tool} test ${files.join(' ')}';

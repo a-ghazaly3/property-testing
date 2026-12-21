@@ -194,6 +194,7 @@ void main() {
       expect(replay.environment, {
         'SHERIFF_REPORT': 'json',
         'SHERIFF_SEED': '00000396',
+        'SHERIFF_RUNS': '100',
       });
       final lock = run.json['lock']! as Map<String, Object?>;
       expect(lock['cleared'], [
@@ -205,6 +206,39 @@ void main() {
       ]);
       expect(lock['locked'], hasLength(3));
       expect(_lock(dir)['properties'], isNot(contains(id)));
+    });
+
+    test('an inherited SHERIFF_RUNS doesn\'t change the replay: it runs '
+        'enough cases to reach the failing one', () async {
+      final dir = _cart();
+      await _verify(dir, [('failing', 1)]);
+      final id = _idOf(dir, 'properties/codec_test.dart');
+      final lock = _lock(dir);
+      final entry =
+          (lock['properties']! as Map<String, Object?>)[id]!
+              as Map<String, Object?>;
+      expect(entry['casesBeforeFailure'], 1);
+      entry['casesBeforeFailure'] = 250;
+      writeFiles(dir, {'deputy.lock': jsonEncode(lock)});
+
+      final tools = FakeTools(
+        dir,
+        testOutputs: [
+          propertyStream(dir, [_codec]),
+          propertyStream(dir, [_codec]),
+        ],
+      );
+      final run = await deputy(
+        ['verify', 'properties/codec_test.dart', '--json'],
+        directory: dir.path,
+        processes: tools.runner,
+        environment: {'SHERIFF_RUNS': '1'},
+      );
+      expect(run.exitCode, 0, reason: run.stderr);
+      expect(
+        tools.runner.calls.last.environment,
+        containsPair('SHERIFF_RUNS', '250'),
+      );
     });
 
     test('a locked property that passes by luck, and fails with the locked '

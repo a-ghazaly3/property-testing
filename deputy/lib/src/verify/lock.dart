@@ -41,6 +41,7 @@ class LockEntry {
     this.kind,
     this.seed,
     this.reproduce,
+    this.casesBeforeFailure,
   });
 
   /// The id `deputy approve` takes: 8 hex digits from the file and [name].
@@ -74,6 +75,18 @@ class LockEntry {
   /// The reproduce string of the failure.
   final String? reproduce;
 
+  /// The `N` in `Falsified after N cases`: the replay runs at least this
+  /// many cases, so it reaches the failing one whatever `SHERIFF_RUNS` the
+  /// environment sets.
+  final int? casesBeforeFailure;
+
+  /// The `SHERIFF_RUNS` the replay uses: enough to reach the failing case,
+  /// and never fewer than sheriff's default.
+  int get replayRuns {
+    final n = casesBeforeFailure ?? 0;
+    return n > 100 ? n : 100;
+  }
+
   /// The id of the property [name] in [file].
   static String idFor(String file, String name) =>
       sha256.convert(utf8.encode('$file\n$name')).toString().substring(0, 8);
@@ -89,6 +102,7 @@ class LockEntry {
     kind: kind,
     seed: seed,
     reproduce: reproduce,
+    casesBeforeFailure: casesBeforeFailure,
   );
 
   Map<String, Object?> toJson() => {
@@ -100,6 +114,7 @@ class LockEntry {
     'scope': wholeFile ? 'file' : 'property',
     'seed': seed,
     'reproduce': reproduce,
+    'casesBeforeFailure': casesBeforeFailure,
     'source': source,
   };
 
@@ -123,6 +138,9 @@ class LockEntry {
       kind: string('kind'),
       seed: string('seed'),
       reproduce: string('reproduce'),
+      casesBeforeFailure: json['casesBeforeFailure'] is int
+          ? json['casesBeforeFailure']! as int
+          : null,
     );
   }
 }

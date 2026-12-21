@@ -180,6 +180,7 @@ class Verifier {
         kind: record.kind,
         seed: record.seed,
         reproduce: record.failure!.reproduce,
+        casesBeforeFailure: record.failure!.casesBeforeFailure,
       );
       lock.entries[id] = entry;
       added.add(entry);
@@ -254,6 +255,7 @@ class Verifier {
       rerun: rerun,
       name: entry.name,
       seed: seed,
+      runs: entry.replayRuns,
     );
     return report.tests.where((t) => t.name == entry.name).firstOrNull ??
         (throw DeputyException(
