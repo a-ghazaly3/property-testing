@@ -187,10 +187,11 @@ void main() {
       expect(run.error['code'], 'property.changed_after_failure');
       expect(run.error['message'], contains('(id $id) changed'));
       expect(run.error['hint'], contains('`deputy approve $id`'));
-      expect(
-        run.error['hint'],
-        contains('git checkout -- properties/codec_test.dart'),
-      );
+      final hint = run.error['hint']! as String;
+      expect(hint, contains('put the property back as deputy.lock stores it'));
+      expect(hint, contains('`source`'));
+      expect(hint, contains('properties/codec_test.dart'));
+      expect(hint, isNot(contains('git checkout')));
       expect(readFile(dir, 'deputy.lock'), lockBefore);
     });
 

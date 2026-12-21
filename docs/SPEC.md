@@ -1122,8 +1122,10 @@ Misuse errors in v0.1, each with its fix:
     `git checkout -- deputy.lock`.
   - On a later run, every entry is checked, whichever files ran. A locked property whose
     fingerprint changed, or that is gone (removed, renamed, its file deleted), fails with
-    `property.changed_after_failure` (exit 3). The hint says "a person must review the change and
-    run `deputy approve <id>`".
+    `property.changed_after_failure` (exit 3). The hint says to put the property back as the
+    entry's `source` stores it, never `git checkout` (the file may be untracked, and checking it
+    out would also drop other new properties in it), or, if the change is intended, to have a
+    person run `deputy approve <id>`.
   - `deputy approve <id>` shows the property's diff since it was locked and asks for confirmation.
     It refuses to run without an interactive terminal (stdin and stdout), and with `--json`, which
     never prompts (`needs.terminal`, exit 64), so an agent's shell can't approve its own change.

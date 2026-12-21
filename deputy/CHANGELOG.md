@@ -86,3 +86,8 @@
   failed. An entry with no seed stays, and a failed replay still writes the
   lock and the report. The report no longer says to add `reproduce:` to a
   locked property. New error code `lock.duplicate_name`.
+- The `property.changed_after_failure` hint no longer suggests `git
+  checkout`, which fails on an untracked test file and drops other new
+  properties in a tracked one. It says to put the property back as the
+  entry's `source` in `deputy.lock` stores it, or to have a person run
+  `deputy approve <id>`.

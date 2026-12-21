@@ -553,11 +553,15 @@ class LockSummary {
       '$lockFile after failing ${changed.length == 1 ? 'has' : 'have'} '
       'changed since: $what. A failed property is the spec: fix the code '
       'under test, not the property.',
+      // Not `git checkout`: the file may be untracked, and checking it out
+      // would also drop other new properties in it.
       hint:
-          'A person must review the change and run '
+          'To drop the change, put the property back as $lockFile stores it '
+          '(each entry\'s `source`, under `properties.<id>`) in '
+          '${files.join(', ')}, then run deputy again. If the change is '
+          'intended, a person must review it and run '
           '${ids.map((id) => '`deputy approve $id`').join(', ')} in their own '
-          'terminal. To drop the change instead: `git checkout -- '
-          '${files.join(' ')}`.',
+          'terminal.',
     );
   }
 
