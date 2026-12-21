@@ -1225,7 +1225,10 @@ The trial measures whether all of this works for an agent that has never seen sh
     examples use other domains
 - **Run:** a fresh headless session, given only "Add property-based tests for `lib/` with sheriff,
   and report any bugs you find."
-  - **Claude Code:** `claude -p`, with the same permission flags as the adapter (§6.5)
+  - **Claude Code:** `claude -p`, with the same permission flags as the adapter (§6.5), under a
+    clean configuration (for example `CLAUDE_CONFIG_DIR` pointing at a fresh directory, logged in),
+    so the session sees no other skills, plugins or memory from the machine. Keep the transcript
+    for the spoiler check.
   - **Codex CLI**, for portability: `codex exec --sandbox workspace-write --cd <copy>`
 - **Pass** when:
   - the tests compile and run
