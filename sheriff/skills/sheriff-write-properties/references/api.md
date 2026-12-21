@@ -160,6 +160,10 @@ On every `Generator<T>`:
   `integers().where((n) => n > 0)`.
 - `String get bounds`: the values it covers in words, e.g. `integers 1–5`.
 
+`sets` and `maps` need distinct elements or keys. When they come from a small space, keep
+`maxLength` at most the number of distinct values: `sets(integers(min: 0, max: 9), maxLength: 10)`.
+Otherwise most cases are rejected and the property fails its health check.
+
 A wrong bound or an empty list throws at once, with the corrected call in the message, e.g.
 `integers(min: 10, max: 1)`.
 
