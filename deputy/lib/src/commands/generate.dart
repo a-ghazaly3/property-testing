@@ -120,7 +120,13 @@ class GenerateCommand extends DeputyCommand {
       writeDeputyFile(
         package.root,
         brief,
-        await buildBrief(package: package, config: config, target: target),
+        await buildBrief(
+          package: package,
+          config: config,
+          target: target,
+          environment: host.environment,
+          warn: output.log,
+        ),
       );
       output.log('deputy: wrote the brief for $target: $brief');
       if (git == null) {

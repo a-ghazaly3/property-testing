@@ -6,6 +6,7 @@ import '../config.dart';
 import '../package.dart';
 import '../scan/model.dart';
 import '../scan/scanner.dart';
+import '../scan/sdk.dart';
 import 'rules.dart';
 import 'skill_references.dart';
 
@@ -26,15 +27,28 @@ const briefSections = [
 ///
 /// It scans [target] for its scan result. It shows only the target's own
 /// source and scan result, never other files in the package.
+///
+/// [environment] and [warn] are passed to [findDartSdk], the same way
+/// `deputy scan` does, so a deputy built with `dart compile exe` still finds
+/// the SDK (spec §6.3).
 Future<String> buildBrief({
   required DartPackage package,
   required DeputyConfig config,
   required String target,
+  Map<String, String>? environment,
+  void Function(String message)? warn,
 }) async {
   final root = p.normalize(p.absolute(package.root));
   final absolute = p.join(root, target);
+  final sdk = findDartSdk(
+    environment: environment ?? Platform.environment,
+    packageRoot: package.root,
+    windows: Platform.isWindows,
+    warn: warn,
+  );
   final scans = await Scanner(
     root,
+    sdkPath: sdk,
   ).scan([p.normalize(absolute)], tool: package.tool);
   return renderBrief(
     package: package,
