@@ -768,6 +768,20 @@ void main() {
       expect(run.error['code'], 'guard.outside_test');
       expect(run.error['message'], contains('During compile-fix'));
       expect(readFile(dir, 'lib/codec.dart'), 'int twice(int x) => x * 2;\n');
+      // The report keeps the violation, though the error ended the run.
+      final report = readReport(dir);
+      expect(report['status'], 'error');
+      expect((report['error']! as Map)['code'], 'guard.outside_test');
+      final guard = (report['guard']! as List).single as Map;
+      expect(guard['phase'], 'compile-fix');
+      expect(
+        (guard['violations']! as List).single,
+        containsPair('path', 'lib/codec.dart'),
+      );
+      expect(
+        readFile(dir, '.dart_tool/deputy/report.md'),
+        contains('lib/codec.dart (modified) (outside): undone'),
+      );
     });
 
     test('an agent that deletes a test file stops the run, exit 3', () async {

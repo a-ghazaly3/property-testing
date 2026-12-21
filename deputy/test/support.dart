@@ -451,3 +451,12 @@ class FakeTools {
     );
   }
 }
+
+/// `.dart_tool/deputy/report.json` in [dir], checked against its schema.
+Map<String, Object?> readReport(Directory dir) {
+  final json =
+      jsonDecode(readFile(dir, '.dart_tool/deputy/report.json')!)
+          as Map<String, Object?>;
+  expectMatchesSchema(json);
+  return json;
+}

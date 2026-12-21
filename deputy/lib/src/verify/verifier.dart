@@ -16,6 +16,7 @@ import 'diagnostics.dart';
 import 'fix_brief.dart';
 import 'lock.dart';
 import 'outcome.dart';
+import 'report.dart';
 import 'test_events.dart';
 import 'tools.dart';
 
@@ -109,19 +110,35 @@ class Verifier {
     VerifyOutcome outcome;
     try {
       outcome = await _loop();
-    } on GuardedRunException {
-      // B7 (report): write report.md and report.json from [agentRounds]
-      // here, so the guard's violations and the agent's cost are kept,
+    } on GuardedRunException catch (e) {
+      // Keep the guard's violations and the agent's cost in the report
       // before the error ends the run.
+      VerifyReport(
+        files: files,
+        agentRounds: agentRounds,
+        error: e,
+      ).write(package.root);
       rethrow;
     }
     outcome = await _applyLock(outcome);
     final lockError = outcome.lock.error();
     // B7 (triage): unless `!triage`, triage `outcome.failures` in one agent
     // call under `GuardPolicy.triage()`.
-    //
-    // B7 (report): write .dart_tool/deputy/report.md and report.json from
-    // `outcome` (spec §6.7).
+    final triaged = TriageSummary.skipped(
+      agent == null || agent is PrintAdapter
+          ? 'no agent'
+          : !triage
+          ? '--no-triage'
+          : 'nothing to triage',
+    );
+    VerifyReport(
+      files: files,
+      agentRounds: agentRounds,
+      outcome: outcome,
+      error: lockError,
+      triage: triaged,
+    ).write(package.root);
+    log('deputy: wrote the report: $reportMarkdown and $reportJson.');
     if (lockError != null) throw lockError;
     return outcome;
   }
