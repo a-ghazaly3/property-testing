@@ -126,3 +126,20 @@ jobs:
         working-directory: ${{ runner.temp }}/sheriff
       - run: dart test
         working-directory: ${{ runner.temp }}/sheriff
+
+  flutter-compat:
+    name: flutter-compat
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          # Its flutter_test pins test_api 0.7.10 (R3). Pinned, not `stable`,
+          # so a new Flutter release can't turn CI red on its own.
+          flutter-version: 3.41.9
+          channel: stable
+          cache: true
+      # A throwaway app with sheriff as a path dev-dependency: properties,
+      # stateful, failure reports, and SHERIFF_* as environment variables and
+      # --dart-define values under `flutter test` (ticket A4, D20).
+      - run: sheriff/tool/flutter_compat.sh "$RUNNER_TEMP/flutter_compat"

@@ -173,6 +173,14 @@ final class Exhaustive {
 
 ### 2.5 Stateful testing
 
+Flutter's `widgets.dart` (and `material.dart`) also exports an `Action`. A widget test file that
+names sheriff's `Action` imports Flutter with `hide Action` (D38):
+
+```dart
+import 'package:flutter/material.dart' hide Action;
+import 'package:sheriff/sheriff.dart';
+```
+
 ```dart
 abstract class Behaviour<M, S> {
   Harness<S> get harness;
@@ -499,7 +507,7 @@ the workspace's floor (D32).
 | vm | `dart test` in `sheriff`, `deputy` and `examples/cart` |
 | web | `dart test -p chrome` and `dart test -p chrome --compiler dart2wasm` in `sheriff`. Not required for v0.1 (D34): the job runs with `continue-on-error`, and branch protection doesn't require it. |
 | min-sdk | resolve, analyze and test `sheriff` with Dart 3.5.0, its lowest supported SDK (D30) |
-| flutter-compat | on Flutter 3.41.9, whose `flutter_test` pins `test_api` 0.7.10 (R3): create a throwaway app, add `sheriff` as a path dev-dependency, and run a property under `flutter test` (ticket A4) |
+| flutter-compat | on Flutter 3.41.9, whose `flutter_test` pins `test_api` 0.7.10 (R3), run `sheriff/tool/flutter_compat.sh` (ticket A4): it creates a throwaway app, adds `sheriff` as a path dev-dependency, and runs the tests in `sheriff/tool/flutter_compat/` under `flutter test`. It checks that passing properties, `stateful` and a widget test pass silently, that failing ones print a shrunk report and a reproduce string, and that `SHERIFF_SEED`, `SHERIFF_RUNS` and `SHERIFF_REPORT` reach sheriff as environment variables and as `--dart-define` values (§2.3), with the environment variable winning. Not a required check yet. |
 
 ## 6. deputy
 
