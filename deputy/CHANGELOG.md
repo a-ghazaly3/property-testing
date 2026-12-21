@@ -65,3 +65,16 @@
   without an agent, `pub get` doesn't enforce one. `--agent print` hands off
   to a plain `deputy verify`. Skipped tests are counted on their own, and
   `next` in `deputy.generate/1` is null when every test passed.
+- B7: the property lock. A property that fails with a counterexample is
+  locked in `deputy.lock` with a fingerprint of its tokens, its source, seed
+  and reproduce string. A locked property that changed, or is gone, fails
+  `verify` with `property.changed_after_failure` (exit 3). A locked property
+  that passes unchanged runs again with the seed of its failure, and its
+  entry is removed only when that passes too. `generate` and the compile-fix
+  rounds protect locked test files. `deputy approve <id>` shows the diff
+  since the property was locked and, on yes at an interactive terminal,
+  locks it again as it is now. `verify` writes `.dart_tool/deputy/report.md`
+  and `report.json` (`deputy.report/1`), also when a guard or lock violation
+  ends the run, and `deputy.verify/1` gains `lock`. Triage is deferred past
+  v0.1, and `--no-triage` is removed. New error codes
+  `property.changed_after_failure`, `lock.invalid` and `lock.unknown_id`.

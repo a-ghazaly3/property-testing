@@ -44,7 +44,7 @@ deputy/
     agents/                   AgentAdapter; claude, print, custom
     guard.dart                diff guard
     git.dart                  git work tree: status, ignored files, restore
-    verify/                   tool runs, test-event parsing, rounds, triage, report
+    verify/                   tool runs, test-event parsing, rounds, the property lock, report
     prove/                    stretch (stream C)
   doc/schema/                 one JSON Schema per command's --json output (§10.2)
   tool/embed_assets.dart      embeds the skill's references/api.md and patterns.md for the brief
@@ -510,7 +510,7 @@ deputy doctor
 deputy scan     <file|dir>...
 deputy brief    <file>              print the brief, for an agent already in a session
 deputy generate <file>...           [--agent <name>] [--rounds 3]
-deputy verify   [<test file>...]    [--agent <name>] [--rounds 3] [--no-triage]
+deputy verify   [<test file>...]    [--agent <name>] [--rounds 3]
 deputy approve  <id>                interactive terminal only (§10.2)
 deputy prove    <test file>...      (stretch)
 ```
@@ -793,8 +793,8 @@ report.
   (`GuardPolicy.compileFix(locked: …)`, paths normalised to `test/x_test.dart`). A change to a
   protected file is `guard.protected_file`.
 - **deputy's own files.** The rest of `.dart_tool/` is outside the guard, so an agent can plant a
-  link there. deputy writes its files under `.dart_tool/deputy/` (briefs; B6 and B7: the report
-  and the triage file) with `writeDeputyFile`: a link at the file itself is deleted first, and a
+  link there. deputy writes its files under `.dart_tool/deputy/` (briefs, the report, and, once
+  triage comes back, the triage file) with `writeDeputyFile`: a link at the file itself is deleted first, and a
   link on the way to it is `guard.link_planted` (exit 3), whose hint removes it.
 - **Outside the guard:** anything outside the package root, such as sibling packages in a
   workspace, path dependencies, and files outside the repository (but not the `.gitignore` and
@@ -826,9 +826,12 @@ loop
   on load or compile errors: send them to the agent, round++, retry
   stop when round > rounds (exit 2)
 check the property lock (exit 3 on a violation)
-triage every failed property in one agent call (unless --no-triage)
 write the report
 ```
+
+Triage, one agent call that classifies every failed property, is deferred past v0.1 (drop-order
+item 7, 2026-12-21). Its contract below stays for when it comes back. Until then the report lists
+each failed property as it failed, for a person to check.
 
 - **Test files.** Each argument is a test file or a directory, which stands for the `_test.dart`
   files under it (skipping hidden directories, `build/` and nested packages). Without arguments,
@@ -887,19 +890,30 @@ write the report
   load errors; the agent, the rounds used and allowed, each round's brief, run and guard report;
   the cost; and the command to run next. `deputy.generate/1` embeds the same fields as `verify`.
   `VerifyOutcome` in `deputy/lib/src/verify/outcome.dart` holds the same, with each property's
-  parsed record, for the lock, triage and the report (B7).
-- **Triage contract.** The agent writes `.dart_tool/deputy/triage.json`:
+  parsed record, for the lock and the report (B7). It also has `lock`: the entries in
+  `deputy.lock` after the run (`locked`: id, file, name, seed, reproduce string), the ids `added`
+  in this run, and those `cleared` (id, file, name).
+- **Triage contract (deferred past v0.1).** The agent writes `.dart_tool/deputy/triage.json`:
   `[{"testId", "property", "classification": "bug" | "wrong-property", "reason", "proposedEdit"}]`,
   where `proposedEdit` is a unified diff, or `null`.
   - A **bug** goes into the report with its counterexample and reproduce string.
   - A **wrong-property** classification shows the reason and the diff. When stdin is a terminal,
     deputy asks "Apply this change to the property? [y/N]". On yes, it applies the diff with
-    `git apply` and runs the file again. Without a terminal, the proposal stays pending in the
-    report.
-- **Report** (`.dart_tool/deputy/report.md` and `report.json`):
-  - per target: each property with its file and line, pattern, verdict and wording
-  - bugs, with counterexamples and reproduce strings
-  - pending proposals
+    `git apply` and runs the file again. The property is locked, and the person who said yes at
+    the terminal saw the same diff `approve` shows, so applying it counts as approving it: the
+    entry is locked again as the property now is (§10.2). Without a terminal, the proposal stays
+    pending in the report.
+- **Report** (`.dart_tool/deputy/report.md` and `report.json`, `deputy.report/1`, with a JSON
+  Schema in `deputy/doc/schema/report-1.schema.json`). verify writes it with `writeDeputyFile`
+  after every run that got past its checks, also when a guard violation in a compile-fix round
+  or a lock violation ends the run (then `status` is `error`, with the error):
+  - per test file: each property with its line, pattern (the record's kind), verdict and wording
+  - each failed property, with its counterexample (a stateful one's steps and step failure), seed,
+    lock id and reproduce string, to check as a bug in the code under test or a wrong property
+    (no classification until triage comes back), and the other failures (health checks, plain
+    tests)
+  - pending proposals, once triage comes back
+  - the property lock: entries locked, added, cleared and changed
   - guard violations
   - rounds used, and the agent's cost when the adapter reports it
 
@@ -1084,17 +1098,38 @@ Misuse errors in v0.1, each with its fix:
   - whether the skills are installed, and from the same sheriff version
   - the Lean toolchain, checked only when `proofs/` exists
 - **The property lock (D28):**
-  - When `verify` sees a property fail, it adds an entry to `deputy.lock` at the package root,
-    which is committed. The entry holds the test file, the property's description, and the
-    SHA-256 of the property's source as parsed by `analyzer`, ignoring formatting and comments.
-  - On a later run, a locked property whose fingerprint changed fails with
+  - When `verify` sees a property fail with a counterexample, it adds an entry to `deputy.lock`
+    at the package root, which is committed. The file is JSON (`"schema": "deputy.lock/1"`, then
+    `properties` by id). The id is the first 8 hex digits of the SHA-256 of the test file and the
+    property's full name (groups and description). The entry holds the test file, the full name,
+    the description, the kind, the seed and reproduce string of the failure, the source as
+    locked, and the fingerprint: the SHA-256 of the property's tokens as `analyzer` reads them,
+    so formatting and comments don't count.
+  - The fingerprint covers the property's call (`property`, `forAll1`–`forAll4`, `law1`–`law4`
+    or `stateful`, found by its groups and description, or by `root_line` when the description
+    isn't a plain string) and the top-level declarations in the same file that it uses, in
+    turn: a stateful property's `Behaviour` class, a helper generator. When the call can't be
+    found (a helper function declares the property), the fingerprint covers the whole test file
+    (`"scope": "file"`).
+  - A `deputy.lock` deputy can't read is `lock.invalid` (exit 3), whose hint restores it with
+    `git checkout -- deputy.lock`.
+  - On a later run, every entry is checked, whichever files ran. A locked property whose
+    fingerprint changed, or that is gone (removed, renamed, its file deleted), fails with
     `property.changed_after_failure` (exit 3). The hint says "a person must review the change and
     run `deputy approve <id>`".
   - `deputy approve <id>` shows the property's diff since it was locked and asks for confirmation.
-    It refuses to run without an interactive terminal, so an agent's shell can't approve its own
-    change.
-  - When a locked property passes with its fingerprint unchanged, the code was fixed, so `verify`
-    removes the entry by itself.
+    It refuses to run without an interactive terminal (stdin and stdout), and with `--json`, which
+    never prompts (`needs.terminal`, exit 64), so an agent's shell can't approve its own change.
+    An id not in the lock is `lock.unknown_id` (exit 64), whose hint lists the ids.
+  - On yes, a changed property is locked again as it is now: its fingerprint and source are
+    replaced, and the seed and reproduce string of its failure stay. Approving says the change is
+    right, not that the bug is fixed, so the entry stays until the property passes. A removed or
+    renamed property loses its entry. On no, nothing changes.
+  - When a locked property passes with its fingerprint unchanged, `verify` runs it once more,
+    alone (`--name '^<full name>$'`), with `SHERIFF_SEED` set to the seed of its failure. Only
+    when that passes too was the code fixed, and `verify` removes the entry by itself. When it
+    fails, the first pass was a lucky seed: the property counts as failed, and its entry stays.
+    The last entry removed deletes `deputy.lock`.
   - **Limits.** The lock is a tripwire that makes changes visible in review, not a security
     boundary. An agent that edits `deputy.lock` shows up in the diff. The brief and the skills
     forbid it, and in the first mode the guard undoes it.
@@ -1107,7 +1142,7 @@ sheriff, not deputy, because an app depends on sheriff, so one dependency carrie
 | Skill | Activates when | Covers |
 |---|---|---|
 | `sheriff-write-properties` | writing or fixing property tests in a project that depends on sheriff | the workflow, choosing a pattern, bounds and labels, behaviours, reading and replaying a failure, and the rules: never change a failed property, never edit `lib/`, never use `Random`. Exhaustive mode and laws join once A12 and A13 export them. |
-| `sheriff-use-deputy` | running deputy, or when asked to generate or check property tests | the agent-drives-deputy loop, the `--json` outputs and exit codes, and triage: report bugs, never change a failed property, ask the user to approve |
+| `sheriff-use-deputy` | running deputy, or when asked to generate or check property tests | the agent-drives-deputy loop, the `--json` outputs and exit codes, and failed properties: report them, never change a failed property, ask the user to approve |
 
 - Each `SKILL.md` stays under 300 lines (`package:skills` recommends under 500). Detail goes in
   `references/`:

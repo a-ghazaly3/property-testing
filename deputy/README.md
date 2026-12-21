@@ -27,8 +27,8 @@ Add `--git-ref <tag>` to pin a version. Make sure `~/.pub-cache/bin` is on
 | `deputy scan <file\|dir>...` | works | Suggests property patterns, and the strongest verdict each could reach, for each declaration |
 | `deputy brief <file>` | not implemented yet | Prints the brief, for an agent already in a session |
 | `deputy generate <file>... [--agent <name>] [--rounds <n>]` | works | Briefs an agent to write properties, undoes anything it changes outside `test/`, then verifies the tests it wrote |
-| `deputy verify [<test file>...] [--agent <name>] [--rounds <n>] [--no-triage]` | works, without the property lock, triage and the report files yet | Formats, analyzes and runs the property tests, and reports each property's result |
-| `deputy approve <id>` | not implemented yet; refuses without a terminal | A person approves a change to a failed property |
+| `deputy verify [<test file>...] [--agent <name>] [--rounds <n>]` | works; triage is deferred past v0.1 | Formats, analyzes and runs the property tests, checks the property lock, and writes the report |
+| `deputy approve <id>` | works, in an interactive terminal only | A person approves a change to a locked property |
 | `deputy prove <test file>...` | not yet available (stretch) | Proves the laws in a test file with Lean |
 
 `deputy <command> --help` shows each command's options and an example.
@@ -256,10 +256,45 @@ deputy verify test/sheriff/ --agent claude --rounds 2  # send compile errors to 
   running.
 - With `--json`, stdout gets a `deputy.verify/1` document: the files, the
   status, each test, the totals, the analysis or load errors, the agent's
-  rounds (brief, run, cost and what the guard allowed), and the command to
-  run next.
-- **Not yet:** the property lock (`deputy.lock`), triage of failed
-  properties, and `report.md` and `report.json` come next.
+  rounds (brief, run, cost and what the guard allowed), the lock (`locked`,
+  `added`, `cleared`), and the command to run next.
+
+### `deputy approve`
+
+```sh
+deputy approve 4232f132    # the id from a property.changed_after_failure error
+```
+
+Shows how a locked property changed since it failed, and asks "Approve this
+change to the property? [y/N]". It runs only with stdin and stdout on an
+interactive terminal, and never with `--json` (`needs.terminal`), so an
+agent's shell can't approve its own change. On yes, the property is locked
+again as it is now, keeping the seed and reproduce string of its failure:
+`verify` removes the entry once the property passes, also with that seed. A
+removed or renamed property loses its entry. Commit `deputy.lock` with the
+change.
+- **The property lock.** A property that finds a counterexample is locked
+  in `deputy.lock` at the package root, which you commit. Each entry has an
+  id, the test file and the property's full name, the SHA-256 of its tokens
+  (formatting and comments don't count; the top-level declarations in the
+  same file it uses, such as a stateful property's behaviour, do), its
+  source, and the seed and reproduce string of the failure. On a later run, a
+  locked property that changed, or was removed or renamed, fails with
+  `property.changed_after_failure` (exit 3): a person reviews the change and
+  runs `deputy approve <id>`. A locked property that passes unchanged runs
+  once more with `SHERIFF_SEED` set to the seed of its failure; only when it
+  passes again is its entry removed. If it fails, the first pass was luck,
+  and it counts as failed. Agents may never change `deputy.lock` or a test
+  file with a locked property: the guard undoes it.
+- **The report.** Every run writes `.dart_tool/deputy/report.md` and
+  `report.json` (`deputy.report/1`, with a JSON Schema), also when a guard
+  or lock violation ends it: each property per test file with its line,
+  pattern, verdict and wording; each failed property with its
+  counterexample (or steps and step failure), seed, lock id and reproduce
+  string, to check as a bug in the code or a wrong property; other failures;
+  the lock; guard violations; rounds and cost.
+- **Not in v0.1:** triage, where an agent classifies each failed property
+  as a bug or a wrong property, is deferred.
 
 ## Output
 
