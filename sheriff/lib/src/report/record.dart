@@ -28,7 +28,9 @@ String recordKind(String declarer) {
 ///
 /// [status] is `passed`, `failed`, or `healthCheck`. [verdict] and [wording]
 /// are set only when the property passed. [failure] is set only when it
-/// failed, and [healthCheck] only for a health check.
+/// failed, and [healthCheck] only for a health check. [statistics] is what
+/// `collect`, `classify` and `cover` recorded, empty when they recorded
+/// nothing.
 String sheriffRecord({
   required String property,
   required String kind,
@@ -41,6 +43,7 @@ String sheriffRecord({
   required String platform,
   Map<String, Object?>? failure,
   Map<String, Object?>? healthCheck,
+  Map<String, Object?>? statistics,
 }) {
   return 'SHERIFF/1 ${jsonEncode(<String, Object?>{
         'schema': 1,
@@ -57,11 +60,12 @@ String sheriffRecord({
           'exhaustive': null,
         },
         'failure': failure,
-        'statistics': <String, Object?>{
-          'collect': <String, Object?>{},
-          'classify': <String, Object?>{},
-          'cover': <Object?>[],
-        },
+        'statistics': statistics ??
+            <String, Object?>{
+              'collect': <String, Object?>{},
+              'classify': <String, Object?>{},
+              'cover': <Object?>[],
+            },
         'healthCheck': healthCheck,
       })}';
 }

@@ -548,12 +548,14 @@ final class ConcreteTestCase implements TestCase {
     _notes.add(message);
   }
 
-  // collect, classify and cover are recorded here, but nothing reports them
-  // yet, so they join the public TestCase later in ticket A10 (D33).
+  @override
+  void collect(Object? value, {String label = 'collect'}) {
+    _checkNotFinished();
+    _collected.add((label: label, value: value));
+  }
 
-  /// Counts [value] under [label] in the property's statistics.
-  void collect(Object? value, {String label = 'collect'}) =>
-      _collected.add((label: label, value: value));
+  // classify and cover are recorded here, but nothing reports them yet, so
+  // they join the public TestCase later in ticket A10 (D33).
 
   /// Counts whether [condition] held, under [label].
   void classify(bool condition, String label) =>

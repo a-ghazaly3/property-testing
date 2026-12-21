@@ -63,4 +63,18 @@ abstract interface class TestCase {
   /// t.note('sorted = $sorted');
   /// ```
   void note(String message);
+
+  /// Counts [value] under [label], to show how the generated cases are
+  /// spread.
+  ///
+  /// sheriff counts each distinct value, by its `toString()`, over the
+  /// valid cases. A passing property prints the counts only with
+  /// `Verbosity.verbose`, and the `SHERIFF/1` record carries them in
+  /// `statistics.collect`. Counting doesn't change which cases are drawn.
+  ///
+  /// ```dart
+  /// final xs = t.draw(lists(integers()), label: 'xs');
+  /// t.collect(xs.length, label: 'length');
+  /// ```
+  void collect(Object? value, {String label = 'collect'});
 }

@@ -480,6 +480,11 @@ To find a property in the user's code, deputy uses the `testStart` event's `root
 - `error` is the thrown value's `toString()`, with trailing whitespace removed. Counterexample
   values are `toString()` output. The reproduce string, not the JSON, is what replays a case.
   `statistics` stays empty until `collect`, `classify`, and `cover` record anything.
+- `statistics.collect` maps each `collect` label to how many valid cases collected each value,
+  keyed by the value's `toString()`: `{"length": {"0": 12, "1": 30}}`. Only valid cases count,
+  in every record the generate phase prints, so a failure's counts are those of the cases before
+  it. Replaying a reproduce string counts nothing. A verbose passing run prints one line per
+  label after the wording, values from most to least collected: `  length: 1 (30), 0 (12)`.
 
 ### 4.3 Wording (design §8.9)
 
