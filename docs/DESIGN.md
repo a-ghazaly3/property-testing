@@ -93,6 +93,7 @@ None of them offers exhaustive verdicts, or links a property test to a machine-c
   one exact version, and each `package:test` release pins its own, so a dependency on
   `package:test` may not resolve inside a Flutter app. `test_api`'s `scaffolding.dart` exports
   `test` and `group`, which is all `property` needs.
+  The `flutter-compat` CI job checks this on Flutter 3.41.9 (A4).
 - deputy is installed globally, not added to the app (D29). It depends on `analyzer`, whose
   version an app's own dependencies often pin.
 - `sheriff_flutter` has to be a separate package. `testWidgets` runs in a `FakeAsync` zone, and
@@ -811,7 +812,7 @@ awaiting sign-off.
 | D17 | v0.1 is a GitHub release. Nothing goes to pub.dev until the names are checked beyond pub.dev (§11). | agreed | `PLAN.md` |
 | D18 | Claude Code is the first built-in agent adapter, alongside `print` | agreed | §7.4 |
 | D19 | The agent writes files itself, only under `test/` (and `proofs/` for `deputy prove`). deputy checks the diff and rejects anything else. | agreed | §7.2, §8.3 |
-| D20 | `sheriff` depends on `test_api`, `matcher` and `meta`, not on `package:test`, so it resolves next to `flutter_test` | agreed | §2 |
+| D20 | `sheriff` depends on `test_api`, `matcher` and `meta`, not on `package:test`, so it resolves next to `flutter_test`. **Checked on Flutter 3.41.9 (A4, 2026-12-21):** sheriff's ranges resolve unchanged in a new app, to `test_api` 0.7.10, `matcher` 0.12.19 and `meta` 1.17.0. A path dependency on the sheriff directory works with no copy, because pub ignores `resolution: workspace` in a dependency. Under `flutter test`, `property`, `forAll`, `stateful` and `testWidgets` run side by side, failures shrink and print a reproduce string, and `SHERIFF_SEED`, `SHERIFF_RUNS` and `SHERIFF_REPORT` reach sheriff as environment variables and as `--dart-define` values, with the environment variable winning. The `flutter-compat` CI job keeps checking it (`sheriff/tool/flutter_compat.sh`). | agreed | §2, `SPEC.md` §5 |
 | D21 | With `SHERIFF_REPORT=json`, each property prints one `SHERIFF/1` JSON record. deputy reads them from `dart test --reporter json`. sheriff writes no files, so the report works without `dart:io`. | agreed | §4, `SPEC.md` §4.2 |
 | D22 | The exhaust phase walks the choice tree depth-first, simplest value first, and shrinks the first failure it finds | agreed | §3.5, `SPEC.md` §3.6 |
 | D23 | In the exhaust phase, a bounded integer draw with more than 64 values is enumerated as its representative set (`min`, `min + 1`, -1, 0, 1, `max - 1`, `max`, those inside the range). The report names the set. It isn't configurable in v0.1. | agreed | §3.5, `SPEC.md` §3.6 |
@@ -840,6 +841,11 @@ awaiting sign-off.
   omit generators (`law((Cart c, Promo p) => ...)`). Or do deputy and codegen cover that need?
 - **Expected exceptions in laws:** how does a law say "these inputs throw `ArgumentError`"? Options
   include a `throws(...)` condition, or a separate `lawThrows`.
+- **`Action` and Flutter's `Action`:** `package:flutter/widgets.dart` (and so `material.dart`)
+  exports a class named `Action`. A widget test file that imports it and sheriff can't name
+  sheriff's `Action` (the type of `Behaviour.actions`) until it adds `hide Action` to the Flutter
+  import (found by A4). Should v0.1 document the `hide`, or rename sheriff's type (for example
+  `StepAction`) while nothing is published? The `action(...)` function doesn't clash.
 - **Law subset for v1:** exactly which expressions §8.1 allows at first, e.g. whether local
   functions or loops over collections are in.
 

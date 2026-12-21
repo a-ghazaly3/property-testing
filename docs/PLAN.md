@@ -104,7 +104,7 @@ reviewer checks.
 | A1 | Rename the packages, add `examples/cart` to the workspace, CI (spec §1, §5), and set sheriff's SDK floor to `^3.5.0` (D30) | none | CI is green, including the min-sdk job. The rules job fails on a planted `dart:io` import. | Thu |
 | A2 | Public API stubs with dartdoc (spec §2) | A1 | `dart analyze --fatal-infos` is clean with `public_member_api_docs` on, and every name in spec §2 exists | Thu |
 | A3 | PRNG (spec §3.1) | A1 | The golden vectors match on VM, Chrome and wasm | Thu |
-| A4 | Dependency smoke test in a throwaway Flutter app on Flutter 3.41.9, kept as the flutter-compat CI job (spec §5; risks R3, R8) | A2 | One property runs under `flutter test`, and the env var and `--dart-define` both reach sheriff. D20 records the outcome. | Thu |
+| A4 | Dependency smoke test in a throwaway Flutter app on Flutter 3.41.9, kept as the flutter-compat CI job (spec §5; risks R3, R8) | A2 | One property runs under `flutter test`, and the env var and `--dart-define` both reach sheriff. D20 records the outcome. **Done 2026-12-21** (`sheriff/tool/flutter_compat.sh`). | Thu |
 | A5 | Choices, `TestCase`, spans, replay, overrun, and edge bias for integer and float draws (spec §3.2, §3.3) | A3 | Unit tests cover clamping on replay, the simplest-value fill and overrun. Over many seeded draws, every edge value in range appears. A seed gives the same choices on VM, Chrome and wasm. | Fri |
 | A6 | Generators and collection sizing (spec §2.4, §3.2). Integer and float edge bias comes from A5's choices. | A5 | Per generator: bounds respected, simplest value correct, `bounds` text correct | Fri |
 | A7 | `property`, `forAll1`–`forAll4`, `Settings`, env overrides, reproduce phase, human report (spec §2.1, §2.3, §3.3, §4.1) | A6 | A planted failing property fails with the spec §4.1 output. Passing properties print nothing. Long values and step lists are cut (spec §10.1). | Fri–Sat |
@@ -188,6 +188,11 @@ and night (R11), so the schedule moves:
 - **Next in the two slots:** B8 after B7, then B11, B12 and A4. A10, A16 and A17 follow. If they
   fall behind, `cover` and `classify` from A10 are next in the drop order.
 
+**Status, 2026-12-21 afternoon:** A4 is done (branch `a4-flutter-compat`). sheriff resolves next to
+`flutter_test` on Flutter 3.41.9 without changes, and D20 records the outcome. The flutter-compat
+job isn't a required check until it's added to branch protection. A4 found one clash: Flutter's
+`Action` and sheriff's `Action` (design §11).
+
 - **CP1, Sat 19 evening.** A1 to A9 are merged. `property` finds and shrinks a planted bug on the
   VM, and the reproduce string replays it.
 - **CP2, Mon 21 evening.** A11 and B8 are merged, and the engine freezes except stretch tickets and
@@ -217,13 +222,13 @@ doesn't require it (D34).
 |---|---|---|
 | R1 | Stream A is the critical path and has little slack. The shrinker and stateful testing are the parts most likely to overrun. | Follow Hypothesis's design, and its minimal reimplementation minithesis, instead of inventing one. Use the drop order. |
 | R2 | dart2js ints are exact only to ±2^53. | Unbounded draws stay within ±2^53 on JS, and the report records the platform (D35, spec §3.2). v0.1 doesn't require web (D34). |
-| R3 | `flutter_test` pins `test_api` to one exact version: 0.7.10 in Flutter 3.41.9. Each `package:test` release pins its own, and `test_api`'s README says it isn't meant for direct use yet. | Both options resolve for Flutter 3.41.9: `test_api: '>=0.7.0 <0.8.0'` directly (D20), or `test: '>=1.25.0 <2.0.0'`, which picks `test` 1.30.0 (it pins 0.7.10). A4 runs the check on Flutter 3.41.9 and keeps it in CI. |
+| R3 | `flutter_test` pins `test_api` to one exact version: 0.7.10 in Flutter 3.41.9. Each `package:test` release pins its own, and `test_api`'s README says it isn't meant for direct use yet. | Both options resolve for Flutter 3.41.9: `test_api: '>=0.7.0 <0.8.0'` directly (D20), or `test: '>=1.25.0 <2.0.0'`, which picks `test` 1.30.0 (it pins 0.7.10). A4 ran the check on Flutter 3.41.9: sheriff's direct `test_api` range resolves to 0.7.10 with no change (D20), and the flutter-compat job keeps it in CI. |
 | R4 | Agents may not write Lean proofs reliably. | A spike on 2026-12-17 proved the demo law and a second + law with `grind`, with no banned tactic, in under a second. `*`, `~/` and `%` are untested. Stream C stays a stretch with a cut line (CP2). |
 | R12 | The gate as first written could be fooled: an agent file using `set_option debug.skipKernelTC` with `run_cmd` added a false theorem that passed every check (spike, 2026-12-17). | Fixed in spec §7: `leanchecker` from a clean build, and a longer banned list that includes metaprogramming. C4's tests include the exploit. |
 | R5 | ~~The target app isn't named yet.~~ **Closed 2026-12-18:** B9 waits until after the package (D31). Naming the app is no longer on the v0.1 critical path. | Pick the app when packaging the trial after freeze. |
 | R6 | About 40 PRs, and the user reviews and merges every one. | One ticket per PR. CI green and a review agent's pass before the user is asked. PRs that unblock other tickets are flagged first. |
 | R7 | The deadline falls on Christmas Eve. | Code freeze at noon on Thursday. The modular cut (D31) leaves room after freeze for exhaust, laws, proofs and the app trial. |
-| R8 | ~~`flutter test` may not pass environment variables through to the test process.~~ **Closed 2026-12-17:** a spike showed both environment variables and `--dart-define` reach the test under `flutter test`. Under `dart test`, only environment variables do, as spec §2.3 says. | A4 keeps checking it in CI. |
+| R8 | ~~`flutter test` may not pass environment variables through to the test process.~~ **Closed 2026-12-17:** a spike showed both environment variables and `--dart-define` reach the test under `flutter test`. Under `dart test`, only environment variables do, as spec §2.3 says. The flutter-compat job keeps checking it in CI (A4). |
 | R9 | ~~`dart run skills@ get` may not find skills in a git dev-dependency.~~ **Closed 2026-12-17:** a spike installed skills from both a git and a path dev-dependency. | No fallback needed (spec §10.3). |
 | R10 | The agent trial could fail too late to fix. | A first trial runs Monday with the draft skills, which leaves two days for fixes. |
 | R11 | Claude API rate limits. On 2026-12-16 three agents at once hit the limit and all stopped. A weekly limit could run out before the deadline. | At most two agents at a time. Tickets sized to finish in one run. A stopped ticket resumes from its worktree. If the limit keeps biting, the drop order applies early. |
