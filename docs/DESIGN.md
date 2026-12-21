@@ -830,6 +830,7 @@ awaiting sign-off.
 | D35 | Unbounded integer draws stay within ±2^53 on JS, the range a dart2js int holds exactly. Native Dart (the VM, and AOT on Android and iOS) and wasm draw the full 64-bit range. The report records the platform. Proofs model native 64-bit ints, so a proven verdict covers the VM, Android and iOS, and covers JS only when the proof also shows values stay within ±2^53 (§8.5). | agreed | `SPEC.md` §3.2 |
 | D36 | Each stateful case draws a weight for every action once, from the case's own PRNG, and the generate phase picks enabled actions by those weights. Only the chosen action index is recorded, so replay, shrinking and reproduce strings don't depend on the weights, the same way `sampled` and `oneOf` use weights. Without them, the counter bug in `examples/cart` turned up in about 1 of 200 runs; with them, in 200 of 200. This is not swarm testing (A15): a low weight still lets a rare action such as `reset` run, while swarm testing turns actions off entirely. | proposed | §5 |
 | D37 | A locked property's entry clears only when the unchanged property passes and also passes when run again alone with `SHERIFF_SEED` set to the seed of its failure, so a lucky seed can't hide a weak fix. `deputy approve` locks a changed property again as it now is, keeping that seed, rather than clearing it: approving says the change is right, not that the bug is fixed. The fingerprint covers the property's call and the top-level declarations in its file that it uses, so a stateful property's behaviour is locked too. Triage is deferred past v0.1 (drop-order item 7); when it comes back, applying a proposal at the terminal counts as approving it. | proposed | `SPEC.md` §6.7, §10.2 |
+| D38 | sheriff keeps the name `Action` for v0.1. `package:flutter/widgets.dart` (and so `material.dart`) also exports an `Action`, so a widget test file that names sheriff's `Action` (the type of `Behaviour.actions`) imports Flutter with `hide Action`. The API sheet and the skills show that import. The `action(...)` function doesn't clash. Renaming the type stays possible until sheriff is first published (D17). Found by A4. | agreed | `SPEC.md` §2.5, §10.3 |
 
 ## 11. Open questions
 
@@ -841,11 +842,6 @@ awaiting sign-off.
   omit generators (`law((Cart c, Promo p) => ...)`). Or do deputy and codegen cover that need?
 - **Expected exceptions in laws:** how does a law say "these inputs throw `ArgumentError`"? Options
   include a `throws(...)` condition, or a separate `lawThrows`.
-- **`Action` and Flutter's `Action`:** `package:flutter/widgets.dart` (and so `material.dart`)
-  exports a class named `Action`. A widget test file that imports it and sheriff can't name
-  sheriff's `Action` (the type of `Behaviour.actions`) until it adds `hide Action` to the Flutter
-  import (found by A4). Should v0.1 document the `hide`, or rename sheriff's type (for example
-  `StepAction`) while nothing is published? The `action(...)` function doesn't clash.
 - **Law subset for v1:** exactly which expressions §8.1 allows at first, e.g. whether local
   functions or loops over collections are in.
 

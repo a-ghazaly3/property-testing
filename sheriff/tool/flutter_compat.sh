@@ -24,7 +24,13 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 sheriff="$(dirname "$here")"
-work="${1:-$(mktemp -d)}"
+if [[ $# -ge 1 ]]; then
+  work="$1"
+else
+  # Only a directory this script made is deleted afterwards.
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+fi
 app="$work/sheriff_compat"
 out="$work/out.txt"
 mkdir -p "$work"
@@ -57,6 +63,11 @@ expect_output() {
   grep -qF -- "$1" "$out" || fail "$2: output lacks: $1"
 }
 
+# A whole line, so `x = 100` doesn't also match `x = 1000`.
+expect_line() {
+  grep -qxF -- "$1" "$out" || fail "$2: output lacks the line: $1"
+}
+
 expect_no_output() {
   if grep -qF -- "$1" "$out"; then fail "$2: output has: $1"; fi
 }
@@ -87,11 +98,11 @@ log "failing properties report a shrunk case and a reproduce string"
 run_test --reporter expanded test/failing_test.dart
 expect_status 1 "failing tests"
 expect_output "Some tests failed." "failing tests"
-expect_output "  x = 100" "forAll1 shrink"
+expect_line "    x = 100" "forAll1 shrink"
 expect_output "Reproduce: add reproduce: 'sheriff1:" "forAll1 reproduce string"
 expect_output "to forAll1('every int is below 100')" "forAll1 reproduce string"
-expect_output "  12. reset()" "stateful shrink"
-expect_output "  invariant 'value matches model' failed after step 12" \
+expect_line "    12. reset()" "stateful shrink"
+expect_line "    invariant 'value matches model' failed after step 12" \
   "stateful shrink"
 expect_output "to stateful('counter with a buggy reset')" \
   "stateful reproduce string"

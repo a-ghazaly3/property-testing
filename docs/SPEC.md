@@ -173,6 +173,14 @@ final class Exhaustive {
 
 ### 2.5 Stateful testing
 
+Flutter's `widgets.dart` (and `material.dart`) also exports an `Action`. A widget test file that
+names sheriff's `Action` imports Flutter with `hide Action` (D38):
+
+```dart
+import 'package:flutter/material.dart' hide Action;
+import 'package:sheriff/sheriff.dart';
+```
+
 ```dart
 abstract class Behaviour<M, S> {
   Harness<S> get harness;
