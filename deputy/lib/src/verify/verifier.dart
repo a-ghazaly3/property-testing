@@ -130,6 +130,16 @@ class Verifier {
   Future<VerifyOutcome> _loop() async {
     var round = 0;
     while (true) {
+      if (git != null) {
+        // The guard undid what an agent changed outside test/ (generate's
+        // agent, or the last round's); check that nothing else is left
+        // before using the package again.
+        await requireCleanWorkTree(processes, package.root, rerun: rerun);
+      }
+      // pub get first: in a fresh clone the analyzer can't resolve
+      // `package:test` without it, and after an agent round it rebuilds
+      // package_config.json from the lock file.
+      await tools.prepare();
       await tools.format(files);
       final diagnostics = await tools.analyze(files);
       if (diagnostics.isNotEmpty) {
@@ -148,12 +158,6 @@ class Verifier {
         );
       }
 
-      if (git != null) {
-        // The guard undid what the agent changed outside test/; check that
-        // nothing else is left before running the tests.
-        await requireCleanWorkTree(processes, package.root, rerun: rerun);
-      }
-      await tools.prepare();
       log('deputy: running ${_count(files.length, 'test file')}.');
       final report = await tools.test(files, rerun: rerun);
       if (report.loadErrors.isNotEmpty) {

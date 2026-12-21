@@ -176,10 +176,11 @@ String? verifyNext(VerifyOutcome outcome, {required String rerun}) {
       'Next: give your agent the brief at $handedOff, or fix the errors '
           'yourself, then check the tests with `$rerun`.',
     VerifyStatus.compileErrors => 'Next: fix the errors, then `$rerun`.',
-    VerifyStatus.failed =>
+    VerifyStatus.failed when outcome.failures.any((t) => t.isProperty) =>
       'Each failed property is a bug in the code under test or a wrong '
           'property. Don\'t change a failed property to make it pass. Fix '
           'the code, then `$rerun`.',
+    VerifyStatus.failed => 'Next: fix what failed, then `$rerun`.',
   };
 }
 

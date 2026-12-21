@@ -74,7 +74,7 @@ void main() {
       expect(tests.last['property'], isNull);
     });
 
-    test('runs format, analyze, pub get and the tests, each with a '
+    test('runs pub get, format, analyze and the tests, each with a '
         'timeout', () async {
       final dir = package(dartPubspec);
       writeFiles(dir, {'test/sheriff/passing_test.dart': _testFile});
@@ -82,9 +82,10 @@ void main() {
       await deputy(['verify'], directory: dir.path, processes: tools.runner);
 
       expect(tools.runner.calls.map((c) => c.command.join(' ')), [
+        // pub get comes first, so a fresh clone's analysis resolves.
+        'dart pub get',
         'dart format test/sheriff/passing_test.dart',
         'dart analyze --format=machine test/sheriff/passing_test.dart',
-        'dart pub get',
         'dart test --reporter json test/sheriff/passing_test.dart',
       ]);
       expect(tools.runner.calls.map((c) => c.timeout), everyElement(isNotNull));
@@ -360,10 +361,10 @@ void main() {
       );
 
       expect(tools.runner.calls.map((c) => c.command.join(' ')), [
+        'flutter pub get',
         'dart format test/sheriff/a_test.dart test/sheriff/b_test.dart',
         'flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings '
             'test/sheriff/a_test.dart test/sheriff/b_test.dart',
-        'flutter pub get',
         'flutter test --no-pub --reporter json '
             '--dart-define=SHERIFF_REPORT=json test/sheriff/a_test.dart '
             'test/sheriff/b_test.dart',

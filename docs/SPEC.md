@@ -819,6 +819,7 @@ person, CI, or an agent working in its own session (§10.2). With `--agent`, it 
 ```
 round = 0
 loop
+  clean .dart_tool and run pub get (see "A clean test run")
   format the test files
   analyze the test files (--format=machine); on errors: send them to the agent, round++, retry
   run the tests with --reporter json and SHERIFF_REPORT=json
@@ -847,7 +848,8 @@ write the report
   stops the run with `guard.test_deleted` (exit 3). `--agent print` writes the first brief and
   stops (exit 2); its next step is a plain `deputy verify`.
   `generate` runs this loop, with its agent and `rounds`, on the test files its agents wrote.
-- **A clean test run.** Before each test run, with `--agent` or without, verify deletes
+- **A clean test run.** At the start of each round, before the analyzer (which can't resolve
+  `package:test` in a fresh clone without `pub get`), with `--agent` or without, verify deletes
   `.dart_tool/pub/` (it holds the snapshot `dart test` runs from) and `.dart_tool/test/` (compiled
   tests). In a pub workspace member (`resolution: workspace`) it also deletes
   `.dart_tool/pub/bin/` at the workspace root, the nearest directory above whose `pubspec.yaml`
