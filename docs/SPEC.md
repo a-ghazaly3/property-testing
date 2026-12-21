@@ -331,6 +331,12 @@ sealed class Choice { }  // IntegerChoice(min, max, value, unbounded)
 | too large | more than 10% of cases overrun | the label of the largest draw, skipping stateful `step` spans; for a stateful property, also `Settings(maxSteps: …)` with half the steps |
 | unbounded (exhaust only) | a draw with no bounds is reached | the label, and the bound to add, e.g. "label `xs`: give `maxLength` to enable exhaustive mode" |
 
+A set or map rejects its case when 3 draws in a row give an element or key it already holds. When
+the filter check blames one, and its element or key generator can produce fewer distinct values
+than its `minLength` or `maxLength` allows, the message says how many, and gives the call with the
+`maxLength` that fits, e.g. `maps(keys, values, maxLength: 3)` for three keys. Otherwise it gives
+the length the set or map had reached.
+
 Health checks throw `HealthCheckFailure`. "Too slow" waits for v0.2.
 
 ### 3.5 Shrinker (design §3.4)

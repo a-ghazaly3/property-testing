@@ -58,6 +58,73 @@ void main() {
       expect(message, contains('Most were rejected by `.where` on `m` ('));
     });
 
+    test('a map with more entries than distinct keys says to bound it',
+        () async {
+      // Spec §3.4. Three keys and no maxLength: once a map wants a fourth
+      // entry, every key it draws is one it holds.
+      expect(
+        await _health((t) {
+          for (var i = 0; i < 10; i++) {
+            t.draw(maps(sampled(['a', 'b', 'c']), integers()), label: 'stock');
+          }
+        }),
+        'Too many cases were rejected: 51 rejected, 2 valid.\n'
+        'Most were rejected by `maps` on `stock` (51 of 51).\n'
+        'Its keys can take only 3 distinct values, but it has no maxLength. '
+        'Past 3 entries, it keeps drawing keys it already holds, and the '
+        'case is rejected. Bound its length by the keys:\n'
+        '    maps(keys, values, maxLength: 3)',
+      );
+    });
+
+    test('a set with a maxLength past its distinct elements gives the bound',
+        () async {
+      expect(
+        await _health((t) {
+          for (var i = 0; i < 10; i++) {
+            t.draw(sets(integers(min: 0, max: 1), minLength: 1, maxLength: 9),
+                label: 'ids');
+          }
+        }),
+        'Too many cases were rejected: 51 rejected, 1 valid.\n'
+        'Most were rejected by `sets` on `ids` (51 of 51).\n'
+        'Its elements can take only 2 distinct values, but maxLength is 9. '
+        'Past 2 elements, it keeps drawing elements it already holds, and '
+        'the case is rejected. Bound its length by the elements:\n'
+        '    sets(of, minLength: 1, maxLength: 2)',
+      );
+    });
+
+    test('a set whose minLength exceeds its distinct elements says so',
+        () async {
+      expect(
+        await _health((t) {
+          t.draw(sets(booleans(), minLength: 3), label: 'flags');
+        }),
+        'Too many cases were rejected: 51 rejected, 0 valid.\n'
+        'Most were rejected by `sets` on `flags` (51 of 51).\n'
+        'Its elements can take only 2 distinct values, but minLength is 3, '
+        'so every case is rejected. Make the length fit the elements:\n'
+        '    sets(of, minLength: 2, maxLength: 2)',
+      );
+    });
+
+    test('a set of elements sheriff cannot count gives the length it reached',
+        () async {
+      expect(
+        await _health((t) {
+          t.draw(sets(strings(alphabet: 'ab', maxLength: 1), minLength: 4),
+              label: 'words');
+        }),
+        'Too many cases were rejected: 51 rejected, 0 valid.\n'
+        'Most were rejected by `sets` on `words` (51 of 51).\n'
+        'It drew an element it already held 3 times in a row, at 3 elements, '
+        'and the case was rejected. Give the elements more distinct values, '
+        'or bound its length:\n'
+        '    sets(of, minLength: 3, maxLength: 3)',
+      );
+    });
+
     test('too many cases that overrun names the largest draw', () async {
       expect(
         await _health((t) {

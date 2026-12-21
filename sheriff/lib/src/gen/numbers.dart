@@ -1,5 +1,6 @@
 import '../core/case.dart';
 import '../core/test_case.dart';
+import 'distinct.dart';
 import 'generator.dart';
 import 'misuse.dart';
 
@@ -85,7 +86,7 @@ Generator<double> doubles({
   return _Doubles(min, max, nan, infinity);
 }
 
-final class _Integers extends Generator<int> {
+final class _Integers extends Generator<int> implements CountsValues {
   const _Integers(this.min, this.max);
 
   final int? min;
@@ -101,6 +102,16 @@ final class _Integers extends Generator<int> {
   }
 
   @override
+  int? get distinctValues {
+    final low = min;
+    final high = max;
+    if (low == null || high == null) return null;
+    // high - low wraps past 2^63 - 1, and then reads as negative.
+    final span = high - low;
+    return span < 0 || span >= manyValues ? null : span + 1;
+  }
+
+  @override
   String get bounds {
     if (min != null && max != null) return 'integers $min–$max';
     if (min != null) return 'integers from $min';
@@ -109,11 +120,14 @@ final class _Integers extends Generator<int> {
   }
 }
 
-final class _Booleans extends Generator<bool> {
+final class _Booleans extends Generator<bool> implements CountsValues {
   const _Booleans();
 
   @override
   bool generate(TestCase t) => ConcreteTestCase.of(t).drawBoolean();
+
+  @override
+  int get distinctValues => 2;
 
   @override
   String get bounds => 'booleans';

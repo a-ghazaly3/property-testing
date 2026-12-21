@@ -1,6 +1,7 @@
 import 'package:sheriff/sheriff.dart';
 import 'package:sheriff/src/core/case.dart';
 import 'package:sheriff/src/core/choice.dart';
+import 'package:sheriff/src/gen/distinct.dart';
 import 'package:sheriff/src/gen/text.dart';
 import 'package:sheriff/src/random/prng.dart';
 import 'package:test/test.dart';
@@ -295,6 +296,28 @@ void main() {
       expect(emoji.length, 2);
       expect(defaultAlphabet, hasLength(99));
     });
+  });
+
+  test('finite generators count their distinct values', () {
+    expect(distinctValuesOf(integers(min: -2, max: 2)), 5);
+    expect(distinctValuesOf(integers(min: 0)), isNull);
+    // The whole int range wraps when counted on the VM, and must not read
+    // as 0.
+    expect(
+      distinctValuesOf(integers(min: minDrawableInt, max: maxDrawableInt)),
+      isNull,
+    );
+    expect(distinctValuesOf(integers(min: 0, max: manyValues)), isNull);
+    expect(distinctValuesOf(booleans()), 2);
+    expect(distinctValuesOf(just(1)), 1);
+    expect(distinctValuesOf(sampled([1, 1, 2])), 2);
+    expect(distinctValuesOf(enums(Promo.values)), 3);
+    expect(distinctValuesOf(characters(alphabet: 'aab')), 2);
+    expect(distinctValuesOf(oneOf([just(1), booleans().map((b) => 2)])), 3);
+    expect(distinctValuesOf(nullable(booleans())), 3);
+    expect(distinctValuesOf(booleans().where((b) => b)), 2);
+    expect(distinctValuesOf(oneOf([just(1), integers()])), isNull);
+    expect(distinctValuesOf(strings(maxLength: 1)), isNull);
   });
 
   group('misuse', () {

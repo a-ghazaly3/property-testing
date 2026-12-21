@@ -4,6 +4,7 @@ import '../core/case.dart';
 import '../core/rejection.dart';
 import '../core/test_case.dart';
 import 'composite.dart';
+import 'distinct.dart';
 
 /// A description of how to draw a value of type [T].
 ///
@@ -74,7 +75,7 @@ abstract class Generator<T> {
   Generator<T> where(bool Function(T value) test) => _Where(this, test);
 }
 
-final class _Mapped<T, R> extends Generator<R> {
+final class _Mapped<T, R> extends Generator<R> implements CountsValues {
   _Mapped(this._source, this._convert);
 
   final Generator<T> _source;
@@ -85,6 +86,10 @@ final class _Mapped<T, R> extends Generator<R> {
 
   @override
   String get bounds => _source.bounds;
+
+  // A map can merge values, never split them.
+  @override
+  int? get distinctValues => distinctValuesOf(_source);
 }
 
 final class _FlatMapped<T, R> extends Generator<R> {
@@ -100,7 +105,7 @@ final class _FlatMapped<T, R> extends Generator<R> {
   String get bounds => 'flatMap(${_source.bounds})';
 }
 
-final class _Where<T> extends Generator<T> {
+final class _Where<T> extends Generator<T> implements CountsValues {
   _Where(this._source, this._test);
 
   final Generator<T> _source;
@@ -118,4 +123,7 @@ final class _Where<T> extends Generator<T> {
 
   @override
   String get bounds => _source.bounds;
+
+  @override
+  int? get distinctValues => distinctValuesOf(_source);
 }
