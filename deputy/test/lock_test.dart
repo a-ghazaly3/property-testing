@@ -17,7 +17,8 @@ void main() {
         codec,
         name: 'encode and decode decode undoes encode',
       )!;
-      expect(found.source, startsWith('forAll1(\n'));
+      expect(found.source, startsWith("import 'package:cart/codec.dart';"));
+      expect(found.source, contains('\n\nforAll1(\n'));
       expect(found.source, endsWith(')'));
       expect(found.wholeFile, isFalse);
       expect(found.fingerprint, hasLength(64));
@@ -32,7 +33,7 @@ void main() {
       const name = 'encode and decode decode undoes encode';
       expect(findProperty(interpolated, name: name), isNull);
       final found = findProperty(interpolated, name: name, line: 10)!;
-      expect(found.source, startsWith('forAll1('));
+      expect(found.source, contains('forAll1('));
       // A plain name that differs is another property, whatever the line.
       expect(findProperty(codec, name: 'something else', line: 10), isNull);
     });
@@ -145,7 +146,7 @@ void main() {
       expect(codec['seed'], '00000396');
       expect(codec['reproduce'], 'sheriff1:AgABAQ');
       expect(codec['scope'], 'property');
-      expect(codec['source'], startsWith('forAll1('));
+      expect(codec['source'], contains('forAll1('));
       final json = run.json['lock']! as Map<String, Object?>;
       expect(json['added'], hasLength(4));
       expect(json['locked'], hasLength(4));
@@ -203,6 +204,26 @@ void main() {
       final run = await _verify(dir, [('failing', 1)]);
       expect(run.exitCode, 3, reason: run.stderr);
       expect(run.error['code'], 'property.changed_after_failure');
+    });
+
+    test('a swapped import, or a library @Skip, in a locked file exits '
+        '3', () async {
+      for (final change in [
+        (String s) => s.replaceFirst(
+          "import 'package:cart/codec.dart';",
+          "import 'fake_codec.dart';",
+        ),
+        (String s) => "@Skip('later')\nlibrary;\n\n$s",
+      ]) {
+        final dir = _cart();
+        await _verify(dir, [('failing', 1)]);
+        writeFiles(dir, {
+          'properties/codec_test.dart': change(_fixture('codec')),
+        });
+        final run = await _verify(dir, [('failing', 1)]);
+        expect(run.exitCode, 3, reason: run.stderr);
+        expect(run.error['code'], 'property.changed_after_failure');
+      }
     });
 
     test('a reformatted locked property is not a change', () async {

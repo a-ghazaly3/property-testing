@@ -337,9 +337,28 @@ PropertySource _sourceOf(CompilationUnit unit, String content, AstNode call) {
     ...used.toList()..sort((a, b) => a.offset.compareTo(b.offset)),
     call,
   ];
+  // The file's directives decide what every name means (an import swapped
+  // for a fake), and library annotations such as `@Skip` decide whether
+  // the property runs at all.
+  final directives = [
+    for (final d in unit.directives) ...[
+      for (final a in d.metadata) _tokens(a.beginToken, a.endToken),
+      _tokens(d.firstTokenAfterCommentAndMetadata, d.endToken),
+    ],
+  ];
   return PropertySource._(
-    nodes.map((n) => content.substring(n.offset, n.end)).join('\n\n'),
-    _hash([for (final n in nodes) _tokens(n.beginToken, n.endToken)]),
+    [
+      if (unit.directives.isNotEmpty)
+        content.substring(
+          unit.directives.first.offset,
+          unit.directives.last.end,
+        ),
+      for (final n in nodes) content.substring(n.offset, n.end),
+    ].join('\n\n'),
+    _hash([
+      ...directives,
+      for (final n in nodes) _tokens(n.beginToken, n.endToken),
+    ]),
     wholeFile: false,
   );
 }
