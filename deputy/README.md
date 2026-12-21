@@ -213,13 +213,16 @@ deputy verify test/sheriff/ --agent claude --rounds 2  # send compile errors to 
   --reporter json` with `SHERIFF_REPORT=json`, so each property prints one
   `SHERIFF/1` record. A Flutter package gets `flutter analyze` and `flutter
   test --dart-define=SHERIFF_REPORT=json` instead.
-- **Exit codes:** 0 when every test passed, 1 when a test failed, and 2 when
-  the tests don't compile or load. A test file that fails to load (a compile
-  error, or a `main` that throws) makes `dart test` exit with 1 like a failed
-  test; deputy tells them apart from the test events, and reports it as a
-  load error, never as a failure. 2 wins over 1: when one file fails to load
-  and a test in another fails, verify exits with 2 and still lists the
-  failure.
+- **Exit codes:** 0 when every test passed, 1 when a test failed, 2 when
+  the tests don't compile or load, and 3 when a locked property changed
+  since it failed (or an agent broke the guard in a compile-fix round). A
+  test file that fails to load (a compile error, or a `main` that throws)
+  makes `dart test` exit with 1 like a failed test; deputy tells them apart
+  from the test events, and reports it as a load error, never as a failure.
+  3 wins over 2, and 2 over 1: when one file fails to load and a test in
+  another fails, verify exits with 2 and still lists the failure; when a
+  locked property changed as well, it exits with 3, and the report still
+  lists both.
 - **Each test** is listed with its file and line (where the property is
   declared, not inside sheriff), its status, and for a property its verdict
   and wording, or its counterexample (labels and values, or a stateful
@@ -258,6 +261,41 @@ deputy verify test/sheriff/ --agent claude --rounds 2  # send compile errors to 
   status, each test, the totals, the analysis or load errors, the agent's
   rounds (brief, run, cost and what the guard allowed), the lock (`locked`,
   `added`, `cleared`), and the command to run next.
+- **The property lock.** A property that finds a counterexample is locked
+  in `deputy.lock` at the package root, which you commit. Each entry has an
+  id, the test file and the property's full name, a fingerprint, its source,
+  and the seed, reproduce string and case count of the failure. The
+  fingerprint is the SHA-256 of the tokens (formatting and comments don't
+  count) of the property's call, the file's imports and library annotations,
+  and what the call uses in the same file: top-level declarations, such as a
+  stateful property's behaviour, and locals declared before it in `main` or a
+  `group`. On a later run, a locked property that changed, or was removed or
+  renamed, fails with `property.changed_after_failure` (exit 3): a person
+  reviews the change and runs `deputy approve <id>`. A locked property whose
+  file ran but that was skipped, or didn't run, counts as failed (exit 1). A
+  locked property that passes unchanged runs once more, alone, with
+  `SHERIFF_SEED` set to the seed of its failure and `SHERIFF_RUNS` set high
+  enough to reach the failing case, whatever the environment sets; only when
+  it passes again is its entry removed. If it fails, the first pass was luck,
+  and it counts as failed. Agents may never change `deputy.lock` or a test
+  file with a locked property while deputy runs them: the guard undoes it.
+- **What the lock doesn't catch.** It is a tripwire that makes changes
+  visible in review, not a security boundary:
+  - generators, helpers and behaviours declared in **other files** aren't in
+    the fingerprint, so changing one can let an entry clear;
+  - settings from `dart_test.yaml` aren't in the fingerprint;
+  - an edit to `deputy.lock` outside an agent run shows only in the diff (the
+    guard protects it during agent runs);
+  - `approve`'s terminal check is a speed bump: a script can fake a terminal.
+- **The report.** Every run writes `.dart_tool/deputy/report.md` and
+  `report.json` (`deputy.report/1`, with a JSON Schema), also when a guard
+  or lock violation ends it: each property per test file with its line,
+  pattern, verdict and wording; each failed property with its
+  counterexample (or steps and step failure), seed, lock id and reproduce
+  string, to check as a bug in the code or a wrong property; other failures;
+  the lock; guard violations; rounds and cost.
+- **Not in v0.1:** triage, where an agent classifies each failed property
+  as a bug or a wrong property, is deferred.
 
 ### `deputy approve`
 
@@ -273,28 +311,6 @@ again as it is now, keeping the seed and reproduce string of its failure:
 `verify` removes the entry once the property passes, also with that seed. A
 removed or renamed property loses its entry. Commit `deputy.lock` with the
 change.
-- **The property lock.** A property that finds a counterexample is locked
-  in `deputy.lock` at the package root, which you commit. Each entry has an
-  id, the test file and the property's full name, the SHA-256 of its tokens
-  (formatting and comments don't count; the top-level declarations in the
-  same file it uses, such as a stateful property's behaviour, do), its
-  source, and the seed and reproduce string of the failure. On a later run, a
-  locked property that changed, or was removed or renamed, fails with
-  `property.changed_after_failure` (exit 3): a person reviews the change and
-  runs `deputy approve <id>`. A locked property that passes unchanged runs
-  once more with `SHERIFF_SEED` set to the seed of its failure; only when it
-  passes again is its entry removed. If it fails, the first pass was luck,
-  and it counts as failed. Agents may never change `deputy.lock` or a test
-  file with a locked property: the guard undoes it.
-- **The report.** Every run writes `.dart_tool/deputy/report.md` and
-  `report.json` (`deputy.report/1`, with a JSON Schema), also when a guard
-  or lock violation ends it: each property per test file with its line,
-  pattern, verdict and wording; each failed property with its
-  counterexample (or steps and step failure), seed, lock id and reproduce
-  string, to check as a bug in the code or a wrong property; other failures;
-  the lock; guard violations; rounds and cost.
-- **Not in v0.1:** triage, where an agent classifies each failed property
-  as a bug or a wrong property, is deferred.
 
 ## Output
 
