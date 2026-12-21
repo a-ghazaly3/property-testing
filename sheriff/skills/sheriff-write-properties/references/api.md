@@ -1,0 +1,429 @@
+# sheriff API sheet
+
+Everything `package:sheriff/sheriff.dart` exports, and nothing else. If a name isn't on this
+sheet, sheriff doesn't export it: don't guess one.
+
+Every Dart block on this sheet is a complete test file, and sheriff's CI runs each one
+(`sheriff/test/skills/skill_examples_test.dart`), so they compile and pass against this version.
+
+```dart
+import 'package:sheriff/sheriff.dart';
+import 'package:test/test.dart'; // in a Flutter package: package:flutter_test/flutter_test.dart
+
+void main() {
+  property('reverse twice is identity', (t) {
+    final xs = t.draw(lists(integers()), label: 'xs');
+    expect(xs.reversed.toList().reversed.toList(), xs);
+  });
+}
+```
+
+## Declaring properties
+
+Each one declares a `package:test` test. Call them at the top level of `main` or inside a
+`group`, never inside another property or test.
+
+- `property(String description, FutureOr<void> Function(TestCase t) body, {Settings? settings, String? reproduce, String? testOn, Timeout? timeout, Object? skip, Object? tags, Map<String, dynamic>? onPlatform})`:
+  the general form. The body draws its inputs through `t` and fails by throwing, usually
+  through `expect`.
+- `forAll1<A>(String description, Generator<A> a, FutureOr<void> Function(A a) body, {List<String>? labels, …})`:
+  one generator per input, the inputs passed typed to the body. `labels:` names them in the
+  report (otherwise `arg1`, `arg2`, …). Takes every named parameter of `property` too.
+- `forAll2<A, B>`, `forAll3<A, B, C>`, `forAll4<A, B, C, D>`: the same with 2, 3 or 4
+  generators. `labels:` must have one label per generator.
+
+The body may be `async`. Await everything inside it.
+
+```dart
+import 'package:sheriff/sheriff.dart';
+import 'package:test/test.dart';
+
+void main() {
+  group('List.sort', () {
+    property('sorting keeps the length', (t) {
+      final xs = t.draw(lists(integers()), label: 'xs');
+      expect(([...xs]..sort()).length, xs.length);
+    });
+
+    forAll1('sorting twice is sorting once', lists(integers()), (xs) {
+      final once = [...xs]..sort();
+      expect([...once]..sort(), once);
+    }, labels: ['xs']);
+
+    forAll2('max of two is one of them', integers(), integers(), (a, b) {
+      final m = a > b ? a : b;
+      expect(m == a || m == b, isTrue);
+    }, labels: ['a', 'b']);
+
+    forAll3('addition is associative', integers(min: -1000, max: 1000),
+        integers(min: -1000, max: 1000), integers(min: -1000, max: 1000),
+        (a, b, c) {
+      expect((a + b) + c, a + (b + c));
+    }, labels: ['a', 'b', 'c']);
+
+    forAll4('substring stays inside the string', strings(),
+        integers(min: 0, max: 10), integers(min: 0, max: 10), booleans(),
+        (s, i, j, fromStart) async {
+      final start = fromStart ? 0 : (i < j ? i : j).clamp(0, s.length);
+      final end = (i < j ? j : i).clamp(start, s.length);
+      final part = await Future.value(s.substring(start, end));
+      expect(s.contains(part), isTrue);
+    }, labels: ['s', 'i', 'j', 'fromStart']);
+  });
+}
+```
+
+## `TestCase`
+
+The `t` a property body gets. sheriff creates it; you only call it.
+
+- `T draw<T>(Generator<T> generator, {String? label})`: draws one value. The label names it in
+  the report (`xs = [0, -1]`). Unlabelled draws show up as `draw 1`, `draw 2`. Label every draw.
+- `void assume(bool condition)`: rejects the case when `condition` is false. Rejected cases
+  don't count toward `runs` and aren't failures. Too many rejections fail the health check.
+
+```dart
+import 'package:sheriff/sheriff.dart';
+import 'package:test/test.dart';
+
+void main() {
+  property('the first element is the smallest after sorting', (t) {
+    final xs = t.draw(lists(integers()), label: 'xs');
+    t.assume(xs.isNotEmpty); // better: lists(integers(), minLength: 1)
+    final sorted = [...xs]..sort();
+    expect(sorted.first, xs.reduce((a, b) => a < b ? a : b));
+  });
+}
+```
+
+## `Settings`, `Phase`, `Verbosity`
+
+- `const Settings({int runs = 100, int? seed, int maxShrinks = 500, int maxSteps = 50, List<Phase> phases = Phase.values, Verbosity verbosity = Verbosity.normal})`:
+  pass as `settings:` to any property. `runs` counts valid cases. `maxSteps` is the most steps
+  in one `stateful` case (at least 1); other properties ignore it.
+- `enum Phase { reproduce, generate, shrink }`: always run in this order.
+- `enum Verbosity { quiet, normal, verbose }`: `normal` prints nothing for a passing property.
+- Environment overrides, on the VM only: `SHERIFF_SEED` (hex), `SHERIFF_RUNS`, and
+  `SHERIFF_REPORT=json` (one `SHERIFF/1 {…}` line per property). Under `flutter test`, pass the
+  same names as `--dart-define=NAME=value`.
+
+```dart
+import 'package:sheriff/sheriff.dart';
+import 'package:test/test.dart';
+
+void main() {
+  property('abs is never negative for small ints', (t) {
+    final n = t.draw(integers(min: -1000000, max: 1000000), label: 'n');
+    expect(n.abs(), greaterThanOrEqualTo(0));
+  },
+      settings: const Settings(
+        runs: 500,
+        seed: 0x2a,
+        phases: [Phase.generate, Phase.shrink],
+        verbosity: Verbosity.quiet,
+      ));
+}
+```
+
+## Generators
+
+`Generator<T>` describes how to draw a `T`. Draw from one with `t.draw`, never by calling it.
+To build a custom generator, use `composite` or the combinators: don't extend `Generator`.
+
+| Generator | Draws | Shrinks toward |
+|---|---|---|
+| `integers({int? min, int? max})` | `int`, biased toward edge values; unbounded means the whole `int` range | 0, or the bound nearest 0 |
+| `booleans()` | `bool` | `false` |
+| `doubles({double? min, double? max, bool? allowNaN, bool? allowInfinity})` | `double`; NaN and infinities only when the matching bound is missing, unless set | 0.0, then whole numbers |
+| `strings({String? alphabet, int minLength = 0, int? maxLength})` | `String`; the default alphabet is printable ASCII plus `\u0000`, tab, `é` and an emoji | shorter, then the alphabet's first character |
+| `characters({String? alphabet})` | a one-character `String` | the alphabet's first character |
+| `lists(Generator<T> of, {int minLength = 0, int? maxLength})` | `List<T>` | shorter, then simpler elements |
+| `sets(Generator<T> of, {int minLength = 0, int? maxLength})` | `Set<T>` | as `lists` |
+| `maps(Generator<K> keys, Generator<V> values, {int minLength = 0, int? maxLength})` | `Map<K, V>` | as `lists` |
+| `tuples2(a, b)` … `tuples8(a, …, h)` | a record `(A, B)` … | each part |
+| `just(T value)` | always `value` | n/a |
+| `sampled(List<T> values, {List<double>? weights})` | one of `values` | the first value |
+| `enums(List<E> values)` | one of an enum's values, e.g. `enums(Color.values)` | the first value |
+| `oneOf(List<Generator<T>> generators, {List<double>? weights})` | a value from one of the generators | the first generator |
+| `nullable(Generator<T> g)` | `T?` | `null` |
+| `recursive(Generator<T> base, Generator<T> Function(Generator<T> inner) extend, {int maxDepth = 5})` | nested values, at most `maxDepth` deep | the base case |
+| `deferred(Generator<T> Function() g)` | the value of `g()`, created on first use, for generators that refer to each other | as `g()` |
+| `composite(T Function(TestCase t) body)` | whatever `body` builds from its own draws | as its draws |
+
+On every `Generator<T>`:
+
+- `Generator<R> map<R>(R Function(T value) convert)`: converts each value.
+- `Generator<R> flatMap<R>(Generator<R> Function(T value) next)`: a second draw that depends on
+  the first.
+- `Generator<T> where(bool Function(T value) test)`: keeps values that pass; tries 3 times, then
+  rejects the case. Prefer a bounded generator: `integers(min: 1)`, not
+  `integers().where((n) => n > 0)`.
+- `String get bounds`: the values it covers in words, e.g. `integers 1–5`.
+
+A wrong bound or an empty list throws at once, with the corrected call in the message, e.g.
+`integers(min: 10, max: 1)`.
+
+```dart
+import 'package:sheriff/sheriff.dart';
+import 'package:test/test.dart';
+
+enum Size { small, medium, large }
+
+final class Point {
+  const Point(this.x, this.y);
+  final int x;
+  final int y;
+  @override
+  String toString() => 'Point($x, $y)';
+}
+
+// A domain object: draw its parts inside composite. Only the outer label
+// ('p') appears in the report, so give the class a readable toString.
+final points = composite((t) => Point(
+      t.draw(integers(min: -100, max: 100), label: 'x'),
+      t.draw(integers(min: -100, max: 100), label: 'y'),
+    ));
+
+// Generators that refer to each other: a top-level variable and deferred.
+final Generator<Object> json = oneOf([
+  integers(),
+  strings(maxLength: 5),
+  lists(deferred(() => json), maxLength: 3),
+]);
+
+void main() {
+  property('every generator draws what it says', (t) {
+    final n = t.draw(integers(min: 1, max: 5), label: 'n');
+    final flag = t.draw(booleans(), label: 'flag');
+    final ratio = t.draw(doubles(min: 0, max: 1), label: 'ratio');
+    final word = t.draw(strings(alphabet: 'abc', maxLength: 4), label: 'word');
+    final letter = t.draw(characters(alphabet: 'xyz'), label: 'letter');
+    final xs = t.draw(lists(integers(), maxLength: 3), label: 'xs');
+    final ids = t.draw(sets(integers(min: 0, max: 9), maxLength: 3), label: 'ids');
+    final stock =
+        t.draw(maps(strings(maxLength: 2), integers(min: 0)), label: 'stock');
+    final pair = t.draw(tuples2(integers(), booleans()), label: 'pair');
+    final triple =
+        t.draw(tuples3(booleans(), booleans(), booleans()), label: 'triple');
+    final answer = t.draw(just(42), label: 'answer');
+    final price = t.draw(sampled([0, 1, 5, 99]), label: 'price');
+    final coin =
+        t.draw(sampled(['heads', 'tails'], weights: [3, 1]), label: 'coin');
+    final size = t.draw(enums(Size.values), label: 'size');
+    final key = t.draw(
+        oneOf([integers(min: 0, max: 9), integers(min: 100, max: 109)]),
+        label: 'key');
+    final maybe = t.draw(nullable(integers()), label: 'maybe');
+    final nested = t.draw(
+        recursive<Object>(
+            integers(min: 0, max: 9), (inner) => lists(inner, maxLength: 3),
+            maxDepth: 3),
+        label: 'nested');
+    final value = t.draw(json, label: 'json');
+    final p = t.draw(points, label: 'p');
+
+    expect(n, inInclusiveRange(1, 5));
+    expect(flag, isA<bool>());
+    expect(ratio, inInclusiveRange(0, 1));
+    expect(word.length, lessThanOrEqualTo(4));
+    expect('xyz'.contains(letter), isTrue);
+    expect(xs.length, lessThanOrEqualTo(3));
+    expect(ids.every((id) => id >= 0 && id <= 9), isTrue);
+    expect(stock.values.every((v) => v >= 0), isTrue);
+    expect(pair.$2, isA<bool>());
+    expect(triple.$1, isA<bool>());
+    expect(answer, 42);
+    expect([0, 1, 5, 99], contains(price));
+    expect(['heads', 'tails'], contains(coin));
+    expect(Size.values, contains(size));
+    expect(key < 10 || key >= 100, isTrue);
+    expect(maybe, anyOf(isNull, isA<int>()));
+    expect(nested, anyOf(isA<int>(), isA<List<Object>>()));
+    expect(value, anyOf(isA<int>(), isA<String>(), isA<List<Object>>()));
+    expect(p.x.abs() <= 100 && p.y.abs() <= 100, isTrue);
+  });
+
+  property('combinators', (t) {
+    final even =
+        t.draw(integers(min: 0, max: 50).map((n) => n * 2), label: 'even');
+    final odd = t.draw(integers(min: 0, max: 99).where((n) => n.isOdd),
+        label: 'odd');
+    // A list and a valid index into it: the second draw depends on the first.
+    final (list, index) = t.draw(
+        integers(min: 1, max: 10).flatMap((n) => tuples2(
+            lists(booleans(), minLength: n, maxLength: n),
+            integers(min: 0, max: n - 1))),
+        label: 'listAndIndex');
+    expect(even.isEven, isTrue);
+    expect(odd.isOdd, isTrue);
+    expect(index, lessThan(list.length));
+  });
+
+  test('bounds describes the values', () {
+    expect(integers(min: 1, max: 5).bounds, 'integers 1–5');
+    expect(lists(booleans(), maxLength: 3).bounds, 'lists up to 3');
+    expect(sampled([0, 1, 5]).bounds, 'one of {0, 1, 5}');
+  });
+}
+```
+
+## Stateful testing
+
+Checks a system with state (the SUT) against a model: a small, obviously correct version of its
+state. Each case creates a fresh SUT and model, runs a random sequence of actions on both, and
+checks every invariant after every step. A failure is shrunk to a short sequence of steps.
+
+- `stateful<M, S>(String description, Behaviour<M, S> behaviour, {Settings? settings, String? reproduce, String? testOn, Timeout? timeout, Object? skip, Object? tags, Map<String, dynamic>? onPlatform})`:
+  declares the test. `Settings(maxSteps: …)` sets the most steps per case (default 50).
+- `abstract class Behaviour<M, S>`: extend it and override
+  `Harness<S> get harness`, `M initial()`, `List<Action<M, S>> get actions`,
+  `List<Invariant<M, S>> get properties`, and, when actions share values,
+  `List<Pool<Object?>> get pools` (default `const []`).
+- `Harness<S>({required FutureOr<S> Function() create, FutureOr<void> Function(S sut)? dispose})`:
+  makes a fresh SUT per case, and disposes of it when the case ends, pass or fail.
+- `Action<M, S> action<M, S, A>(String name, {bool Function(M model)? precondition, A Function(TestCase t)? args, required FutureOr<Object?> Function(S sut, A args) run, FutureOr<void> Function(M model, A args)? update, FutureOr<void> Function(M model, A args, Object? result)? postcondition})`:
+  makes one kind of step. A step checks `precondition` on the model, draws `args` (label each
+  draw), runs `run` on the SUT, applies `update` to the model, then checks `postcondition`
+  against `run`'s result. Without `args`, the arguments are `null` (write `_`).
+- `Action<M, S>`: the type `action` returns. Never construct or extend it.
+- `Invariant<M, S>(String name, FutureOr<void> Function(M model, S sut) check)`: must hold
+  after every step; fails by throwing, usually through `expect`.
+- `Pool<T>(String name)`: values one action makes for later ones (ids, keys). `add(T value)`
+  from `run`; draw with `t.draw(pool.draw(), …)` (the value stays) or `pool.consume()` (it's
+  removed); `bool get isEmpty`. A pool is empty at the start of every case, so an action that
+  draws from it needs `precondition: (_) => !pool.isEmpty`.
+
+```dart
+import 'package:sheriff/sheriff.dart';
+import 'package:test/test.dart';
+
+// The code under test, normally in lib/.
+final class Stack<T> {
+  final _items = <T>[];
+  int get length => _items.length;
+  void push(T value) => _items.add(value);
+  T pop() => _items.removeLast();
+  T get peek => _items.last;
+}
+
+// The model: the state the stack should have, as a plain list.
+final class StackModel {
+  final items = <int>[];
+  int? popped;
+}
+
+final class StackBehaviour extends Behaviour<StackModel, Stack<int>> {
+  @override
+  Harness<Stack<int>> get harness => Harness(create: Stack<int>.new);
+
+  @override
+  StackModel initial() => StackModel();
+
+  @override
+  List<Action<StackModel, Stack<int>>> get actions => [
+        action('push',
+            args: (t) => t.draw(integers(), label: 'value'),
+            run: (sut, value) => sut.push(value),
+            update: (model, value) => model.items.add(value)),
+        action('pop',
+            precondition: (model) => model.items.isNotEmpty,
+            run: (sut, _) => sut.pop(),
+            update: (model, _) => model.popped = model.items.removeLast(),
+            // Runs after update: compare the SUT's result with the model.
+            postcondition: (model, _, result) => expect(result, model.popped)),
+        action('peek',
+            precondition: (model) => model.items.isNotEmpty,
+            run: (sut, _) => sut.peek,
+            postcondition: (model, _, result) =>
+                expect(result, model.items.last)),
+      ];
+
+  @override
+  List<Invariant<StackModel, Stack<int>>> get properties => [
+        Invariant('length matches the model',
+            (model, sut) => expect(sut.length, model.items.length)),
+      ];
+}
+
+// Pools: ids that `add` returns, used by later `remove` steps.
+final class Registry {
+  final _names = <int, String>{};
+  var _next = 0;
+  int get length => _names.length;
+  int add(String name) {
+    _names[_next] = name;
+    return _next++;
+  }
+
+  void remove(int id) => _names.remove(id);
+}
+
+final class RegistryModel {
+  var count = 0;
+}
+
+final class RegistryBehaviour extends Behaviour<RegistryModel, Registry> {
+  final ids = Pool<int>('ids');
+
+  @override
+  Harness<Registry> get harness => Harness(create: Registry.new);
+
+  @override
+  RegistryModel initial() => RegistryModel();
+
+  @override
+  List<Pool<Object?>> get pools => [ids];
+
+  @override
+  List<Action<RegistryModel, Registry>> get actions => [
+        action('add',
+            args: (t) => t.draw(strings(maxLength: 5), label: 'name'),
+            run: (sut, name) {
+              final id = sut.add(name);
+              ids.add(id);
+              return id;
+            },
+            update: (model, name) => model.count++),
+        action('remove',
+            precondition: (_) => !ids.isEmpty,
+            args: (t) => t.draw(ids.consume(), label: 'id'),
+            run: (sut, id) => sut.remove(id),
+            update: (model, id) => model.count--),
+      ];
+
+  @override
+  List<Invariant<RegistryModel, Registry>> get properties => [
+        Invariant('count matches the model',
+            (model, sut) => expect(sut.length, model.count)),
+      ];
+}
+
+void main() {
+  stateful('a stack matches a list', StackBehaviour());
+  stateful('a registry counts what it holds', RegistryBehaviour(),
+      settings: const Settings(maxSteps: 20));
+}
+```
+
+## Failures
+
+A property fails by throwing a `TestFailure` subclass, so `package:test` reports it as failed.
+You don't catch or throw these yourself.
+
+- `PropertyFailure`: a case failed. Its message is the original error, then the report: the
+  shrunk counterexample (or a stateful property's steps) and a `Reproduce:` line.
+- `HealthCheckFailure`: the property couldn't be checked properly, for example because too
+  many cases were rejected. The message says what to change in the test, as code. The code
+  under test isn't at fault.
+
+```dart
+import 'package:sheriff/sheriff.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('both are TestFailures', () {
+    expect(PropertyFailure('boom'), isA<TestFailure>());
+    expect(HealthCheckFailure('too many rejected cases'), isA<TestFailure>());
+  });
+}
+```
