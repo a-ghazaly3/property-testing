@@ -5,7 +5,8 @@ description: >-
   Dart or Flutter package. Use when adding property tests, writing a
   `property`, `forAll1`–`forAll4` or `stateful` test, choosing generators,
   modelling a class with a Behaviour, or reading and replaying a sheriff
-  failure ("Falsified after …", a `sheriff1:` reproduce string).
+  failure ("Falsified after …", a `sheriff1:` reproduce string, a
+  HealthCheckFailure).
 metadata:
   install-from: package
 ---
@@ -69,18 +70,22 @@ These hold in every task. Each comes with what to do instead.
    }
    ```
 
-4. **Run them**: `dart test test/sheriff/` (Flutter: `flutter test test/sheriff/`). A passing
-   property prints nothing.
+4. **Run them**: `dart test test/sheriff/` (Flutter: `flutter test test/sheriff/`) while you
+   write. A passing property prints nothing.
 5. **Fix what doesn't compile or load**, and any `HealthCheckFailure`: those are mistakes in
    the test.
 6. **A property that fails** with `Falsified after …` found a counterexample. Check that the
    property states what the code documents. If it does, leave it failing and report it. If the
-   property itself is wrong (it tests something the code never promised), say so in your report
-   and ask the user before changing it.
+   property itself is wrong (it tests something the code never promised), don't change it:
+   leave it failing, add the law you meant as a new property under a new name, and report the
+   old one as a suspected mistake in the test, with the reason and the change you propose. A
+   person decides whether it changes.
+7. **If `deputy` is on `PATH`, finish with `deputy verify --json`** and report from its output:
+   that is the check your tests are judged by. The `sheriff-use-deputy` skill covers it.
 
 The package needs sheriff as a dev dependency. If `pubspec.yaml` doesn't list `sheriff` under
-`dev_dependencies`, stop and ask the user to run `deputy init`. Don't edit `pubspec.yaml`
-yourself.
+`dev_dependencies`, stop and ask the user to run `deputy init --skills`, which adds sheriff and
+installs these skills. Don't edit `pubspec.yaml` yourself.
 
 ## Choosing a pattern
 
@@ -120,6 +125,10 @@ doc comment states over one you infer.
   final rect = t.draw(rects, label: 'rect');
   ```
 
+- **In `oneOf`, list the simplest generator first.** A failure shrinks within the branch that
+  found it, and doesn't move to an earlier branch, so a counterexample from a later branch can
+  stay more complex than one an earlier branch would give. For one range of integers, use one
+  `integers(min: …, max: …)`, not a `oneOf` of sub-ranges.
 - Enums: `enums(Color.values)`. A fixed set of values: `sampled(['GET', 'POST'])`. Optional
   values: `nullable(g)`. Two draws where one depends on the other: `flatMap`.
 - `sets` and `maps` need distinct elements or keys; from a small space, keep `maxLength` at most
@@ -205,6 +214,7 @@ Reproduce: add reproduce: 'sheriff1:AAIAAAAA' to forAll3('clamp stays in range')
 - The first lines are the error from the failing `expect`, for the **shrunk** case.
 - `  <label> = <value>` lines are the counterexample: the simplest input sheriff found that
   still fails the same way. Values are `toString()` output, cut at 500 characters.
+- `  note: <message>` lines, if any, come from `t.note(...)` in the failing case.
 - `Reproduce:` is the exact code change that replays this case.
 
 A stateful failure lists the steps and the check that failed:
@@ -223,8 +233,17 @@ The last step line says where it failed: `invariant '<name>' failed after step N
 `postcondition of <action> failed at step N`, `<action> threw at step N`, and so on.
 
 A `HealthCheckFailure` isn't a counterexample: the test couldn't be checked properly. Its
-message gives the fix, e.g. use `integers(min: 1)` instead of a `where`. Apply it; that is a
-fix to how inputs are drawn, not a change to the law.
+message gives the fix as code. Apply it; that is a fix to how inputs are drawn, not a change to
+the law. There are three ([api.md](references/api.md#failures) has the detail):
+
+- **too many rejected cases**: replace the `where` or `assume` it names with a bounded
+  generator, e.g. `integers(min: 1)`;
+- **cases too large**: bound the draw it names (`maxLength: 3`), or lower `maxSteps`;
+- **coverage not met**: a `t.cover(...)` held in too few cases; draw more of those cases.
+
+To see what a run drew, `t.collect(value, label: …)` and `t.classify(condition, label)` count
+the cases, and `t.cover(percent, condition, label)` fails the health check when a kind of case
+the law needs is too rare. A passing run shows the counts with `Verbosity.verbose`.
 
 ## Replaying a failure
 

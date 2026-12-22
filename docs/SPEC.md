@@ -1349,8 +1349,10 @@ The trial measures whether all of this works for an agent that has never seen sh
 - **Run:** a fresh headless session, given only "Add property-based tests for `lib/` with sheriff,
   and report any bugs you find."
   - **Claude Code:** `claude -p`, with the same permission flags as the adapter (§6.5) plus
-    `"Bash(deputy verify:*)"`, since the skill's loop runs `deputy verify --json` (the adapter
-    itself doesn't allow it: during `generate`, deputy runs verify), under a
+    `"Bash(deputy doctor:*)"`, `"Bash(deputy brief:*)"` and `"Bash(deputy verify:*)"`, since
+    the skill's loop runs `deputy doctor --json`, `deputy brief` and `deputy verify --json` (the
+    adapter itself doesn't allow them: during `generate`, deputy writes the brief and runs
+    verify, and `doctor` and `brief` are read-only), under a
     clean configuration (for example `CLAUDE_CONFIG_DIR` pointing at a fresh directory, logged in),
     so the session sees no other skills, plugins or memory from the machine. Keep the transcript
     for the spoiler check.
