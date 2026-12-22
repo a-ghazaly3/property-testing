@@ -1335,7 +1335,8 @@ The trial measures whether all of this works for an agent that has never seen sh
 - **Setup:**
   - a copy of `examples/cart` with no tests, made as §9 says
   - sheriff as a path dev-dependency on an export of `sheriff/` that holds only `pubspec.yaml`,
-    `lib/`, `README.md`, `CHANGELOG.md` and `skills/`, added before `deputy init`, which keeps an
+    `lib/`, `README.md`, `CHANGELOG.md`, `skills/` and `example/` (which the dartdoc's
+    `{@example}` directives point at), added before `deputy init`, which keeps an
     existing sheriff dependency. A git dependency on this repository would put the whole checkout
     in the pub cache, including `examples/cart/properties/`, sheriff's own tests (which pin the
     counter bug) and `docs/`, all of which give the bugs away.

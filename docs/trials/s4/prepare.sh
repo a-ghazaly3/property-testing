@@ -17,9 +17,10 @@ rm -rf "$OUT" && mkdir -p "$OUT"/{export,bin,config,"$NAME"}
 OUT=$(cd "$OUT" && pwd)
 echo "$NAME" > "$OUT/copy-name"
 
-# sheriff export, from the committed tree at HEAD (no untracked files).
+# sheriff export, from the committed tree at HEAD (no untracked files). example/
+# ships because the dartdoc points at it with {@example} (A17).
 git -C "$REPO" archive HEAD sheriff/pubspec.yaml sheriff/lib sheriff/README.md \
-  sheriff/CHANGELOG.md sheriff/skills | tar -x -C "$OUT/export"
+  sheriff/CHANGELOG.md sheriff/skills sheriff/example | tar -x -C "$OUT/export"
 sed -i '' '/^resolution: workspace$/d' "$OUT/export/sheriff/pubspec.yaml"
 # Its dev_dependencies aren't needed by a path dependent; drop them so the
 # export doesn't pull lints/test it can't use anyway.
