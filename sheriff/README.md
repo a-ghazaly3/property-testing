@@ -19,6 +19,10 @@ v0.1 has:
 - `assume`, `note`, `collect`, `classify` and `cover` on the test case
 - health checks, and misuse errors that give the fix as code
 
+`example/` has one complete, runnable test file per pattern: round
+trip, invariant, monotonicity, error contract, the whole type and the documented
+range, a stateful model, and `assume`, `note`, `collect`, `classify` and `cover`.
+
 Not in v0.1: exhaustive mode and its **exhaustive** verdict, laws
 (`law1`–`law4`), proofs and the **proven** verdict, and `sheriff_flutter` for
 widget properties. They come later.
@@ -406,7 +410,8 @@ SHERIFF/1 {"schema":1,"property":"sorting keeps every element","kind":"property"
 ```
 
 Run with `dart test --reporter json` (or `flutter test --reporter json`) to tie
-each record to its test. sheriff never writes files.
+each record to its test. sheriff never writes files. The record's JSON Schema is
+`doc/schema/record-1.schema.json`.
 
 ## Platforms
 

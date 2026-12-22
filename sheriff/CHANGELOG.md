@@ -28,7 +28,10 @@ The first release, as a git dependency. Nothing is on pub.dev yet.
   override them from the environment, and under `flutter test` as
   `--dart-define` values too.
 - **Records:** with `SHERIFF_REPORT=json`, every property prints one
-  `SHERIFF/1` JSON line, which deputy reads.
+  `SHERIFF/1` JSON line, which deputy reads. Its JSON Schema is
+  `doc/schema/record-1.schema.json`.
+- **Examples** in `example/`: one runnable test file per pattern, pulled into
+  the dartdoc with `{@example}`.
 - **Health checks:** too many rejected cases, too many oversized cases, and an
   unmet `cover`, each as a `HealthCheckFailure` that gives the fix. Misuse
   errors, such as `integers(min: 10, max: 1)`, give the fix as code.
@@ -37,7 +40,8 @@ The first release, as a git dependency. Nothing is on pub.dev yet.
   isn't required for v0.1.
 - **Agent skills** in `skills/`: `sheriff-write-properties`, with the API sheet
   and the pattern catalogue in its `references/`, and `sheriff-use-deputy`.
-  Every Dart block in the references runs as a test.
+  Every Dart block in the references runs as a test. `references/examples/`
+  holds copies of `example/`, with an index.
 
 Not in v0.1: exhaustive mode and its verdict, laws (`law1`–`law4`), proofs,
 and `sheriff_flutter`.

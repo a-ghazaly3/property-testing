@@ -24,7 +24,7 @@ A pub workspace (root `pubspec.yaml`, Dart SDK `^3.11.0`, the Dart in Flutter 3.
 
 | Directory | Package | Today |
 |---|---|---|
-| `sheriff/` | `sheriff`: the engine | Engine through A9, and stateful testing (A11): generators, `property`, `forAll1`–`forAll4`, `stateful`, shrinking, reproduce strings, JSON records. The agent skills in `skills/` (A18 draft). Exports only what works (D33). SDK floor `^3.5.0` (D30). |
+| `sheriff/` | `sheriff`: the engine | Engine through A9, and stateful testing (A11): generators, `property`, `forAll1`–`forAll4`, `stateful`, shrinking, reproduce strings, JSON records. The agent skills in `skills/` (A18 draft). One example per pattern in `example/`, copied into the skill, and the record's JSON Schema in `doc/schema/` (A17). Exports only what works (D33). SDK floor `^3.5.0` (D30). |
 | `deputy/` | `deputy`: the agent-driven CLI | B1: every command with `--json` and coded errors. `init` and `scan` (B2) work so far. |
 | `examples/cart/` | `cart`: small package with planted bugs (spec §9) | B3: four files with planted bugs. The prepared properties in `properties/` fail on purpose, so they stay out of `test/`; `test/` checks their counterexamples. `properties/README.md` is a spoiler. |
 | (not created yet) | `sheriff_flutter`: widget properties | |
@@ -47,6 +47,7 @@ dart analyze --fatal-infos                         # all packages, as CI runs it
 (cd sheriff && dart test -p chrome)                       # web (JS)
 (cd sheriff && dart test -p chrome --compiler dart2wasm)  # web (wasm)
 (cd sheriff && dart run tool/check_rules.dart)     # no dart:io, no dart:math Random in lib/
+(cd sheriff && dart run tool/sync_skill_examples.dart)  # copy example/ into the skill; CI runs --check
 dart pub global activate skills_lint 0.5.2         # once; the skills job's linter
 (cd sheriff && dart pub global run skills_lint --skills-directory skills \
   --published-skill-name --check-relative-paths --check-absolute-paths)

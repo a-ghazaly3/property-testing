@@ -20,6 +20,11 @@ import 'misuse.dart';
 ///
 /// Throws an [ArgumentError] when [min] is greater than [max]. The message
 /// gives the corrected call.
+///
+/// Wherever an int meets arithmetic, check the whole type and the documented
+/// range as a pair, from `example/whole_type_and_range.dart`:
+///
+/// {@example /example/whole_type_and_range.dart}
 Generator<int> integers({int? min, int? max}) {
   if (min != null && max != null && min > max) {
     misuse(

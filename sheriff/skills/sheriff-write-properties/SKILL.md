@@ -21,6 +21,7 @@ code against it.
 - [references/api.md](references/api.md): every exported name, with signatures and examples.
   Use only names from it.
 - [references/patterns.md](references/patterns.md): one runnable example per pattern.
+- [references/examples/](references/examples/README.md): a whole test file per pattern, to copy.
 
 ## Rules
 
