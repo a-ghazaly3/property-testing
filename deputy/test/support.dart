@@ -121,7 +121,7 @@ class FakeProcessRunner implements ProcessRunner {
     if (args.length != 3 || args[0] != 'pub' || args[1] != 'add') {
       return ProcessOutput(64, stderr: 'fake: unexpected command $args');
     }
-    final match = RegExp(r'^dev:(\w+)@(.*)$').firstMatch(args[2]);
+    final match = RegExp(r'^dev:(\w+):(.*)$').firstMatch(args[2]);
     if (match == null) {
       return ProcessOutput(64, stderr: 'fake: bad argument ${args[2]}');
     }
@@ -140,6 +140,122 @@ class FakeProcessRunner implements ProcessRunner {
     return const ProcessOutput(0, stdout: 'Changed 1 dependency!');
   }
 }
+
+/// The skills a fake resolved sheriff ships (path → content, under
+/// `skills/`).
+const fakeSheriffSkills = {
+  'sheriff-use-deputy/SKILL.md': '---\nname: sheriff-use-deputy\n---\n',
+  'sheriff-write-properties/SKILL.md':
+      '---\nname: sheriff-write-properties\n---\n',
+  'sheriff-write-properties/references/api.md': '# API\n',
+};
+
+/// Makes [dir] resolve sheriff to a copy inside it (`third_party/sheriff/`,
+/// as a path dependency would), whose `skills/` holds [skills], and returns
+/// that `skills/` directory.
+String resolveFakeSheriff(
+  Directory dir, {
+  Map<String, String> skills = fakeSheriffSkills,
+}) {
+  final root = p.join(dir.path, 'third_party', 'sheriff');
+  writeFiles(dir, {
+    for (final MapEntry(:key, :value) in skills.entries)
+      'third_party/sheriff/skills/$key': value,
+    '.dart_tool/package_config.json': jsonEncode({
+      'configVersion': 2,
+      'packages': [
+        {
+          'name': 'sheriff',
+          'rootUri': '../third_party/sheriff',
+          'packageUri': 'lib/',
+        },
+      ],
+    }),
+  });
+  return p.join(root, 'skills');
+}
+
+/// A fake `skills get` and `pub add`. `pub add` acts like
+/// [FakeProcessRunner.simulatePubAdd]. `skills get` copies the resolved
+/// sheriff's skills (from `.dart_tool/package_config.json`, as
+/// [resolveFakeSheriff] writes it) into the agent's directory, unless
+/// [installs] is false or leaves that agent out: then it prints that it
+/// found nothing and still exits 0, as the real one does.
+///
+/// With [dartRun] false, `dart run skills@` fails as it does on Dart 3.11.
+/// With [activated] false, `dart pub global run skills` fails as it does
+/// when the CLI isn't activated.
+FakeProcessRunner skillsRunner({
+  Set<String> installs = const {'claude', 'codex'},
+  bool dartRun = true,
+  bool activated = true,
+  Future<ProcessOutput> Function(ProcessCall call)? onSkills,
+}) => FakeProcessRunner(
+  onRun: (call) async {
+    final command = call.command;
+    if (command.length > 2 && command[1] == 'pub' && command[2] == 'add') {
+      return FakeProcessRunner.simulatePubAdd(call);
+    }
+    final String prefix;
+    if (command.take(3).join(' ') == 'dart run skills@') {
+      if (!dartRun) {
+        return const ProcessOutput(
+          255,
+          stderr: 'Could not find package `skills@` or file `skills@`\n',
+        );
+      }
+      prefix = 'dart run skills@';
+    } else if (command.take(5).join(' ') == 'dart pub global run skills') {
+      if (!activated) {
+        return const ProcessOutput(65, stderr: 'No active package skills.\n');
+      }
+      prefix = 'dart pub global run skills';
+    } else {
+      return ProcessOutput(64, stderr: 'fake: unexpected command $command');
+    }
+    if (onSkills != null) return onSkills(call);
+    final arguments = command.skip(prefix.split(' ').length).join(' ');
+    final agent = RegExp(
+      r'^get -p sheriff --all --agent (\w+)$',
+    ).firstMatch(arguments)?[1];
+    if (agent == null) {
+      return ProcessOutput(64, stderr: 'fake: bad arguments $arguments');
+    }
+    final source = p.join(
+      call.workingDirectory,
+      'third_party',
+      'sheriff',
+      'skills',
+    );
+    if (!installs.contains(agent) ||
+        !File(
+          p.join(call.workingDirectory, '.dart_tool', 'package_config.json'),
+        ).existsSync()) {
+      return const ProcessOutput(
+        0,
+        stdout: 'None of the requested packages were found in dependencies.\n',
+      );
+    }
+    final target = agent == 'claude' ? '.claude/skills' : '.agents/skills';
+    final names = <String>{};
+    for (final file in Directory(
+      source,
+    ).listSync(recursive: true).whereType<File>()) {
+      final relative = p.relative(file.path, from: source);
+      names.add(p.split(relative).first);
+      File(p.join(call.workingDirectory, target, relative))
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync(file.readAsBytesSync());
+    }
+    final label = agent == 'claude' ? 'claude' : 'generic';
+    return ProcessOutput(
+      0,
+      stdout:
+          '${[for (final n in names) '  [$label] Installed $n'].join('\n')}\n'
+          'Installed ${names.length} skill(s) for $label at $target.\n',
+    );
+  },
+);
 
 /// What one run of deputy printed and returned.
 class Run {

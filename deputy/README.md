@@ -22,7 +22,7 @@ Add `--git-ref <tag>` to pin a version. Make sure `~/.pub-cache/bin` is on
 
 | Command | Status | What it does |
 |---|---|---|
-| `deputy init [--agent claude\|print\|custom] [--ref <ref>] [--skills]` | works, except `--skills` | Writes `deputy.yaml`, and adds sheriff as a git dev-dependency |
+| `deputy init [--agent claude\|print\|custom] [--ref <ref>] [--skills]` | works | Writes `deputy.yaml`, and adds sheriff as a git dev-dependency |
 | `deputy doctor` | not implemented yet | Checks the SDKs, sheriff, git, the agent CLI and the skills |
 | `deputy scan <file\|dir>...` | works | Suggests property patterns, and the strongest verdict each could reach, for each declaration |
 | `deputy brief <file>` | not implemented yet | Prints the brief, for an agent already in a session |
@@ -42,17 +42,27 @@ deputy init                 # deputy.yaml with agent: claude, sheriff at ref mai
 deputy init --agent print --ref main --json
 ```
 
-- It runs `dart pub add 'dev:sheriff@{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"main"}}'`.
+- It runs `dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"main"}}'`.
   A Flutter package, one whose pubspec depends on the `flutter` SDK, gets
   `flutter pub add` instead.
 - `--ref` defaults to `main` until the v0.1.0 tag exists.
+- `--skills` also installs sheriff's two agent skills into `.claude/skills/` and
+  `.agents/skills/`, through `skills get`. On Dart 3.11 (Flutter 3.41) that
+  needs the skills CLI activated once: `dart pub global activate skills`.
+  deputy checks the installed files, not `skills get`'s exit code, and fails
+  with `skills.not_installed` when they don't match the sheriff the package
+  resolved. Reinstalling overwrites local edits to an installed skill; deputy
+  logs which skills differ first.
 - Running it again changes nothing that's already set up, and says so. It never
   changes an existing `deputy.yaml` or an existing sheriff dependency. When
   `--agent` or `--ref` asks for something else, it fails with
   `init.agent_differs` or `init.sheriff_differs` and gives the command that
   makes the change.
 - It checks everything before changing anything, and it adds sheriff before
-  writing `deputy.yaml`, so a failure leaves the package as it was.
+  writing `deputy.yaml`, so a failure leaves the package as it was. The
+  `--skills` step runs last: if it fails, sheriff and `deputy.yaml` are already
+  in place, and running `deputy init --skills` again after the fix finishes
+  the job.
 
 ### `deputy scan`
 
@@ -387,6 +397,7 @@ Codes are stable: agents match on them, and they are never renamed.
 | `package.no_lockfile` | 4 | An agent would run, and the package (or its workspace root) has no `pubspec.lock`. Run `dart pub get` and commit it. |
 | `tool.failed` | 4 | A tool deputy ran failed, e.g. `pub get --enforce-lockfile` when `pubspec.lock` doesn't match `pubspec.yaml`. The message shows what it printed. |
 | `tool.timed_out` | 4 | A tool deputy ran didn't finish in time, and deputy stopped it. For `dart test`, the message names the tests still running. |
+| `skills.not_installed` | 4 | `init --skills` ran `skills get`, which exited 0, but the skills aren't in `.claude/skills/` or `.agents/skills/` afterwards, or don't match the resolved sheriff's. The message shows what it printed. |
 | `git.no_work_tree` | 4 | `generate` or `verify --agent` would run an agent, and the package isn't in a git work tree. |
 | `git.uncommitted_changes` | 4 | `generate` or `verify --agent` would run an agent (or run the tests after one), and the package has uncommitted changes outside `test/` (a staged rename counts its source), or no commit yet. The message lists them. |
 | `git.index_flags` | 4 | `generate` or `verify --agent` would run an agent, and git's index marks files in the package (`test/` included) skip-worktree or assume-unchanged. The hint clears the flags. |

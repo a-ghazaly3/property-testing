@@ -4,7 +4,7 @@
   "title": "deputy.init/1",
   "description": "What `deputy init --json` prints on stdout when it succeeds. A second run reports every step as unchanged.",
   "type": "object",
-  "required": ["schema", "package", "config", "sheriff", "changed"],
+  "required": ["schema", "package", "config", "sheriff", "skills", "changed"],
   "additionalProperties": false,
   "properties": {
     "schema": { "const": "deputy.init/1" },
@@ -58,6 +58,57 @@
       "if": { "properties": { "status": { "const": "added" } } },
       "then": { "properties": { "command": { "type": "array" } } },
       "else": { "properties": { "command": { "type": "null" } } }
+    },
+    "skills": {
+      "description": "What `--skills` did, or null without it (spec §10.3).",
+      "type": ["object", "null"],
+      "required": ["source", "agents"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "description": "The resolved sheriff's `skills/` directory, as an absolute path, that the installed skills were checked against, or null when it couldn't be found and only each skill's SKILL.md was checked.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "agents": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["agent", "directory", "status", "skills", "command"],
+            "additionalProperties": false,
+            "properties": {
+              "agent": {
+                "description": "The `skills get --agent` value.",
+                "enum": ["claude", "codex"]
+              },
+              "directory": {
+                "description": "Where the skills are, relative to the package root.",
+                "enum": [".claude/skills", ".agents/skills"]
+              },
+              "status": {
+                "description": "installed: they weren't there, and init ran `skills get`. updated: they were there but differed from the resolved sheriff's, and init ran `skills get` again. unchanged: they already matched, and init ran nothing.",
+                "enum": ["installed", "updated", "unchanged"]
+              },
+              "skills": {
+                "description": "The skills now in the directory, by name.",
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string", "minLength": 1 }
+              },
+              "command": {
+                "description": "The `skills get` command init ran, or null when it ran none.",
+                "type": ["array", "null"],
+                "items": { "type": "string" },
+                "minItems": 1
+              }
+            },
+            "if": { "properties": { "status": { "const": "unchanged" } } },
+            "then": { "properties": { "command": { "type": "null" } } },
+            "else": { "properties": { "command": { "type": "array" } } }
+          }
+        }
+      }
     },
     "changed": {
       "description": "Whether init changed anything.",

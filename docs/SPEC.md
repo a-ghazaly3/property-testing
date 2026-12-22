@@ -572,9 +572,10 @@ not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
   <file>:<line>:<column> • <code>`). Formatting always uses `dart format`, which Flutter ships.
 - **`init`** writes `deputy.yaml`, adds sheriff as a git dev-dependency (D24), and with `--skills`
   installs the skills (§10.3). Running it again changes nothing that's already set up:
-  `dart pub add 'dev:sheriff@{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"v0.1.0"}}'`.
+  `dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"v0.1.0"}}'`.
   (Dart 3.13's pub rejects `--dev` combined with a descriptor, so the section goes in the
-  `dev:` prefix.) `--ref` defaults to `main` until the `v0.1.0` tag exists; the release switches
+  `dev:` prefix. The descriptor follows a colon: Dart 3.11's pub, in Flutter 3.41, reads
+  `sheriff@{…}` as a version constraint and fails.) `--ref` defaults to `main` until the `v0.1.0` tag exists; the release switches
   it. init never changes an existing `deputy.yaml` or sheriff dependency: when `--agent` or an
   explicit `--ref` asks for something else, it fails with `init.agent_differs` or
   `init.sheriff_differs`, and the hint gives the command that makes the change.
@@ -1259,15 +1260,38 @@ sheriff, not deputy, because an app depends on sheriff, so one dependency carrie
   `dart run skills@ get -p sheriff --all --agent <agent>`, with stdin closed, once for each of
   `claude` (`.claude/skills/`) and `codex` (`.agents/skills/`, shared with other generic agents).
   A spike on 2026-12-17 confirmed this installs skills from a git dev-dependency, and from a path
-  one, without prompting. Things deputy has to handle:
+  one, without prompting. It runs after `pub add`, so `skills get` finds the sheriff pub just
+  resolved. Things deputy has to handle:
+  - `dart run <package>@` needs a newer Dart than 3.11, the one in Flutter 3.41, which says
+    ``Could not find package `skills@` ``. deputy then runs the globally activated CLI,
+    `dart pub global run skills get …`, and when that isn't activated either (`No active
+    package skills`) fails with `tool.not_found` (exit 4), whose hint is
+    `dart pub global activate skills`.
   - `skills get` exits 0 even when it installs nothing, for example when it can't detect an
-    agent, or when `--all` is missing. deputy checks the output for `Installed` lines and fails
-    with `skills.not_installed` otherwise.
-  - It overwrites local edits to an installed skill without warning. The README says so.
+    agent, when `--all` is missing, or when sheriff isn't resolved ("None of the requested
+    packages were found in dependencies"). So deputy ignores the exit code for that and checks
+    the files on disk (`deputy/lib/src/skills.dart`, which `doctor` can share): every file of every
+    skill in the resolved sheriff's `skills/` directory (found through
+    `.dart_tool/package_config.json`) must be in the agent's directory with the same bytes.
+    Otherwise init fails with `skills.not_installed` (exit 4). When the resolved sheriff can't be
+    found, each skill's `SKILL.md` must be there. A non-zero exit is `tool.failed`, and a run past
+    5 minutes is `tool.timed_out`.
+  - Running `skills get` again rewrites the timestamps in `.config/dart_skills/`, so init runs it
+    only for an agent whose skills are missing or differ from the resolved sheriff's. A second
+    `init --skills` runs nothing.
+  - It overwrites local edits to an installed skill without warning. init logs which skills
+    differ before it reinstalls them, and the README says so.
+  - The skills step runs last, after sheriff is added and `deputy.yaml` is written. A failure
+    there leaves those two in place, and the README says so. Running `init --skills` again after
+    the fix finishes the job, since the earlier steps are already done.
   - It writes a tracking file to `.config/dart_skills/` in the project, and a global one to
     `~/.config/dart_skills/`. If the skills directories are committed, `.config/dart_skills/` is
     committed too.
   - `dart run skills@` fetches the CLI from pub.dev, so it needs the network.
+- **Output.** `deputy.init/1` has `skills`: null without `--skills`, otherwise `source` (the
+  resolved sheriff's `skills/` directory, or null) and `agents`, one entry per agent with
+  `agent`, `directory`, `status` (`installed`, `updated` or `unchanged`), `skills` (the names)
+  and `command` (the `skills get` command init ran, or null).
 
 ### 10.4 Agent trial
 

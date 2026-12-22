@@ -19,7 +19,7 @@ abstract final class SheriffSource {
   /// The argument that makes `pub add` add sheriff at [ref] to
   /// `dev_dependencies`. (`--dev` can't be combined with a descriptor.)
   static String pubAddArgument(String ref) =>
-      'dev:sheriff@{"git":{"url":"$url","path":"$path","ref":"$ref"}}';
+      'dev:sheriff:{"git":{"url":"$url","path":"$path","ref":"$ref"}}';
 }
 
 /// A Dart or Flutter package, read from its `pubspec.yaml`.

@@ -7,11 +7,13 @@ import '../errors.dart';
 import '../host.dart';
 import '../output.dart';
 import '../package.dart';
+import '../skills.dart';
 import 'deputy_command.dart';
 
-/// `deputy init`: writes `deputy.yaml` and adds sheriff as a git
-/// dev-dependency (spec §6.1). Running it again changes nothing that's
-/// already set up.
+/// `deputy init`: writes `deputy.yaml`, adds sheriff as a git
+/// dev-dependency, and with `--skills` installs sheriff's agent skills
+/// (spec §6.1, §10.3). Running it again changes nothing that's already set
+/// up.
 class InitCommand extends DeputyCommand {
   InitCommand(super.session) {
     argParser
@@ -37,8 +39,10 @@ class InitCommand extends DeputyCommand {
         'skills',
         negatable: false,
         help:
-            'Also install the sheriff skills for coding agents. Not '
-            'implemented yet.',
+            'Also install the sheriff skills for coding agents into '
+            '.claude/skills/ and .agents/skills/, with `skills get`. Needs '
+            'the network, or the skills CLI activated '
+            '(`dart pub global activate skills`).',
       );
   }
 
@@ -47,8 +51,8 @@ class InitCommand extends DeputyCommand {
 
   @override
   String get description =>
-      'Set up a package for deputy: write deputy.yaml and add sheriff as a '
-      'git dev-dependency.\n\n'
+      'Set up a package for deputy: write deputy.yaml, add sheriff as a git '
+      'dev-dependency and, with --skills, install the sheriff skills.\n\n'
       'Run it from the package root. Running it again changes nothing that '
       'is already set up. A Flutter package (one that depends on the flutter '
       'SDK) gets `flutter pub add` in place of `dart pub add`.';
@@ -62,6 +66,7 @@ class InitCommand extends DeputyCommand {
   @override
   List<String> get examples => [
     'deputy init',
+    'deputy init --skills',
     'deputy init --agent print --ref main --json',
   ];
 
@@ -70,13 +75,6 @@ class InitCommand extends DeputyCommand {
   @override
   Future<CommandResult> execute() async {
     final results = argResults!;
-    if (results.flag('skills')) {
-      throw DeputyException(
-        ErrorCode.commandNotImplemented,
-        '`deputy init --skills` is not implemented yet.',
-        hint: 'Run `deputy init` without `--skills`.',
-      );
-    }
     final ref = results.option('ref')!;
     if (!_refPattern.hasMatch(ref)) {
       throw usageError(
@@ -157,6 +155,11 @@ class InitCommand extends DeputyCommand {
       configAgent = existingConfig.agent;
     }
 
+    // Last: `skills get` installs from the sheriff pub just resolved.
+    final skills = results.flag('skills')
+        ? await _SkillsInstaller(this, package).install()
+        : null;
+
     return InitResult(
       package: package,
       configCreated: existingConfig == null,
@@ -164,6 +167,7 @@ class InitCommand extends DeputyCommand {
       sheriff: sheriff,
       sheriffCommand: command,
       tests: (existingConfig ?? const DeputyConfig()).tests,
+      skills: skills,
     );
   }
 
@@ -211,6 +215,179 @@ class InitCommand extends DeputyCommand {
   }
 }
 
+/// Installs sheriff's skills for each [SkillsAgent] with `skills get`
+/// (spec §10.3), skipping an agent whose skills already match the resolved
+/// sheriff's, so a second `init --skills` runs nothing.
+class _SkillsInstaller {
+  _SkillsInstaller(this._command, this._package);
+
+  final InitCommand _command;
+  final DartPackage _package;
+
+  /// How long one `skills get` may run. `dart run skills@` fetches the CLI
+  /// from pub.dev first.
+  static const timeout = Duration(minutes: 5);
+
+  /// Runs the skills CLI from pub.dev, with no install (newer Dart SDKs).
+  static const _dartRun = ['dart', 'run', 'skills@'];
+
+  /// Runs the globally activated skills CLI, for SDKs whose `dart run` can't
+  /// run a package from pub.dev (Dart 3.11, in Flutter 3.41).
+  static const _globalRun = ['dart', 'pub', 'global', 'run', 'skills'];
+
+  /// The prefix that ran the skills CLI, once one has.
+  List<String>? _cli;
+
+  Future<SkillsResult> install() async {
+    final source = resolvedSheriffSkills(_package.root);
+    final steps = <SkillsStep>[];
+    for (final agent in SkillsAgent.values) {
+      final before = checkSkills(_package.root, agent, source: source);
+      if (before.isCurrent) {
+        steps.add(SkillsStep(before, SkillsStepStatus.unchanged, null));
+        continue;
+      }
+      if (before.status == SkillsStatus.differs) {
+        _command.output.log(
+          'deputy: ${before.differing.join(', ')} in ${agent.directory}/ '
+          "differ from the resolved sheriff's skills; reinstalling them "
+          'overwrites any local edits.',
+        );
+      }
+      final (command, result) = await _get(agent);
+      final after = checkSkills(_package.root, agent, source: source);
+      if (!after.isCurrent) throw _notInstalled(after, command, result);
+      steps.add(
+        SkillsStep(
+          after,
+          before.status == SkillsStatus.missing
+              ? SkillsStepStatus.installed
+              : SkillsStepStatus.updated,
+          command,
+        ),
+      );
+    }
+    return SkillsResult(source: source, agents: steps);
+  }
+
+  /// Runs `skills get` for [agent], and returns the command that ran and
+  /// what it printed. Throws when it couldn't run or exited with an error.
+  Future<(List<String>, ProcessOutput)> _get(SkillsAgent agent) async {
+    final arguments = [
+      'get',
+      '-p',
+      'sheriff',
+      '--all',
+      '--agent',
+      agent.cliName,
+    ];
+    if (_cli case final cli?) {
+      final command = [...cli, ...arguments];
+      return (command, _checked(command, await _run(command)));
+    }
+    var command = [..._dartRun, ...arguments];
+    var result = await _run(command);
+    if (result.exitCode != 0 &&
+        _text(result).contains(RegExp(r'Could not find package .skills@'))) {
+      _command.output.log(
+        'deputy: this Dart SDK has no `dart run <package>@`, so deputy runs '
+        'the activated skills CLI.',
+      );
+      command = [..._globalRun, ...arguments];
+      result = await _run(command);
+      if (result.exitCode != 0 &&
+          _text(result).contains('No active package skills')) {
+        throw DeputyException(
+          ErrorCode.toolNotFound,
+          'The skills CLI is not activated, and this Dart SDK has no '
+          '`dart run skills@` to fetch it (that needs a newer Dart than '
+          'the one in Flutter 3.41).',
+          hint:
+              'Run `dart pub global activate skills`, then '
+              '`deputy init --skills` again.',
+        );
+      }
+    }
+    _cli = command.sublist(0, command.length - arguments.length);
+    return (command, _checked(command, result));
+  }
+
+  Future<ProcessOutput> _run(List<String> command) async {
+    _command.output.log('deputy: installing skills: ${_display(command)}');
+    try {
+      // stdin closed, so `skills get` can never wait for an answer.
+      return await _command.host.processes.run(
+        command.first,
+        command.sublist(1),
+        workingDirectory: _package.root,
+        stdin: '',
+        timeout: timeout,
+      );
+    } on ProcessException catch (e) {
+      throw DeputyException(
+        ErrorCode.toolNotFound,
+        '`${command.first}` could not be started: ${e.message}.',
+        hint:
+            'Install the Dart SDK (Flutter ships it) and put `dart` on PATH, '
+            'then run `deputy init --skills` again.',
+      );
+    }
+  }
+
+  ProcessOutput _checked(List<String> command, ProcessOutput result) {
+    if (result.timedOut) {
+      throw DeputyException(
+        ErrorCode.toolTimedOut,
+        '`${_display(command)}` did not finish within '
+        '${timeout.inMinutes} minutes, so deputy stopped it.',
+        hint:
+            'Check the network (`dart run skills@` fetches the skills CLI '
+            'from pub.dev), or run `dart pub global activate skills` once. '
+            'Then run `deputy init --skills` again.',
+      );
+    }
+    if (result.exitCode != 0) {
+      final details = _head(_text(result));
+      throw DeputyException(
+        ErrorCode.toolFailed,
+        '`${_display(command)}` failed with exit code ${result.exitCode}'
+        '${details.isEmpty ? '.' : ':\n$details'}',
+        hint:
+            'Fix what `skills get` reports, then run `deputy init --skills` '
+            'again. `dart run skills@` needs the network, to fetch the '
+            'skills CLI from pub.dev.',
+      );
+    }
+    return result;
+  }
+
+  DeputyException _notInstalled(
+    SkillsCheck check,
+    List<String> command,
+    ProcessOutput result,
+  ) {
+    final directory = '${check.agent.directory}/';
+    final said = _head(_text(result), lines: 4);
+    return DeputyException(
+      ErrorCode.skillsNotInstalled,
+      '`${_display(command)}` exited 0, but '
+      '${check.missing.isNotEmpty ? '$directory is missing ${check.missing.join(', ')}' : '${check.differing.join(', ')} in $directory '
+                "don't match the resolved sheriff's skills (${check.source})"}.'
+      '${said.isEmpty ? '' : ' It printed:\n$said'}',
+      hint:
+          '`skills get` installs only from a resolved sheriff that ships '
+          'skills/ (an older ref may have none). Run '
+          '`${_package.tool} pub get`, then `deputy init --skills` again. If '
+          'that installs nothing either, run `${_display(command)}` yourself '
+          'and read its output.',
+    );
+  }
+}
+
+/// Everything [result] printed, stdout first.
+String _text(ProcessOutput result) =>
+    [result.stdout, result.stderr].where((t) => t.trim().isNotEmpty).join('\n');
+
 /// The first few non-empty lines of a tool's output, where pub puts the
 /// reason it failed.
 String _head(String text, {int lines = 8}) {
@@ -241,6 +418,7 @@ class InitResult implements CommandResult {
     required this.sheriff,
     required this.sheriffCommand,
     required this.tests,
+    this.skills,
   });
 
   final DartPackage package;
@@ -254,8 +432,12 @@ class InitResult implements CommandResult {
   /// Where generated tests go, from `deputy.yaml`.
   final String tests;
 
+  /// What `--skills` did, or null without it.
+  final SkillsResult? skills;
+
   bool get sheriffAdded => sheriffCommand != null;
-  bool get changed => configCreated || sheriffAdded;
+  bool get changed =>
+      configCreated || sheriffAdded || (skills?.changed ?? false);
 
   @override
   String get command => 'init';
@@ -280,6 +462,7 @@ class InitResult implements CommandResult {
       'dependency': sheriff.toJson(),
       'command': sheriffCommand,
     },
+    'skills': skills?.toJson(),
     'changed': changed,
   };
 
@@ -295,9 +478,75 @@ class InitResult implements CommandResult {
               '`${package.tool} pub add`'
         : 'sheriff: already a dependency (${sheriff.describe()}), '
               '${style.dim('unchanged')}',
+    ...?skills?.toLines(style),
     changed
         ? 'Next: write sheriff properties under $tests/ and run them with '
               '`${package.tool} test`.'
         : 'Already set up: nothing changed.',
+  ];
+}
+
+/// What `init --skills` did for one agent.
+enum SkillsStepStatus {
+  /// The skills weren't there, and `skills get` installed them.
+  installed,
+
+  /// The skills were there but didn't match the resolved sheriff's, and
+  /// `skills get` installed them again.
+  updated,
+
+  /// The skills already matched, and init ran nothing.
+  unchanged,
+}
+
+/// What `init --skills` did for one [SkillsAgent].
+class SkillsStep {
+  SkillsStep(this.check, this.status, this.command);
+
+  /// The skills on disk once init was done.
+  final SkillsCheck check;
+  final SkillsStepStatus status;
+
+  /// The `skills get` command init ran, or null when it ran none.
+  final List<String>? command;
+
+  Map<String, Object?> toJson() => {
+    'agent': check.agent.cliName,
+    'directory': check.agent.directory,
+    'status': status.name,
+    'skills': check.skills,
+    'command': command,
+  };
+}
+
+/// What `init --skills` did.
+class SkillsResult {
+  SkillsResult({required this.source, required this.agents});
+
+  /// The resolved sheriff's `skills/` directory, or null when it couldn't be
+  /// found.
+  final String? source;
+  final List<SkillsStep> agents;
+
+  bool get changed => agents.any((a) => a.status != SkillsStepStatus.unchanged);
+
+  Map<String, Object?> toJson() => {
+    'source': source,
+    'agents': [for (final agent in agents) agent.toJson()],
+  };
+
+  List<String> toLines(Style style) => [
+    for (final agent in agents)
+      switch (agent.status) {
+        SkillsStepStatus.installed =>
+          'skills: ${style.green('installed')} in ${agent.check.agent.directory}/ '
+              '(${agent.check.skills.join(', ')})',
+        SkillsStepStatus.updated =>
+          'skills: ${style.green('updated')} in ${agent.check.agent.directory}/ '
+              '(${agent.check.skills.join(', ')})',
+        SkillsStepStatus.unchanged =>
+          'skills: already in ${agent.check.agent.directory}/, '
+              '${style.dim('unchanged')}',
+      },
   ];
 }
