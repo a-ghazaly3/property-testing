@@ -28,7 +28,7 @@
 ///   [integers], [lists] or [composite]. The test case also has
 ///   [TestCase.assume], and [TestCase.note], [TestCase.collect],
 ///   [TestCase.classify] and [TestCase.cover] to see what a run did.
-/// - Check a system with state against a model with [stateful]: a
+/// - Check a system with state against a model with `stateful`: a
 ///   [Behaviour] made of a [Harness], actions made with [action],
 ///   [Invariant]s, and [Pool]s that pass values between steps.
 /// - Tune a run with [Settings], or with the `SHERIFF_SEED` and
@@ -56,7 +56,6 @@ import 'src/gen/numbers.dart';
 import 'src/stateful/action.dart';
 import 'src/stateful/behaviour.dart';
 import 'src/stateful/pool.dart';
-import 'src/stateful/stateful.dart';
 
 // Only what works is exported (D33). The rest of spec §2 is in lib/src as
 // stubs, and joins these exports with the ticket that builds it:
