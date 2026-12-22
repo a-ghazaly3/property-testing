@@ -307,7 +307,7 @@ void main() {
       expect(
         _misuse(() => enums(<Verbosity>[])),
         'enums([]) has no values to pick from.\n'
-        '    enums(Promo.values)',
+        '    enums(Weekday.values)',
       );
       expect(
         _misuse(() => characters(alphabet: '')),
