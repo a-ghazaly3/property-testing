@@ -24,9 +24,9 @@ A pub workspace (root `pubspec.yaml`, Dart SDK `^3.11.0`, the Dart in Flutter 3.
 
 | Directory | Package | Today |
 |---|---|---|
-| `sheriff/` | `sheriff`: the engine | Engine through A9, and stateful testing (A11): generators, `property`, `forAll1`–`forAll4`, `stateful`, shrinking, reproduce strings, JSON records. The agent skills in `skills/` (A18 draft). One example per pattern in `example/`, copied into the skill, and the record's JSON Schema in `doc/schema/` (A17). Exports only what works (D33). SDK floor `^3.5.0` (D30). |
-| `deputy/` | `deputy`: the agent-driven CLI | B1: every command with `--json` and coded errors. `init` and `scan` (B2) work so far. |
-| `examples/cart/` | `cart`: small package with planted bugs (spec §9) | B3: four files with planted bugs. The prepared properties in `properties/` fail on purpose, so they stay out of `test/`; `test/` checks their counterexamples. `properties/README.md` is a spoiler. |
+| `sheriff/` | `sheriff`: the engine | The v0.1 engine: generators, `property`, `forAll1`–`forAll4`, `stateful`, shrinking, reproduce strings, JSON records, `assume`/`note`/`collect`/`classify`/`cover` and health checks. The two agent skills in `skills/` (A18). One example per pattern in `example/`, copied into the skill, and the record's JSON Schema in `doc/schema/` (A17). Exports only what works (D33). SDK floor `^3.5.0` (D30). |
+| `deputy/` | `deputy`: the agent-driven CLI | Every v0.1 command works: `init` (with `--skills`), `doctor`, `scan`, `brief`, `generate`, `verify` and `approve`, each with `--json` and coded errors. `prove` is stretch. |
+| `examples/cart/` | `cart`: small package with planted bugs (spec §9) | Four files with planted bugs. The prepared properties in `properties/` fail on purpose, so they stay out of `test/`; `test/` checks their counterexamples. `properties/README.md` is a spoiler. |
 | (not created yet) | `sheriff_flutter`: widget properties | |
 
 The `property_testing` name is taken on pub.dev (D14), so the packages were renamed. Nothing is
