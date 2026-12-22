@@ -1,0 +1,80 @@
+{
+  "schema": "deputy.init/1",
+  "package": {
+    "name": "my_flutter_app",
+    "root": "/home/me/my_app",
+    "flutter": true
+  },
+  "config": {
+    "path": "deputy.yaml",
+    "status": "created",
+    "agent": "claude"
+  },
+  "sheriff": {
+    "status": "added",
+    "dependency": {
+      "section": "dev_dependencies",
+      "source": "git",
+      "url": "https://github.com/a-ghazaly3/property-testing.git",
+      "path": "sheriff",
+      "ref": "main",
+      "version": null
+    },
+    "command": [
+      "flutter",
+      "pub",
+      "add",
+      "dev:sheriff:{\"git\":{\"url\":\"https://github.com/a-ghazaly3/property-testing.git\",\"path\":\"sheriff\",\"ref\":\"main\"}}"
+    ]
+  },
+  "skills": {
+    "source": "/home/me/my_app/third_party/sheriff/skills",
+    "agents": [
+      {
+        "agent": "claude",
+        "directory": ".claude/skills",
+        "status": "installed",
+        "skills": [
+          "sheriff-use-deputy",
+          "sheriff-write-properties"
+        ],
+        "command": [
+          "dart",
+          "pub",
+          "global",
+          "run",
+          "skills",
+          "get",
+          "-p",
+          "sheriff",
+          "--all",
+          "--agent",
+          "claude"
+        ]
+      },
+      {
+        "agent": "codex",
+        "directory": ".agents/skills",
+        "status": "installed",
+        "skills": [
+          "sheriff-use-deputy",
+          "sheriff-write-properties"
+        ],
+        "command": [
+          "dart",
+          "pub",
+          "global",
+          "run",
+          "skills",
+          "get",
+          "-p",
+          "sheriff",
+          "--all",
+          "--agent",
+          "codex"
+        ]
+      }
+    ]
+  },
+  "changed": true
+}

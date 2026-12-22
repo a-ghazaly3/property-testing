@@ -38,6 +38,18 @@ final _scenarios = <String, Future<Run> Function()>{
       dir,
     );
   },
+  'init-skills': () async {
+    final dir = package(flutterPubspec);
+    resolveFakeSheriff(dir);
+    return _normalized(
+      await deputy(
+        ['init', '--skills', '--json'],
+        directory: dir.path,
+        processes: skillsRunner(dartRun: false),
+      ),
+      dir,
+    );
+  },
   'error-command-not-implemented': () =>
       deputy(['brief', 'lib/cart.dart', '--json']),
   'error-usage-invalid': () => deputy(['init', '--bogus', '--json']),

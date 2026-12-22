@@ -59,6 +59,10 @@ enum ErrorCode {
   /// `init --ref` asks for a different sheriff than the package depends on.
   initSheriffDiffers('init.sheriff_differs', ExitCodes.usage),
 
+  /// `init --skills` ran `skills get`, which exited 0, but the skills
+  /// aren't on disk afterwards, or don't match the resolved sheriff's.
+  skillsNotInstalled('skills.not_installed', ExitCodes.blocked),
+
   /// A path given to `scan` doesn't exist.
   targetNotFound('target.not_found', ExitCodes.usage),
 

@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 import 'support.dart';
 
 String _pubAddArgument(String ref) =>
-    'dev:sheriff@{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git",'
+    'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git",'
     '"path":"sheriff","ref":"$ref"}}';
 
 String _read(Directory dir, String name) =>
@@ -240,20 +240,6 @@ dev_dependencies:
   });
 
   group('refuses, and changes nothing,', () {
-    test('when --skills is given (ticket B12)', () async {
-      final dir = package(dartPubspec);
-      final run = await deputy([
-        'init',
-        '--skills',
-        '--json',
-      ], directory: dir.path);
-      expect(run.exitCode, 64);
-      expect(run.error['code'], 'command.not_implemented');
-      expect(run.error['hint'], 'Run `deputy init` without `--skills`.');
-      expect(run.calls, isEmpty);
-      expect(_exists(dir, 'deputy.yaml'), isFalse);
-    });
-
     test('outside a package', () async {
       final dir = Directory.systemTemp.createTempSync('deputy_empty_');
       addTearDown(() => dir.deleteSync(recursive: true));

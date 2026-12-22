@@ -24,8 +24,9 @@
       "dart",
       "pub",
       "add",
-      "dev:sheriff@{\"git\":{\"url\":\"https://github.com/a-ghazaly3/property-testing.git\",\"path\":\"sheriff\",\"ref\":\"main\"}}"
+      "dev:sheriff:{\"git\":{\"url\":\"https://github.com/a-ghazaly3/property-testing.git\",\"path\":\"sheriff\",\"ref\":\"main\"}}"
     ]
   },
+  "skills": null,
   "changed": true
 }

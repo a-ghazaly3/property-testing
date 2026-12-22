@@ -387,6 +387,7 @@ Codes are stable: agents match on them, and they are never renamed.
 | `package.no_lockfile` | 4 | An agent would run, and the package (or its workspace root) has no `pubspec.lock`. Run `dart pub get` and commit it. |
 | `tool.failed` | 4 | A tool deputy ran failed, e.g. `pub get --enforce-lockfile` when `pubspec.lock` doesn't match `pubspec.yaml`. The message shows what it printed. |
 | `tool.timed_out` | 4 | A tool deputy ran didn't finish in time, and deputy stopped it. For `dart test`, the message names the tests still running. |
+| `skills.not_installed` | 4 | `init --skills` ran `skills get`, which exited 0, but the skills aren't in `.claude/skills/` or `.agents/skills/` afterwards, or don't match the resolved sheriff's. The message shows what it printed. |
 | `git.no_work_tree` | 4 | `generate` or `verify --agent` would run an agent, and the package isn't in a git work tree. |
 | `git.uncommitted_changes` | 4 | `generate` or `verify --agent` would run an agent (or run the tests after one), and the package has uncommitted changes outside `test/` (a staged rename counts its source), or no commit yet. The message lists them. |
 | `git.index_flags` | 4 | `generate` or `verify --agent` would run an agent, and git's index marks files in the package (`test/` included) skip-worktree or assume-unchanged. The hint clears the flags. |
