@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: dart-lang/setup-dart@v1.8.2
         with:
-          sdk: ${{ env.DART_SDK }}
+          sdk: ${{ env.DART_VERSION }}
       # Pinned: 0.5.2 is the newest skills_lint that runs on Dart 3.11; 0.5.3
       # needs 3.12.
       - run: dart pub global activate skills_lint 0.5.2

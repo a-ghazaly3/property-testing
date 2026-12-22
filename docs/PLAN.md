@@ -118,7 +118,7 @@ reviewer checks.
 | A15 | Stretch: swarm testing (§5) | A11 | Each case disables a random subset of actions, and shrinking still works | after core |
 | A16 | READMEs, dartdoc, CHANGELOG | A11 | `dart doc` runs without warnings. **Done 2026-12-22** for sheriff: README, CHANGELOG and dartdoc, with 0 warnings from `dart doc`, also with `--validate-links`. deputy's README is B10. | Wed |
 | A17 | One example file per pattern in `example/`, pulled into dartdoc with `{@example}`, and the record's JSON Schema (spec §10.1) | A11 | The examples run in CI. The golden records validate against the schema. | Tue |
-| A18 | The two skills, with references, `skills_lint` and the example sync check in CI (spec §10.3) | A11 for the draft, A17 for the final | `skills_lint` passes. Draft by Mon for the first trial, final by Wed. | Mon–Wed |
+| A18 | The two skills, with references, `skills_lint` and the example sync check in CI (spec §10.3) | A11 for the draft, A17 for the final | `skills_lint` passes. Draft by Mon for the first trial, final by Wed. Updated for the finished deputy on 2026-12-22 (#38); the overflow rule came from S4. Final pass after A17. | Mon–Wed |
 
 A ticket that builds part of spec §2 also exports it from `package:sheriff`, and moves its checks
 from `test/api_shape_pending_test.dart` to `test/api_shape_test.dart` (D33). Spec §2 lists which
@@ -138,8 +138,8 @@ names each of A10 to A13 exports.
 | B8 | End-to-end test on `examples/cart`, plus one manual Claude Code run (spec §9) | B3, B7, A11 | Every planted bug the engine can check in v0.1 is reported with the right counterexample | Mon |
 | B9 | **App integration** (after the package) | B8, the app named | The app's suite runs sheriff properties, and deputy's report for the app exists | after v0.1 |
 | B10 | deputy README, including every error code and exit code | B8 | It covers `init` to report on a sample package. **Done 2026-12-22** (`deputy/README.md`). | Wed |
-| B11 | `doctor` and `brief` (spec §10.2) | B4, B5 | `doctor` reports each failing check with a hint, and exits 4 on a blocking one | Mon |
-| B12 | `init --skills` through `dart run skills@ get` (spec §10.3) | B1, A18 draft | In a Flutter app with sheriff as a git dev-dependency, the skills land in `.claude/skills/` and `.agents/skills/`. When nothing gets installed, `init` fails with `skills.not_installed`, even though `skills get` exits 0. | Tue |
+| B11 | `doctor` and `brief` (spec §10.2) | B4, B5 | `doctor` reports each failing check with a hint, and exits 4 on a blocking one. **Done 2026-12-22** (#34, review fixes #36). | Mon |
+| B12 | `init --skills` through `skills get` (spec §10.3) | B1, A18 draft | In a Flutter app with sheriff as a git dev-dependency, the skills land in `.claude/skills/` and `.agents/skills/`. When nothing gets installed, `init` fails with `skills.not_installed`, even though `skills get` exits 0. **Done 2026-12-22** (#33). On Dart 3.11, `dart run skills@` doesn't exist, so deputy falls back to `dart pub global run skills` (spec §10.3). | Tue |
 
 ### Stream C: proofs (`deputy/lib/src/prove/`), stretch
 
@@ -158,7 +158,7 @@ names each of A10 to A13 exports.
 | # | Ticket | Needs | Done when | Day |
 |---|---|---|---|---|
 | S1 | Merge this plan (PR #3) | none | Merged | Wed 16 |
-| S4 | Agent trial (spec §10.4): a first run with the draft skills, then the final run with Claude Code and Codex | B8, B11, B12, A18 | Results in `docs/trials/`. The Claude Code run passes. | Mon 21, Wed 23 |
+| S4 | Agent trial (spec §10.4): a first run with the draft skills, then the final run with Claude Code and Codex | B8, B11, B12, A18 | Results in `docs/trials/`. The Claude Code run passes. **Done 2026-12-22:** passed with Claude Code (Opus 5.5), round 2 (`docs/trials/2026-12-22-s4.md`). Codex dropped (drop order 6): not installed. | Mon 21, Wed 23 |
 | S2 | Release candidate: tag `v0.1.0-rc.1` | A16, B10, S4 | Definition-of-done items 1 to 7 hold | Wed 23 |
 | S3 | Release `v0.1.0` with GitHub release notes. The tagged commit switches `deputy init --ref`'s default from `main` to `v0.1.0` (`SheriffSource.defaultRef` in `deputy/lib/src/package.dart`). | S2 | The tag and release exist, and `deputy init` from the tag pins sheriff at `v0.1.0` | Thu 24 |
 
@@ -192,6 +192,16 @@ and night (R11), so the schedule moves:
 `flutter_test` on Flutter 3.41.9 without changes, and D20 records the outcome. The flutter-compat
 job isn't a required check until it's added to branch protection. A4 found one clash: Flutter's
 `Action` and sheriff's `Action` (design §11).
+
+**Status, 2026-12-22:** deputy is feature-complete for v0.1. B11 (#34, fixes #36), B12 (#33),
+A16 (#35), B10 (#37) and the A18 update (#38) are merged, and so is a fix for a stale golden that
+had turned `main` red (#32). The S4 trial ran on two models, twice
+(`docs/trials/2026-12-22-s4.md`). In round 1 both found three of the four planted bugs and missed
+the discount overflow, because they bounded draws to avoid overflow. A general rule in
+`sheriff-write-properties` ("don't narrow a draw to keep arithmetic from overflowing") fixed it for
+Opus 5.5, which passed round 2. Sonnet 5.5 still bounded the draw, which the trial record keeps as a
+finding. Left for v0.1: A17 (the examples, drawn from the trial's properties), the final A18 pass,
+then S2 on Wed 23 and S3 on Thu 24.
 
 - **CP1, Sat 19 evening.** A1 to A9 are merged. `property` finds and shrinks a planted bug on the
   VM, and the reproduce string replays it.
