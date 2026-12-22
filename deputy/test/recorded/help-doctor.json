@@ -1,0 +1,5 @@
+{
+  "schema": "deputy.help/1",
+  "command": "doctor",
+  "usage": "Check the setup: the Dart and Flutter SDKs, sheriff in the package, a clean git\nwork tree, the agent CLI, and the skills.\n\nEach check reports ok, warn or fail, with a hint, or skipped when it doesn't\napply. Exits with 4 when a check blocks a run. Run it from the package root. It\nchanges nothing.\n\nUsage: deputy doctor [options]\n-h, --help    Print this usage information.\n    --json    Print one JSON document on stdout. Logs go to stderr.\n\nRun \"deputy help\" to see global options.\n\nExamples:\n  deputy doctor\n  deputy doctor --json"
+}

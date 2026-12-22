@@ -1,0 +1,5 @@
+{
+  "schema": "deputy.help/1",
+  "command": "brief",
+  "usage": "Print the brief for one file: the task, the rules, the source, the scan result\nand the sheriff API sheet.\n\nFor an agent already in a session: read the brief, write the tests, then run\n`deputy verify`. Run it from the package root. It changes nothing; `deputy\ngenerate --agent print` writes the same brief to a file.\n\nUsage: deputy brief <file> [options]\n-h, --help    Print this usage information.\n    --json    Print one JSON document on stdout. Logs go to stderr.\n\nRun \"deputy help\" to see global options.\n\nExamples:\n  deputy brief lib/cart.dart\n  deputy brief lib/cart.dart --json"
+}

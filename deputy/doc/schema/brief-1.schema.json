@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/brief-1.schema.json",
+  "title": "deputy.brief/1",
+  "description": "What `deputy brief <file> --json` prints on stdout: the brief for one target (spec §6.4). Without --json, deputy prints the brief itself.",
+  "type": "object",
+  "required": ["schema", "package", "target", "testFile", "brief", "next"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "deputy.brief/1" },
+    "package": {
+      "type": "object",
+      "required": ["name", "root", "flutter"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "root": {
+          "description": "The package root, as an absolute path.",
+          "type": "string",
+          "minLength": 1
+        },
+        "flutter": {
+          "description": "Whether the pubspec depends on the flutter SDK.",
+          "type": "boolean"
+        }
+      }
+    },
+    "target": {
+      "description": "The file the brief is for, relative to the package root, with / separators.",
+      "type": "string",
+      "pattern": "\\.dart$"
+    },
+    "testFile": {
+      "description": "The test file the brief asks for: <tests>/<target>_test.dart, with tests from deputy.yaml.",
+      "type": "string",
+      "pattern": "^test(/[^/]+)*/[^/]+_test\\.dart$"
+    },
+    "brief": {
+      "description": "The brief, in Markdown, with the eight numbered sections of spec §6.4.",
+      "type": "string",
+      "pattern": "^# Write sheriff properties for `"
+    },
+    "next": {
+      "description": "The command that checks the tests, once they are written.",
+      "type": "string",
+      "pattern": "^deputy verify "
+    }
+  }
+}

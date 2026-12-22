@@ -29,9 +29,11 @@ List<String> resolveTargets(
       throw DeputyException(
         ErrorCode.targetNotFound,
         '`$argument` does not exist in $root.',
-        hint:
-            'Pass Dart files or directories, relative to the package root, '
-            'e.g. `deputy $command lib/`.',
+        hint: command == 'brief'
+            ? 'Pass a Dart file, relative to the package root, e.g. '
+                  '`deputy brief lib/cart.dart`.'
+            : 'Pass Dart files or directories, relative to the package root, '
+                  'e.g. `deputy $command lib/`.',
       );
     }
     _checkInPackage(root, path, argument, command);
@@ -51,9 +53,10 @@ List<String> resolveTargets(
       throw DeputyException(
         ErrorCode.targetNotDart,
         '`$argument` is not a Dart file.',
-        hint:
-            'Pass .dart files or directories, e.g. `deputy $command lib/` or '
-            '`deputy $command lib/cart.dart`.',
+        hint: command == 'brief'
+            ? 'Pass a .dart file, e.g. `deputy brief lib/cart.dart`.'
+            : 'Pass .dart files or directories, e.g. `deputy $command lib/` '
+                  'or `deputy $command lib/cart.dart`.',
       );
     } else {
       files.add(path);

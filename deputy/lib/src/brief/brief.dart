@@ -59,6 +59,11 @@ Future<String> buildBrief({
   );
 }
 
+/// The test file the brief for [target] asks the agent to write:
+/// `<tests>/<target>_test.dart`, `tests` from `deputy.yaml` (spec §6.4).
+String briefTestFile(DeputyConfig config, String target) =>
+    '${config.tests}/${p.posix.basenameWithoutExtension(target)}_test.dart';
+
 /// The brief for [target], given its [source] and its [scan].
 String renderBrief({
   required DartPackage package,
@@ -68,8 +73,7 @@ String renderBrief({
   required FileScan scan,
 }) {
   final tool = package.tool;
-  final testFile =
-      '${config.tests}/${p.posix.basenameWithoutExtension(target)}_test.dart';
+  final testFile = briefTestFile(config, target);
   final modelBased = [
     for (final c in scan.candidates)
       if (c.pattern == Pattern.modelBased) ...c.declarations,
