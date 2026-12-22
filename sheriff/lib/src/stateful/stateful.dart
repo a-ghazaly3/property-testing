@@ -46,6 +46,11 @@ import 'pool.dart';
 ///
 /// A passing stateful property prints nothing. The other named arguments
 /// are as for [property].
+///
+/// A complete example, with a model, preconditions, a [Pool] and an
+/// [Invariant], from `example/stateful_model.dart`:
+///
+/// {@example /example/stateful_model.dart}
 @isTest
 void stateful<M, S>(
   String description,

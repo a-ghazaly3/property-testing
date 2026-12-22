@@ -8,6 +8,9 @@ more about the code.
 Each example is a complete test file that passes. The code under test sits at the bottom of the
 file only so that the example runs; in a real package it lives in `lib/`, and the test imports it.
 
+For a longer, commented test file per pattern, with what a failure report looks like and what
+to do next, see [examples/README.md](examples/README.md).
+
 | Pattern | The law | Fits |
 |---|---|---|
 | [Round trip](#round-trip) | `decode(encode(x)) == x` | `encode`/`decode`, `toJson`/`fromJson`, `format`/`parse` |

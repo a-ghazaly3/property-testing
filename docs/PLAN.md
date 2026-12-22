@@ -117,7 +117,7 @@ reviewer checks.
 | A14 | Stretch: stateful exhaustive (spec §3.6) | A11, A12 | The counter is searched exhaustively within 5 steps | after core |
 | A15 | Stretch: swarm testing (§5) | A11 | Each case disables a random subset of actions, and shrinking still works | after core |
 | A16 | READMEs, dartdoc, CHANGELOG | A11 | `dart doc` runs without warnings. **Done 2026-12-22** for sheriff: README, CHANGELOG and dartdoc, with 0 warnings from `dart doc`, also with `--validate-links`. deputy's README is B10. | Wed |
-| A17 | One example file per pattern in `example/`, pulled into dartdoc with `{@example}`, and the record's JSON Schema (spec §10.1) | A11 | The examples run in CI. The golden records validate against the schema. | Tue |
+| A17 | One example file per pattern in `example/`, pulled into dartdoc with `{@example}`, and the record's JSON Schema (spec §10.1) | A11 | The examples run in CI. The golden records validate against the schema. **Done 2026-12-22:** seven patterns on neutral domains, copied to the skill with an index, and `doc/schema/record-1.schema.json`. | Tue |
 | A18 | The two skills, with references, `skills_lint` and the example sync check in CI (spec §10.3) | A11 for the draft, A17 for the final | `skills_lint` passes. Draft by Mon for the first trial, final by Wed. | Mon–Wed |
 
 A ticket that builds part of spec §2 also exports it from `package:sheriff`, and moves its checks

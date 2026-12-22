@@ -17,6 +17,11 @@ import '../gen/generator.dart';
 /// ```
 ///
 /// sheriff creates test cases. Code outside sheriff only calls them.
+///
+/// [assume], [note], [collect], [classify] and [cover] in one example,
+/// from `example/insight.dart`:
+///
+/// {@example /example/insight.dart}
 abstract interface class TestCase {
   /// Draws a value from [generator], recording the choices it makes.
   ///
@@ -30,6 +35,11 @@ abstract interface class TestCase {
   ///
   /// Await everything inside the property body: a draw after the case has
   /// ended throws a [StateError].
+  ///
+  /// A property that draws several values and compares two calls, from
+  /// `example/monotonic.dart`:
+  ///
+  /// {@example /example/monotonic.dart}
   T draw<T>(Generator<T> generator, {String? label});
 
   /// Rejects this case when [condition] is false.

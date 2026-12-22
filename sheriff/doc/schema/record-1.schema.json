@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/sheriff/doc/schema/record-1.schema.json",
+  "title": "SHERIFF/1",
+  "description": "The JSON record sheriff prints for each property when SHERIFF_REPORT=json (spec §4.2). The printed line is `SHERIFF/1 ` followed by this object on one line. sheriff prints exactly one per property, and never writes files.",
+  "type": "object",
+  "required": [
+    "schema",
+    "property",
+    "kind",
+    "status",
+    "verdict",
+    "wording",
+    "evidence",
+    "failure",
+    "statistics",
+    "healthCheck"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": 1 },
+    "property": {
+      "description": "The property's description, as passed to property, forAll1–forAll4 or stateful, without its groups' names.",
+      "type": "string"
+    },
+    "kind": {
+      "description": "Which declarer made the property. forAll1 to forAll4 all give forAll, and law1 to law4 all give law.",
+      "enum": ["property", "forAll", "law", "stateful"]
+    },
+    "status": {
+      "description": "healthCheck: the property couldn't be checked properly (spec §3.4). The test still fails.",
+      "enum": ["passed", "failed", "healthCheck"]
+    },
+    "verdict": {
+      "description": "The verdict when status is passed, otherwise null (spec §4.3).",
+      "enum": ["tested", "exhaustive", null]
+    },
+    "wording": {
+      "description": "The verdict sentence, word for word (spec §4.3), when status is passed and at least one valid case ran. Otherwise null.",
+      "type": ["string", "null"]
+    },
+    "evidence": { "$ref": "#/$defs/evidence" },
+    "failure": {
+      "description": "The shrunk failing case when status is failed, otherwise null.",
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/failure" }]
+    },
+    "statistics": { "$ref": "#/$defs/statistics" },
+    "healthCheck": {
+      "description": "The health check that failed when status is healthCheck, otherwise null.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["message"],
+          "additionalProperties": false,
+          "properties": {
+            "message": {
+              "description": "The health-check text, with the fix as code.",
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "description": "A passed property has a verdict, and no failure or health check.",
+      "if": { "properties": { "status": { "const": "passed" } } },
+      "then": {
+        "properties": {
+          "verdict": { "enum": ["tested", "exhaustive"] },
+          "failure": { "type": "null" },
+          "healthCheck": { "type": "null" }
+        }
+      }
+    },
+    {
+      "description": "A failed property has a failure, and no verdict, wording or health check.",
+      "if": { "properties": { "status": { "const": "failed" } } },
+      "then": {
+        "properties": {
+          "verdict": { "type": "null" },
+          "wording": { "type": "null" },
+          "failure": { "type": "object" },
+          "healthCheck": { "type": "null" }
+        }
+      }
+    },
+    {
+      "description": "A failed health check has its message, and no verdict, wording or failure.",
+      "if": { "properties": { "status": { "const": "healthCheck" } } },
+      "then": {
+        "properties": {
+          "verdict": { "type": "null" },
+          "wording": { "type": "null" },
+          "failure": { "type": "null" },
+          "healthCheck": { "type": "object" }
+        }
+      }
+    },
+    {
+      "description": "A stateful failure lists its steps and how the last one failed, and has no counterexample. Every other kind has a counterexample list and null steps.",
+      "if": {
+        "required": ["kind", "failure"],
+        "properties": {
+          "kind": { "const": "stateful" },
+          "failure": { "type": "object" }
+        }
+      },
+      "then": {
+        "properties": {
+          "failure": {
+            "properties": {
+              "counterexample": { "maxItems": 0 },
+              "steps": { "type": "array" },
+              "stepFailure": { "type": "string" }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "failure": {
+            "oneOf": [
+              { "type": "null" },
+              {
+                "type": "object",
+                "properties": {
+                  "steps": { "type": "null" },
+                  "stepFailure": { "type": "null" }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "description": "An exhaustive verdict comes with the exhaustive evidence.",
+      "if": { "properties": { "verdict": { "const": "exhaustive" } } },
+      "then": {
+        "properties": {
+          "evidence": { "properties": { "exhaustive": { "type": "object" } } }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "evidence": {
+      "type": "object",
+      "required": ["cases", "invalid", "seed", "platform", "exhaustive"],
+      "additionalProperties": false,
+      "properties": {
+        "cases": {
+          "description": "Valid cases that passed. On a failure it doesn't include the failing case.",
+          "$ref": "#/$defs/count"
+        },
+        "invalid": {
+          "description": "Cases rejected by assume or where.",
+          "$ref": "#/$defs/count"
+        },
+        "seed": {
+          "description": "The run's seed: 8 lowercase hex digits, as SHERIFF_SEED takes it.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}$"
+        },
+        "platform": {
+          "description": "vm is the Dart VM, js is dart2js, wasm is dart2wasm.",
+          "enum": ["vm", "js", "wasm"]
+        },
+        "exhaustive": {
+          "description": "What an exhaustive search covered, or null when the run did not exhaust.",
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/exhaustive" }]
+        }
+      }
+    },
+    "exhaustive": {
+      "type": "object",
+      "required": ["complete", "explored", "estimatedTotal", "bounds", "statesMerged"],
+      "additionalProperties": false,
+      "properties": {
+        "complete": {
+          "description": "Whether the search covered every case within the bounds.",
+          "type": "boolean"
+        },
+        "explored": { "$ref": "#/$defs/count" },
+        "estimatedTotal": {
+          "description": "About how many cases the bounds hold, or null when the search was complete.",
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/count" }]
+        },
+        "bounds": {
+          "description": "Each label's bounds in words, e.g. {\"cart\": \"lists up to 3\"}.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "statesMerged": {
+          "description": "Whether a stateful search merged states by their model.",
+          "type": "boolean"
+        }
+      }
+    },
+    "failure": {
+      "type": "object",
+      "required": [
+        "error",
+        "errorType",
+        "counterexample",
+        "steps",
+        "stepFailure",
+        "notes",
+        "casesBeforeFailure",
+        "shrinks",
+        "reproduce"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "description": "The thrown value's toString(), with trailing whitespace removed.",
+          "type": "string"
+        },
+        "errorType": {
+          "description": "The thrown value's runtime type, e.g. TestFailure or StateError.",
+          "type": "string"
+        },
+        "counterexample": {
+          "description": "The shrunk case's top-level draws, in order. Values are toString() output. Empty for stateful.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "value"],
+            "additionalProperties": false,
+            "properties": {
+              "label": { "type": "string" },
+              "value": { "type": "string" }
+            }
+          }
+        },
+        "steps": {
+          "description": "A stateful failure's steps, every one and in full, as opaque text. Null for every other kind.",
+          "oneOf": [
+            { "type": "null" },
+            { "type": "array", "items": { "type": "string" } }
+          ]
+        },
+        "stepFailure": {
+          "description": "How a stateful case failed, e.g. \"invariant 'size matches' failed after step 2\". Null for every other kind.",
+          "type": ["string", "null"]
+        },
+        "notes": {
+          "description": "The failing case's t.note messages, in full.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "casesBeforeFailure": {
+          "description": "N in `Falsified after N cases`.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "shrinks": {
+          "description": "M in `shrunk M times`.",
+          "$ref": "#/$defs/count"
+        },
+        "reproduce": {
+          "description": "The reproduce string that replays the case (spec §4.4).",
+          "type": "string",
+          "pattern": "^sheriff1:[A-Za-z0-9_-]*$"
+        }
+      }
+    },
+    "statistics": {
+      "description": "What t.collect, t.classify and t.cover recorded, over valid cases only. Empty when they recorded nothing.",
+      "type": "object",
+      "required": ["collect", "classify", "cover"],
+      "additionalProperties": false,
+      "properties": {
+        "collect": {
+          "description": "Each collect label, mapped to how many cases collected each value, keyed by the value's toString().",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": { "$ref": "#/$defs/count" }
+          }
+        },
+        "classify": {
+          "description": "Each classify label, mapped to the number of cases in which its condition held.",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/count" }
+        },
+        "cover": {
+          "description": "Each cover label, with the highest percentage asked for it.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["label", "percent", "cases", "met"],
+            "additionalProperties": false,
+            "properties": {
+              "label": { "type": "string" },
+              "percent": { "type": "number", "minimum": 0, "maximum": 100 },
+              "cases": { "$ref": "#/$defs/count" },
+              "met": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

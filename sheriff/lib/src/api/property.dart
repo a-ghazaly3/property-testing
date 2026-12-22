@@ -40,6 +40,10 @@ import 'settings.dart';
 /// `main`, or inside a `group`. A property declared inside another
 /// property's body is an error. `setUp` and `tearDown` run once per
 /// property, not once per case.
+///
+/// A complete round-trip example, from `example/round_trip.dart`:
+///
+/// {@example /example/round_trip.dart}
 @isTest
 void property(
   String description,
@@ -81,6 +85,10 @@ void property(
 ///
 /// The other named arguments are as for [property]. [body] may be `async`.
 /// `forAll2` to `forAll4` take one generator per input.
+///
+/// A complete error-contract example, from `example/error_contract.dart`:
+///
+/// {@example /example/error_contract.dart}
 @isTest
 void forAll1<A>(
   String description,
@@ -124,6 +132,10 @@ void forAll1<A>(
 ///
 /// The inputs are labelled `arg1` and `arg2`, unless [labels] names them.
 /// See [forAll1].
+///
+/// A complete invariant example, from `example/invariant.dart`:
+///
+/// {@example /example/invariant.dart}
 @isTest
 void forAll2<A, B>(
   String description,

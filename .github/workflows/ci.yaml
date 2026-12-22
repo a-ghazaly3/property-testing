@@ -44,6 +44,9 @@ jobs:
       - name: No dart:io and no dart:math Random in sheriff/lib
         working-directory: sheriff
         run: dart run tool/check_rules.dart
+      - name: The skill's copies of sheriff/example match
+        working-directory: sheriff
+        run: dart run tool/sync_skill_examples.dart --check
 
   # The agent skills in sheriff/skills (spec §10.3). Their code examples run in
   # the vm job, through sheriff/test/skills/skill_examples_test.dart.

@@ -1119,8 +1119,8 @@ check behind it.
 | The `Reproduce:` line is the exact code change, e.g. `Reproduce: add reproduce: 'sheriff1:…' to property('reverse twice is identity')` | a golden test |
 | Every error sheriff throws for misuse says what's wrong and gives the fix as code (list below) | a golden test per message |
 | Every public symbol has dartdoc, and the `public_member_api_docs` lint is on | `dart analyze --fatal-infos` |
-| Examples are real files under `example/`, one per pattern, analyzed and run in CI. dartdoc pulls them in with `{@example}`. The skill's `references/examples/` holds identical copies. | CI, and `tool/sync_skill_examples.dart --check` |
-| The JSON record (§4.2) has a JSON Schema, `doc/schema/record-1.schema.json` | a test that validates the golden records against it |
+| Examples are real files under `example/`, one per pattern, analyzed and run in CI (`test/examples_test.dart`). dartdoc pulls them in with `{@example /example/…}`, which needs dartdoc 10 (`dart pub global activate dartdoc`); the `dart doc` in Dart 3.11 leaves the directive as text, and the analyzer's `doc_directive_unknown` is off for it. The skill's `references/examples/` holds identical copies. | CI, and `tool/sync_skill_examples.dart --check` (also run by `test/skills/example_copies_test.dart`) |
+| The JSON record (§4.2) has a JSON Schema, `doc/schema/record-1.schema.json` | `test/report/record_schema_test.dart`, with `json_schema` as a dev dependency: the golden records and a record of each status and kind validate, and records that break §4.2 don't |
 
 Misuse errors in v0.1, each with its fix:
 
@@ -1271,7 +1271,8 @@ sheriff, not deputy, because an app depends on sheriff, so one dependency carrie
   - `api.md`: the API sheet, which deputy's brief also embeds. It lists only what
     `package:sheriff` exports (D33), so an agent never reaches for a stub.
   - `patterns.md`: one short example per pattern
-  - `examples/`: copies of sheriff's `example/` files (A17)
+  - `examples/`: copies of sheriff's `example/` files (A17), and a `README.md` that indexes them
+    by pattern and shows a real failure report. Both `SKILL.md` files and `patterns.md` link to it.
 - **Shared references.** `package:skills` installs each skill directory on its own, so two
   skills can't share a file. `sheriff-write-properties` owns the references, and
   `sheriff-use-deputy` links to them as `../sheriff-write-properties/references/…`. That

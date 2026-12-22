@@ -21,7 +21,8 @@ This skill covers the loop. How to write the properties themselves is in the
 `sheriff-write-properties` skill, installed next to this one. Its API sheet,
 [api.md](../sheriff-write-properties/references/api.md), and its pattern catalogue,
 [patterns.md](../sheriff-write-properties/references/patterns.md), are the only sheriff API to
-use.
+use. Its [examples](../sheriff-write-properties/references/examples/README.md) are whole test
+files to copy from.
 
 ## Rules
 

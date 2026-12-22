@@ -8,6 +8,11 @@ analyzer:
   # that app can check them.
   exclude:
     - tool/flutter_compat/**
+  errors:
+    # `{@example /example/…}` pulls a file from example/ into the dartdoc
+    # (spec §10.1). dartdoc 10 expands it; the analyzer in Dart 3.11 doesn't
+    # know the directive yet and warns.
+    doc_directive_unknown: ignore
   language:
     # An implicit cast from `dynamic` is an error. test/api_shape_test.dart
     # relies on this: a draw or closure parameter that fails to infer becomes
