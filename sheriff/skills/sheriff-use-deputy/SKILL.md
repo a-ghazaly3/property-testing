@@ -38,7 +38,8 @@ use.
 6. **Read `deputy.lock` before editing a test file** (it may not exist yet). Don't touch a
    locked property, or anything it uses in that file: the generators, behaviours, helpers,
    locals and imports. deputy's fingerprint covers all of them. To test more, add new
-   properties and helpers under new names.
+   properties and helpers under new names. A new property that needs a new import goes in a
+   new test file.
 7. **Run `deputy verify --json` yourself before you report**, and report from its output. Your
    own `dart test` runs are for while you write.
 
@@ -193,9 +194,11 @@ When verify sees a property fail with a counterexample, it adds the property to 
   ```
 
   Put the property back exactly as it was locked: `deputy.lock` holds its text under
-  `properties.<id>.source`, the declarations it uses, then its call. Restore that text in the
-  test file (formatting and comments don't count), keep your other properties, and run verify
-  again. Don't `git checkout` the test file: it may be untracked, and it would drop your other
+  `properties.<id>.source`: the file's imports, the declarations the property uses, then its
+  call. Restore those parts in the test file without duplicating what's already there
+  (formatting and comments don't count), keep your other properties, and run verify again. An
+  entry with `"scope": "file"` means deputy couldn't find the property's call, so it locked the
+  whole file: restore that file whole, and put new properties in a new file. Don't `git checkout` the test file: it may be untracked, and it would drop your other
   new properties too.
 - If you believe the property itself is wrong (it checks something the code never promised),
   don't change it. `deputy approve <id>` needs a person at an interactive terminal: with
