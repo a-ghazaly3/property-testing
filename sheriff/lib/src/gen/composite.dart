@@ -5,9 +5,9 @@ import 'generator.dart';
 /// builds the value from them.
 ///
 /// This is how to write a generator of your own types. Every draw inside
-/// [body] is recorded, so the value shrinks part by part, and it's
-/// exhaustible when every draw inside is bounded. Label the inner draws:
-/// the labels show up in the failure report.
+/// [body] is recorded, so the value shrinks part by part and replays from a
+/// reproduce string. Label the inner draws: the labels show up in the
+/// failure report.
 ///
 /// ```dart
 /// Generator<Rect> rects({int maxSide = 9}) => composite((t) => Rect(

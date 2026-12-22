@@ -12,13 +12,10 @@ import 'misuse.dart';
 /// are exact.
 ///
 /// - **Shrinks toward** 0, or the bound nearest 0.
-/// - **Exhaustible** when both bounds are given. A range of more than 64
-///   values is checked through its representative set: `min`, `min + 1`, -1,
-///   0, 1, `max - 1` and `max`, keeping those inside the range.
 /// - **Bounds** read like `integers 1–5`.
 ///
 /// ```dart
-/// final quantity = t.draw(integers(min: 1, max: 5), label: 'quantity');
+/// final level = t.draw(integers(min: 1, max: 5), label: 'level');
 /// ```
 ///
 /// Throws an [ArgumentError] when [min] is greater than [max]. The message
@@ -36,7 +33,6 @@ Generator<int> integers({int? min, int? max}) {
 /// A generator of `bool`s.
 ///
 /// - **Shrinks toward** `false`.
-/// - **Exhaustible**: both values.
 ///
 /// ```dart
 /// final enabled = t.draw(booleans(), label: 'enabled');
@@ -54,8 +50,6 @@ Generator<bool> booleans() => const _Booleans();
 /// allowed.
 ///
 /// - **Shrinks toward** 0.0, then whole numbers.
-/// - **Not exhaustible.** A property that draws doubles can't get the
-///   exhaustive verdict.
 ///
 /// ```dart
 /// final ratio = t.draw(doubles(min: 0, max: 1), label: 'ratio');

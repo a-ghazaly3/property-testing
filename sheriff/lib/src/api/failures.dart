@@ -2,8 +2,7 @@ import 'package:test_api/hooks.dart' show TestFailure;
 
 import 'property.dart';
 
-/// Thrown when a property fails: some case made its body throw, or made a
-/// law return `false`.
+/// Thrown when a property fails: some case made its body throw.
 ///
 /// The [message] starts with the original error, then gives the report:
 ///
@@ -33,7 +32,9 @@ final class PropertyFailure extends TestFailure {
 /// - too many cases were rejected by `where` or `assume`: use a bounded
 ///   generator, such as `integers(min: 1)`, instead;
 /// - too many cases made more choices than a case may make: the message
-///   names the label of the largest draw.
+///   names the label of the largest draw;
+/// - a `TestCase.cover` wasn't met: the message names its label, and how
+///   many cases it held in.
 ///
 /// It's a [TestFailure], so `package:test` reports the property as failed.
 final class HealthCheckFailure extends TestFailure {

@@ -120,8 +120,8 @@ FutureOr<void> disposeWith(Harness<Object?> harness, Object? sut) =>
 /// [check] fails the way a test does, by throwing, usually through `expect`:
 ///
 /// ```dart
-/// Invariant('value matches model',
-///     (model, sut) => expect(sut.value, model.value))
+/// Invariant('sizes match',
+///     (model, sut) => expect(sut.length, model.length))
 /// ```
 ///
 /// It may be `async`. The failure report names the invariant that failed.
