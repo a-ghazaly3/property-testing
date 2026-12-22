@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/doctor-1.schema.json",
+  "title": "deputy.doctor/1",
+  "description": "What `deputy doctor --json` prints on stdout: every check, in a fixed order. deputy exits with 4 when a check failed (blocked is true), and with 0 otherwise.",
+  "type": "object",
+  "required": ["schema", "package", "agent", "checks", "summary", "blocked"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "deputy.doctor/1" },
+    "package": {
+      "type": "object",
+      "required": ["name", "root", "flutter"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "root": {
+          "description": "The package root, as an absolute path.",
+          "type": "string",
+          "minLength": 1
+        },
+        "flutter": {
+          "description": "Whether the pubspec depends on the flutter SDK.",
+          "type": "boolean"
+        }
+      }
+    },
+    "agent": {
+      "description": "The agent deputy.yaml configures (claude without one), or null when deputy.yaml is invalid.",
+      "enum": ["claude", "print", "custom", null]
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "prefixItems": [
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "dart" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "flutter" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "config" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "sheriff" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "git" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "agent" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "skills" } } },
+        { "$ref": "#/$defs/check", "properties": { "id": { "const": "lean" } } }
+      ]
+    },
+    "summary": {
+      "description": "How many checks came out each way.",
+      "type": "object",
+      "required": ["ok", "warn", "fail", "skipped"],
+      "additionalProperties": false,
+      "properties": {
+        "ok": { "type": "integer", "minimum": 0 },
+        "warn": { "type": "integer", "minimum": 0 },
+        "fail": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "blocked": {
+      "description": "Whether a check failed, so a run would stop. deputy then exits with 4.",
+      "type": "boolean"
+    }
+  },
+  "$defs": {
+    "check": {
+      "type": "object",
+      "required": ["id", "status", "message", "hint", "code"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Which check. The ids and their order are stable.",
+          "enum": ["dart", "flutter", "config", "sheriff", "git", "agent", "skills", "lean"]
+        },
+        "status": {
+          "description": "ok: nothing to fix. warn: worth fixing, but it blocks no run. fail: it blocks a run. skipped: the check doesn't apply (Flutter for a Dart package, Lean without proofs/).",
+          "enum": ["ok", "warn", "fail", "skipped"]
+        },
+        "message": {
+          "description": "What the check found.",
+          "type": "string",
+          "minLength": 1
+        },
+        "hint": {
+          "description": "The fix, as code or as the next command: set for warn and fail, null otherwise.",
+          "type": ["string", "null"]
+        },
+        "code": {
+          "description": "The error code a command that hits this problem reports, e.g. git.uncommitted_changes, or null when there's none.",
+          "type": ["string", "null"],
+          "pattern": "^[a-z]+(\\.[a-z_]+)+$"
+        }
+      },
+      "if": { "properties": { "status": { "enum": ["warn", "fail"] } } },
+      "then": { "properties": { "hint": { "type": "string", "minLength": 1 } } },
+      "else": {
+        "properties": { "hint": { "type": "null" }, "code": { "type": "null" } }
+      }
+    }
+  }
+}

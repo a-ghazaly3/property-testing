@@ -1,9 +1,9 @@
 {
   "schema": "deputy.error/1",
-  "command": "brief",
+  "command": "prove",
   "error": {
     "code": "command.not_implemented",
-    "message": "`deputy brief` is not implemented yet.",
-    "hint": "This version of deputy runs only `deputy init`, `deputy scan`, `deputy generate`, `deputy verify`, `deputy approve`. A newer one may have `deputy brief`: `dart pub global activate --source git https://github.com/a-ghazaly3/property-testing.git --git-path deputy`."
+    "message": "`deputy prove` is not implemented yet.",
+    "hint": "This version of deputy runs only `deputy init`, `deputy doctor`, `deputy scan`, `deputy brief`, `deputy generate`, `deputy verify`, `deputy approve`. A newer one may have `deputy prove`: `dart pub global activate --source git https://github.com/a-ghazaly3/property-testing.git --git-path deputy`."
   }
 }

@@ -1,0 +1,12 @@
+{
+  "schema": "deputy.brief/1",
+  "package": {
+    "name": "fixtures",
+    "root": "/home/me/my_app",
+    "flutter": false
+  },
+  "target": "lib/cart.dart",
+  "testFile": "test/sheriff/cart_test.dart",
+  "brief": "# Write sheriff properties for `lib/cart.dart`\n… (the rest of the brief)",
+  "next": "deputy verify test/sheriff/cart_test.dart"
+}

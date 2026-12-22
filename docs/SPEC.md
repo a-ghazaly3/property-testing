@@ -1155,13 +1155,43 @@ Misuse errors in v0.1, each with its fix:
 - **Terminals.** deputy never prompts, prints colour or animates progress when stdout isn't a
   terminal, when `NO_COLOR` is set, or with `--json`. A step that would need to prompt (it also
   needs stdin to be a terminal) fails with `needs.terminal` instead.
-- **`doctor`** reports each check as ok, warn or fail, with a hint:
-  - the Dart and Flutter SDKs
-  - whether sheriff resolves in the package, at the version deputy expects
-  - a clean git work tree outside `test/`
-  - the configured agent's CLI on `PATH`
-  - whether the skills are installed, and from the same sheriff version
-  - the Lean toolchain, checked only when `proofs/` exists
+- **`doctor`** reports each check as ok, warn or fail, with a hint, or as skipped when it doesn't
+  apply. It runs every check, so one run shows every problem, and it changes nothing. A `fail`
+  blocks a run, and doctor then exits with 4; a `warn` doesn't. The checks, with these ids, in
+  this order:
+  - `dart`: `dart --version` runs. Fails otherwise.
+  - `flutter`: `flutter --version --machine` runs, for a Flutter package only (skipped for a
+    Dart package). Fails otherwise.
+  - `config`: `deputy.yaml` is valid. Fails with its `config.*` error when it isn't, and warns
+    when there's none (the defaults apply).
+  - `sheriff`: whether sheriff resolves in the package, at the version deputy expects. Fails
+    when the pubspec doesn't depend on sheriff, and when there's no `pubspec.lock` and the
+    configured agent runs (`package.no_lockfile`; a warning for `print`). Warns when
+    `.dart_tool/package_config.json` (at the workspace root for a workspace member) doesn't list
+    sheriff, or when the sheriff it resolves has another version than the one deputy was built
+    with (`tool/embed_assets.dart` embeds it with the API sheet).
+  - `git`: a clean git work tree outside `test/`, the precondition of §6.1, with its error code.
+    Fails when the configured agent runs, and warns for `print`, which runs none.
+  - `agent`: the configured agent's CLI. `claude --version` runs for `claude`; the first word of
+    `command` is on `PATH` for `custom` (found, never run); `print` needs nothing. Fails
+    otherwise, for example with `agent.not_found` or `agent.command_missing`. Skipped when
+    `deputy.yaml` is invalid.
+  - `skills`: whether the skills are installed in `.claude/skills/` or `.agents/skills/`, and
+    from the same sheriff version: each installed skill directory must hold exactly the files of
+    `skills/<name>/` in the sheriff the package resolves, since `skills get` copies them as they
+    are. Only warns.
+  - `lean`: the Lean toolchain (`lake --version`), checked only when `proofs/` exists in the
+    package. Only warns, since only `prove` needs it.
+
+  Each `--version` call runs with a timeout (2 minutes). A check that hits a problem a command
+  would report names that error's `code`, for example `tool.not_found`, `tool.timed_out` or
+  `git.uncommitted_changes`. `--json` prints `deputy.doctor/1`: the package, the agent, the
+  checks (`id`, `status`, `message`, `hint`, `code`), a `summary` of the counts and `blocked`. Without a package, doctor fails with `package.not_found`, like every command.
+- **`brief <file>`** prints the brief of §6.4 for one Dart file on stdout, built as `generate`
+  builds it, and changes nothing. The next step (`deputy verify <test file>`) goes to stderr.
+  `--json` prints `deputy.brief/1`: the package, `target`, `testFile`, `brief` and `next`. It
+  takes exactly one file: none, two or a directory is `usage.invalid`, and the `target.*` errors
+  of `scan` apply.
 - **The property lock (D28):**
   - When `verify` sees a property fail with a counterexample, it adds an entry to `deputy.lock`
     at the package root, which is committed. The file is JSON (`"schema": "deputy.lock/1"`, then

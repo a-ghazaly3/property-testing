@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:deputy/src/brief/skill_references.dart';
 import 'package:deputy/src/cli.dart';
+import 'package:deputy/src/doctor/checks.dart';
 import 'package:deputy/src/host.dart';
 import 'package:json_schema/json_schema.dart';
 import 'package:path/path.dart' as p;
@@ -585,3 +587,125 @@ ProcessOutput propertyStream(
   events.add({'success': exitCode == 0, 'type': 'done'});
   return ProcessOutput(exitCode, stdout: events.map(jsonEncode).join('\n'));
 }
+
+/// The directory of [dir]'s fake sheriff, as its pubspec names it.
+String fakeSheriffPath(Directory dir) => p.join(dir.path, '.sheriff');
+
+/// A fake sheriff checkout in [parent]/.sheriff: a pubspec with [version],
+/// and both skills, each with a reference file.
+Directory fakeSheriff(Directory parent, {String version = sheriffVersion}) {
+  final dir = Directory(p.join(parent.path, '.sheriff'));
+  writeFiles(dir, {
+    'pubspec.yaml': 'name: sheriff\nversion: $version\n',
+    for (final name in sheriffSkills) ...{
+      'skills/$name/SKILL.md': '---\nname: $name\n---\n# $name\n',
+      'skills/$name/references/api.md': '# $name API\n',
+    },
+  });
+  return dir;
+}
+
+String packageConfig(String sheriffRoot) => jsonEncode({
+  'configVersion': 2,
+  'packages': [
+    {
+      'name': 'sheriff',
+      'rootUri': Uri.directory(sheriffRoot).toString(),
+      'packageUri': 'lib/',
+    },
+  ],
+});
+
+/// A committed package that passes every check with [doctorTools]: sheriff
+/// as a path dependency on a fake sheriff, resolved, a `deputy.yaml`, and
+/// the skills copied into each of [skills].
+///
+/// The fake sheriff lives in `.sheriff/` inside the package, which
+/// `.gitignore` leaves out, with `.dart_tool/`.
+Directory readyPackage({
+  String deputyYaml = 'agent: claude\n',
+  bool flutter = false,
+  bool sheriff = true,
+  bool lockfile = true,
+  bool resolved = true,
+  String sheriffAt = sheriffVersion,
+  List<String> skills = const ['.claude/skills'],
+}) {
+  final dir = gitPackage(
+    {
+      '.gitignore': '.dart_tool/\n.sheriff/\n',
+      'lib/cart.dart': 'int total() => 1;\n',
+    },
+    pubspec: 'name: my_app\nenvironment:\n  sdk: ^3.5.0\n',
+    deputyYaml: deputyYaml,
+    lockfile: lockfile,
+  );
+  final fake = fakeSheriff(dir, version: sheriffAt);
+  final pubspec = StringBuffer('name: my_app\nenvironment:\n  sdk: ^3.5.0\n');
+  if (flutter) {
+    pubspec.write('dependencies:\n  flutter:\n    sdk: flutter\n');
+  }
+  if (sheriff) {
+    pubspec.write('dev_dependencies:\n  sheriff:\n    path: ${fake.path}\n');
+  }
+  writeFiles(dir, {
+    'pubspec.yaml': pubspec.toString(),
+    if (resolved) '.dart_tool/package_config.json': packageConfig(fake.path),
+    for (final target in skills)
+      for (final name in sheriffSkills) ...{
+        '$target/$name/SKILL.md': readFile(fake, 'skills/$name/SKILL.md')!,
+        '$target/$name/references/api.md': readFile(
+          fake,
+          'skills/$name/references/api.md',
+        )!,
+      },
+  });
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-qm', 'Set up for deputy']);
+  return dir;
+}
+
+/// Tools for doctor: `git` runs for real, and `dart`, `flutter`, `claude`
+/// and `lake` answer `--version` like installed ones, unless [answers]
+/// replaces the answer or [missing] leaves the tool off PATH.
+FakeProcessRunner doctorTools({
+  Map<String, ProcessOutput> answers = const {},
+  Set<String> missing = const {},
+}) => FakeProcessRunner(
+  onRun: (call) async {
+    if (call.executable == 'git') return FakeProcessRunner.real(call);
+    if (missing.contains(call.executable)) {
+      throw ProcessException(
+        call.executable,
+        call.arguments,
+        'No such file or directory',
+        2,
+      );
+    }
+    final answer = answers[call.executable] ?? _installed[call.executable];
+    if (answer == null) {
+      return ProcessOutput(64, stderr: 'fake: unexpected ${call.command}');
+    }
+    return answer;
+  },
+);
+
+const _installed = {
+  'dart': ProcessOutput(
+    0,
+    stdout:
+        'Dart SDK version: 3.11.0 (stable) (Tue Dec 1 00:00:00 2026 +0000) '
+        'on "macos_arm64"\n',
+  ),
+  'flutter': ProcessOutput(
+    0,
+    stdout:
+        '{\n  "frameworkVersion": "3.41.9",\n  "channel": "stable",\n'
+        '  "dartSdkVersion": "3.11.0"\n}\n',
+  ),
+  'claude': ProcessOutput(0, stdout: '2.1.0 (Claude Code)\n'),
+  'lake': ProcessOutput(
+    0,
+    stdout: 'Lake version 5.0.0 (Lean version 4.26.0)\n',
+  ),
+};

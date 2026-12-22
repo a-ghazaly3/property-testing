@@ -21,8 +21,6 @@ const _commands = [
 /// The commands that exist but aren't built yet, with arguments that would
 /// be valid for each.
 const _planned = {
-  'doctor': <String>[],
-  'brief': ['lib/cart.dart'],
   'prove': ['test/sheriff/discount_test.dart'],
 };
 
@@ -96,13 +94,13 @@ void main() {
     });
 
     test('and print error[...] and hint lines without --json', () async {
-      final run = await deputy(['brief', 'lib/cart.dart']);
+      final run = await deputy(['prove', 'test/sheriff/discount_test.dart']);
       expect(run.exitCode, 64);
       expect(run.stdout, isEmpty);
       expect(
         run.stderr,
         startsWith(
-          'error[command.not_implemented]: `deputy brief` is not implemented '
+          'error[command.not_implemented]: `deputy prove` is not implemented '
           'yet.\nhint: ',
         ),
       );
@@ -112,8 +110,8 @@ void main() {
   group('--json', () {
     test('works before or after the command', () async {
       for (final args in [
-        ['--json', 'doctor'],
-        ['doctor', '--json'],
+        ['--json', 'prove', 'test/a_test.dart'],
+        ['prove', 'test/a_test.dart', '--json'],
       ]) {
         final run = await deputy(args);
         expect(run.exitCode, 64);
@@ -122,7 +120,7 @@ void main() {
     });
 
     test('after -- it is an argument, not the flag', () async {
-      final run = await deputy(['brief', '--', '--json']);
+      final run = await deputy(['prove', '--', '--json']);
       expect(run.stdout, isEmpty);
       expect(run.stderr, startsWith('error[command.not_implemented]'));
     });
@@ -262,8 +260,8 @@ void main() {
       'human error: on stderr, no colour, exit 64',
       () async {
         final result = await runBin([
-          'brief',
-          'lib/cart.dart',
+          'prove',
+          'test/sheriff/discount_test.dart',
         ], Directory.current.path);
         expect(result.exitCode, 64);
         expect(result.stdout, isEmpty);

@@ -1,0 +1,74 @@
+{
+  "schema": "deputy.doctor/1",
+  "package": {
+    "name": "my_app",
+    "root": "/home/me/my_app",
+    "flutter": false
+  },
+  "agent": "claude",
+  "checks": [
+    {
+      "id": "dart",
+      "status": "ok",
+      "message": "Dart 3.11.0",
+      "hint": null,
+      "code": null
+    },
+    {
+      "id": "flutter",
+      "status": "skipped",
+      "message": "Not needed: my_app doesn't depend on the flutter SDK.",
+      "hint": null,
+      "code": null
+    },
+    {
+      "id": "config",
+      "status": "ok",
+      "message": "deputy.yaml: agent claude, tests under test/sheriff.",
+      "hint": null,
+      "code": null
+    },
+    {
+      "id": "sheriff",
+      "status": "warn",
+      "message": "sheriff (path /home/me/my_app/.sheriff, in dev_dependencies) isn't in .dart_tool/package_config.json, so it isn't resolved yet.",
+      "hint": "Run `dart pub get`. Then run `deputy doctor` again.",
+      "code": null
+    },
+    {
+      "id": "git",
+      "status": "fail",
+      "message": "The package has uncommitted changes outside test/: lib/cart.dart. deputy restores files from git when an agent changes them, so the work tree must match a commit first.",
+      "hint": "Review them with `git status` and `git diff`. Commit only the changes you made yourself, and drop any you didn't make (an earlier agent run may have left some) with `git restore --staged --worktree --source=HEAD -- <path>`, or by deleting a new file. Then run `deputy doctor` again.",
+      "code": "git.uncommitted_changes"
+    },
+    {
+      "id": "agent",
+      "status": "fail",
+      "message": "`claude` could not be started: No such file or directory.",
+      "hint": "Install Claude Code and put `claude` on PATH: `npm install -g @anthropic-ai/claude-code`, then run `claude` once to sign in. Or choose another agent in deputy.yaml, e.g. `agent: print`, which writes the brief for any agent.",
+      "code": "agent.not_found"
+    },
+    {
+      "id": "skills",
+      "status": "warn",
+      "message": "The sheriff skills aren't installed: neither .claude/skills/ nor .agents/skills/ has them. They teach an agent in its own session to write properties and drive deputy.",
+      "hint": "Install them from the sheriff the package resolves: `dart run skills@ get -p sheriff --all --agent claude` for .claude/skills/, and `dart run skills@ get -p sheriff --all --agent codex` for .agents/skills/. It overwrites local edits to them.",
+      "code": null
+    },
+    {
+      "id": "lean",
+      "status": "skipped",
+      "message": "Not needed: the package has no proofs/ directory. Only `deputy prove` uses Lean.",
+      "hint": null,
+      "code": null
+    }
+  ],
+  "summary": {
+    "ok": 2,
+    "warn": 2,
+    "fail": 2,
+    "skipped": 2
+  },
+  "blocked": true
+}

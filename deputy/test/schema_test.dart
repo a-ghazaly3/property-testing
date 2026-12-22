@@ -39,7 +39,7 @@ final _scenarios = <String, Future<Run> Function()>{
     );
   },
   'error-command-not-implemented': () =>
-      deputy(['brief', 'lib/cart.dart', '--json']),
+      deputy(['prove', 'test/sheriff/discount_test.dart', '--json']),
   'error-usage-invalid': () => deputy(['init', '--bogus', '--json']),
   'error-needs-terminal': () => deputy(['approve', 'abc123', '--json']),
   'error-config-unknown-key': () async {
@@ -234,6 +234,45 @@ final _scenarios = <String, Future<Run> Function()>{
     );
   },
   'help-verify': () => deputy(['verify', '--help', '--json']),
+  'doctor-ready': () async {
+    final dir = readyPackage();
+    return _normalized(
+      await deputy(
+        ['doctor', '--json'],
+        directory: dir.path,
+        processes: doctorTools(),
+      ),
+      dir,
+    );
+  },
+  'doctor-blocked': () async {
+    final dir = readyPackage(skills: const [], resolved: false);
+    writeFiles(dir, {'lib/cart.dart': '// not committed\n'});
+    return _normalized(
+      await deputy(
+        ['doctor', '--json'],
+        directory: dir.path,
+        processes: doctorTools(missing: {'claude'}),
+      ),
+      dir,
+    );
+  },
+  'help-doctor': () => deputy(['doctor', '--help', '--json']),
+  'brief-cart': () async {
+    final dir = fixturePackage(['cart.dart']);
+    final run = _normalized(
+      await deputy(['brief', 'lib/cart.dart', '--json'], directory: dir.path),
+      dir,
+    );
+    // The brief embeds the API sheet and the pattern catalogue, which
+    // test/brief_test.dart checks. Recording them here would tie this
+    // recording to every edit of the skill, so it keeps the first line.
+    final json = run.json;
+    final brief = json['brief']! as String;
+    json['brief'] = '${brief.split('\n').first}\n… (the rest of the brief)';
+    return Run(run.exitCode, jsonEncode(json), run.stderr, run.calls);
+  },
+  'help-brief': () => deputy(['brief', '--help', '--json']),
 };
 
 const _typeError =
@@ -344,6 +383,8 @@ void main() {
         'deputy.scan/1',
         'deputy.generate/1',
         'deputy.verify/1',
+        'deputy.doctor/1',
+        'deputy.brief/1',
       ]) {
         final schema = schemaFor(id);
         expect(schema.title, id);

@@ -1,0 +1,74 @@
+{
+  "schema": "deputy.doctor/1",
+  "package": {
+    "name": "my_app",
+    "root": "/home/me/my_app",
+    "flutter": false
+  },
+  "agent": "claude",
+  "checks": [
+    {
+      "id": "dart",
+      "status": "ok",
+      "message": "Dart 3.11.0",
+      "hint": null,
+      "code": null
+    },
+    {
+      "id": "flutter",
+      "status": "skipped",
+      "message": "Not needed: my_app doesn't depend on the flutter SDK.",
+      "hint": null,
+      "code": null
+    },
+    {
+      "id": "config",
+      "status": "ok",
+      "message": "deputy.yaml: agent claude, tests under test/sheriff.",
+      "hint": null,
+      "code": null
+    },
+    {
+      "id": "sheriff",
+      "status": "ok",
+      "message": "sheriff 0.1.0-dev resolves (path /home/me/my_app/.sheriff, in dev_dependencies).",
+      "hint": null,
+      "code": null
+    },
+    {
+      "id": "git",
+      "status": "ok",
+      "message": "A git work tree with nothing uncommitted outside test/, so deputy can undo what an agent changes.",
+      "hint": null,
+      "code": null
+    },
+    {
+      "id": "agent",
+      "status": "ok",
+      "message": "claude 2.1.0 (Claude Code)",
+      "hint": null,
+      "code": null
+    },
+    {
+      "id": "skills",
+      "status": "ok",
+      "message": "Installed in .claude/skills/, the same files sheriff 0.1.0-dev ships.",
+      "hint": null,
+      "code": null
+    },
+    {
+      "id": "lean",
+      "status": "skipped",
+      "message": "Not needed: the package has no proofs/ directory. Only `deputy prove` uses Lean.",
+      "hint": null,
+      "code": null
+    }
+  ],
+  "summary": {
+    "ok": 6,
+    "warn": 0,
+    "fail": 0,
+    "skipped": 2
+  },
+  "blocked": false
+}
