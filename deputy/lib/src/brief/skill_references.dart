@@ -87,6 +87,21 @@ The `t` a property body gets. sheriff creates it; you only call it.
   the report (`xs = [3, 1]`). Unlabelled draws show up as `draw 1`, `draw 2`. Label every draw.
 - `void assume(bool condition)`: rejects the case when `condition` is false. Rejected cases
   don't count toward `runs` and aren't failures. Too many rejections fail the health check.
+  It's a method on `t`: there's no top-level `assume` in this version.
+- `void note(String message)`: adds `message` to the failure report, if this case is the one
+  reported. Use it for values the report doesn't show by itself, such as an intermediate result.
+  The report lists each note after the drawn values, as `  note: <message>`.
+- `void collect(Object? value, {String label = 'collect'})`: counts each distinct `value` (by
+  `toString()`) under `label`, to show how the cases are spread.
+- `void classify(bool condition, String label)`: counts the cases in which `condition` held.
+- `void cover(double percent, bool condition, String label)`: asks that `condition` holds in at
+  least `percent` percent (0 to 100) of the valid cases. When fewer do, the property fails its
+  health check: the generators didn't make the cases the law needs. Ask for well below what
+  the generators usually give, since the share varies with the seed.
+
+`collect`, `classify` and `cover` never change which cases are drawn. A passing property prints
+their counts only with `Verbosity.verbose`; the `SHERIFF/1` record always carries them, under
+`statistics`.
 
 ```dart
 import 'package:sheriff/sheriff.dart';
@@ -97,7 +112,17 @@ void main() {
     final xs = t.draw(lists(integers()), label: 'xs');
     t.assume(xs.isNotEmpty); // better: lists(integers(), minLength: 1)
     final sorted = [...xs]..sort();
+    t.note('sorted = $sorted'); // shown only if this case fails
     expect(sorted.first, xs.reduce((a, b) => a < b ? a : b));
+  });
+
+  property('a word and its reverse have the same length', (t) {
+    final word = t.draw(strings(alphabet: 'ab', maxLength: 6), label: 'word');
+    final flag = t.draw(booleans(), label: 'flag');
+    t.collect(word.length, label: 'length');
+    t.classify(word.isEmpty, 'empty');
+    t.cover(10, flag, 'flag is true'); // about half the cases: 10 is safe
+    expect(word.split('').reversed.join().length, word.length);
   });
 }
 ```
@@ -429,9 +454,22 @@ You don't catch or throw these yourself.
 
 - `PropertyFailure`: a case failed. Its message is the original error, then the report: the
   shrunk counterexample (or a stateful property's steps) and a `Reproduce:` line.
-- `HealthCheckFailure`: the property couldn't be checked properly, for example because too
-  many cases were rejected. The message says what to change in the test, as code. The code
-  under test isn't at fault.
+- `HealthCheckFailure`: the property couldn't be checked properly. The message says what to
+  change in the test, as code. The code under test isn't at fault, and fixing the health check
+  doesn't change the law. There are three:
+  - **Too many rejected cases**: `where` or `assume` rejected more than ten times the valid
+    cases (and more than 50). The message names the `where` or `assume` that rejected the most,
+    and gives a bounded generator to use instead, such as `integers(min: 1)`.
+  - **Cases too large**: more than one case in ten made too many random choices. The message
+    names the largest draw's label and gives it a bound, such as `maxLength: 3`; for `stateful`,
+    it can also say to lower `Settings(maxSteps: …)`.
+  - **Coverage not met**: a `t.cover(percent, …)` held in too few cases. Draw more of the cases
+    it asks for, for example with `oneOf([generator, generatorWhereItHolds])`, or ask for a
+    lower percentage. Don't remove the `cover`.
+
+A misused API throws at once, with the fix as code in the message: a wrong bound, an empty
+`sampled` or `oneOf`, a draw after the case ended, a property declared inside another, a draw
+from an empty pool, or a `stateful` step where no action's precondition holds.
 
 ```dart
 import 'package:sheriff/sheriff.dart';
