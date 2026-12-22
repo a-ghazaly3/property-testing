@@ -23,11 +23,11 @@ Every file follows the same rules, and your tests should too:
 
 - One `group` per function or class under test, and a property name that states the law.
 - A `label:` on every `t.draw`, and `labels:` on every `forAll`.
-- Each bound comes from a documented contract, with a comment quoting the doc line. Where an
-  `int` meets arithmetic, one property over all of `integers()` as well.
+- A bound on a value quotes the doc line; a size bound says why it's enough. Where an `int`
+  meets arithmetic, one property over all of `integers()` as well.
 - The law is a model, an inverse, an invariant, a relation between two calls, or a documented
   example. Never the implementation's formula worked out again: each file's `// Not this:`
-  comment shows that mistake and why it proves nothing.
+  comment shows that mistake and why it checks nothing.
 
 ## What a failure looks like, and what to do next
 

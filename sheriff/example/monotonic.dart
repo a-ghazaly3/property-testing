@@ -39,8 +39,9 @@ List<String> wrap(String text, int width) {
   return lines;
 }
 
-// Texts of up to 12 short words. Spaces only between words keeps the focus
-// on widths; another property would check runs of spaces.
+// Texts of up to 12 short words. Size: at small widths that is already many
+// lines, which is all the laws need. Spaces only between words keeps the
+// focus on widths; another property would check runs of spaces.
 final texts = lists(
   strings(alphabet: 'abc', minLength: 1, maxLength: 8),
   maxLength: 12,
@@ -49,7 +50,7 @@ final texts = lists(
 // The tests: one group per function under test.
 void main() {
   group('wrap', () {
-    // "width must be at least 1". The upper bound gets structure, not
+    // "width must be at least 1". Size: the upper bound gets structure, not
     // safety: past the longest text (12 words of 8, 107 characters) every
     // width gives one line, and the law has nothing left to compare.
     final widths = integers(min: 1, max: 120);

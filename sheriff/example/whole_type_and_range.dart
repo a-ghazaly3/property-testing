@@ -24,7 +24,7 @@ int dutyByte(int percent) => (percent.clamp(0, 100) * 255 + 50) ~/ 100;
 
 /// The brightness percentage, 0 to 100, nearest to the duty byte [duty].
 ///
-/// [duty] is 0 to 255.
+/// [duty] is 0 to 255. Throws a [RangeError] for any other value.
 int percentOf(int duty) {
   RangeError.checkValueInInterval(duty, 0, 255, 'duty');
   return (duty * 100 + 127) ~/ 255;
@@ -40,9 +40,14 @@ void main() {
       expect(dutyByte(percent), inInclusiveRange(0, 255));
     }, labels: ['percent']);
 
-    forAll1('below 0 is off and above 100 is full', integers(), (percent) {
-      if (percent < 0) expect(dutyByte(percent), 0);
-      if (percent > 100) expect(dutyByte(percent), 255);
+    // "below 0 is off, above 100 is full": bound each draw to its side
+    // instead of filtering with `if`, so every case checks something.
+    forAll1('below 0 is off', integers(max: -1), (percent) {
+      expect(dutyByte(percent), 0);
+    }, labels: ['percent']);
+
+    forAll1('above 100 is full', integers(min: 101), (percent) {
+      expect(dutyByte(percent), 255);
     }, labels: ['percent']);
 
     // The documented range: "percent is 0 to 100". A whole-type draw lands
@@ -59,12 +64,28 @@ void main() {
     );
 
     // Not this: forAll1(..., integers(min: -1000, max: 1000), ...) on the
-    // first two laws, to keep `* 255` from overflowing. Narrowing a draw to
+    // whole-type laws, to keep `* 255` from overflowing. Narrowing a draw to
     // dodge overflow hides the bug the whole type is there to find. If the
     // whole-type property fails, that's a finding: report it.
   });
 
   group('percentOf', () {
+    // The documented range: "duty is 0 to 255". The round trip below reaches
+    // only the 101 bytes dutyByte makes, so this property covers the rest.
+    forAll1(
+        'every duty from 0 to 255 gives 0 to 100', integers(min: 0, max: 255),
+        (duty) {
+      expect(percentOf(duty), inInclusiveRange(0, 100));
+    }, labels: ['duty']);
+
+    // The rest of the whole type: the doc rules these out, and the code
+    // throws a RangeError for them. With the property above, every int is
+    // covered. Two bounded generators, the side nearer 0 first.
+    forAll1('a duty outside 0 to 255 throws a RangeError',
+        oneOf([integers(max: -1), integers(min: 256)]), (duty) {
+      expect(() => percentOf(duty), throwsRangeError);
+    }, labels: ['duty']);
+
     // "percent is 0 to 100": the round trip only promises to hold there.
     forAll1(
       'gives back the percentage a byte came from',

@@ -6,7 +6,7 @@
 // in plain Dart, and let sheriff run random sequences of calls on both.
 //
 // It catches bugs that need a particular order of calls to show, such as an
-// id that comes back to life or a count that drifts, and shrinks them to the
+// id that comes back to life or a size that goes stale, and shrinks them to the
 // shortest sequence of steps that still fails.
 //
 // Run it with `dart test example/stateful_model.dart`.
@@ -71,6 +71,8 @@ final class PrintQueueBehaviour extends Behaviour<QueueModel, PrintQueue> {
   List<Action<QueueModel, PrintQueue>> get actions => [
         action(
           'submit',
+          // Size: the queue never looks inside a document, so short ones
+          // are enough to tell jobs apart.
           args: (t) =>
               t.draw(strings(alphabet: 'abc', maxLength: 3), label: 'doc'),
           run: (sut, document) {

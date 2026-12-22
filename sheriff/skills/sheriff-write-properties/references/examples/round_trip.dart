@@ -5,9 +5,9 @@
 // encoded gives back what you started with.
 //
 // It catches information the pair loses or garbles: an input the encoder
-// writes in a form the decoder reads back differently. When the round trip
-// fails, a second property on a narrower slice of inputs tells you which part
-// broke.
+// writes in a form the decoder reads back differently. Broad random inputs
+// rarely reach some shapes, here runs of ten or more, so a second property
+// on a narrower slice reaches them, and when it fails, says which part broke.
 //
 // Run it with `dart test example/round_trip.dart`.
 import 'package:sheriff/sheriff.dart';
@@ -51,6 +51,8 @@ void main() {
     const letters = 'ab .é';
 
     property('decoding an encoded text gives the text back', (t) {
+      // Size: 30 characters hold several runs of each letter. Longer texts
+      // only repeat the same shapes.
       final text = t.draw(
         strings(alphabet: letters, maxLength: 30),
         label: 'text',
@@ -64,13 +66,14 @@ void main() {
     // how the text was split into runs.
     property('decoding one encoded run gives the run back', (t) {
       final letter = t.draw(characters(alphabet: letters), label: 'letter');
+      // Size: up to 1000 reaches lengths of one to four digits.
       final length = t.draw(integers(min: 1, max: 1000), label: 'length');
       final run = letter * length;
       expect(decodeRuns(encodeRuns(run)), run);
     });
 
     // Not this: expect(encodeRuns(text), myOwnRunLength(text)). A second copy
-    // of the encoder agrees with the first, bugs and all, and proves nothing.
+    // of the encoder agrees with the first, bugs and all, and checks nothing.
     // The round trip states what the pair promises without redoing its work.
 
     // The doc's own example pins the format the round trip can't see: a pair

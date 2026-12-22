@@ -52,17 +52,24 @@ const notHex = 'gGzZ+- .#x';
 // The tests: one group per declaration under test.
 void main() {
   group('Rgb.parse', () {
-    property('every #rrggbb string parses', (t) {
-      final digits = t.draw(
-        strings(alphabet: hexDigits, minLength: 6, maxLength: 6),
-        label: 'digits',
-      );
-      expect(() => Rgb.parse('#$digits'), returnsNormally);
+    // The valid side, as an inverse: format three channels, parse them back.
+    // `returnsNormally` alone would pass a parser that always returned black.
+    property('parsing a formatted colour gives its channels back', (t) {
+      // "each 0 to 255"
+      final red = t.draw(integers(min: 0, max: 255), label: 'red');
+      final green = t.draw(integers(min: 0, max: 255), label: 'green');
+      final blue = t.draw(integers(min: 0, max: 255), label: 'blue');
+      final upper = t.draw(booleans(), label: 'upper'); // "in either case"
+      String hex(int channel) => channel.toRadixString(16).padLeft(2, '0');
+      final digits = '${hex(red)}${hex(green)}${hex(blue)}';
+      final colour = Rgb.parse('#${upper ? digits.toUpperCase() : digits}');
+      expect([colour.red, colour.green, colour.blue], [red, green, blue]);
     });
 
     property('the wrong number of digits throws a FormatException', (t) {
       // Two bounded generators instead of `where((s) => s.length != 6)`.
-      // The simplest branch (too short) comes first.
+      // The simplest branch (too short) comes first. Size: up to 12 digits,
+      // twice the right length, is enough to show any length check.
       final digits = t.draw(
         oneOf([
           strings(alphabet: hexDigits, maxLength: 5),
