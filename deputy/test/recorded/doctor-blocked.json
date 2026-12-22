@@ -30,9 +30,9 @@
     },
     {
       "id": "sheriff",
-      "status": "warn",
-      "message": "sheriff (path /home/me/my_app/.sheriff, in dev_dependencies) isn't in .dart_tool/package_config.json, so it isn't resolved yet.",
-      "hint": "Run `dart pub get`. Then run `deputy doctor` again.",
+      "status": "ok",
+      "message": "sheriff 0.1.0-dev resolves (path /home/me/my_app/.sheriff, in dev_dependencies).",
+      "hint": null,
       "code": null
     },
     {
@@ -52,8 +52,8 @@
     {
       "id": "skills",
       "status": "warn",
-      "message": "The sheriff skills aren't installed: neither .claude/skills/ nor .agents/skills/ has them. They teach an agent in its own session to write properties and drive deputy.",
-      "hint": "Install them from the sheriff the package resolves: `dart run skills@ get -p sheriff --all --agent claude` for .claude/skills/, and `dart run skills@ get -p sheriff --all --agent codex` for .agents/skills/. It overwrites local edits to them.",
+      "message": "The sheriff skills aren't installed in .claude/skills/ or .agents/skills/. They teach an agent in its own session to write properties and drive deputy.",
+      "hint": "Run `deputy init --skills`, which installs them from the sheriff the package resolves. It overwrites local edits to them.",
       "code": null
     },
     {
@@ -65,8 +65,8 @@
     }
   ],
   "summary": {
-    "ok": 2,
-    "warn": 2,
+    "ok": 3,
+    "warn": 1,
     "fail": 2,
     "skipped": 2
   },

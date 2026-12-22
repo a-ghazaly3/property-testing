@@ -258,7 +258,7 @@ final _scenarios = <String, Future<Run> Function()>{
     );
   },
   'doctor-blocked': () async {
-    final dir = readyPackage(skills: const [], resolved: false);
+    final dir = readyPackage(skills: const []);
     writeFiles(dir, {'lib/cart.dart': '// not committed\n'});
     return _normalized(
       await deputy(

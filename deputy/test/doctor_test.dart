@@ -56,8 +56,8 @@ void main() {
       );
       expect(
         _check(run, 'skills')['message'],
-        'Installed in .claude/skills/, the same files sheriff '
-        '$sheriffVersion ships.',
+        'Installed in .claude/skills/ and .agents/skills/, the same files '
+        'sheriff $sheriffVersion ships.',
       );
     });
 
@@ -520,19 +520,22 @@ void main() {
       expect(
         check['message'],
         startsWith(
-          'The sheriff skills aren\'t installed: neither .claude/skills/ nor '
-          '.agents/skills/ has them.',
+          'The sheriff skills aren\'t installed in .claude/skills/ or '
+          '.agents/skills/.',
         ),
       );
-      expect(
-        check['hint'],
-        contains('`dart run skills@ get -p sheriff --all --agent claude`'),
-      );
+      expect(check['hint'], startsWith('Run `deputy init --skills`'));
     });
 
-    test('are ok in .agents/skills/ alone', () async {
+    test('warn when one agent\'s directory lacks them', () async {
       final run = await _doctor(readyPackage(skills: const ['.agents/skills']));
-      expect(_check(run, 'skills')['status'], 'ok');
+      final check = _check(run, 'skills');
+      expect(check['status'], 'warn');
+      expect(
+        check['message'],
+        'Missing in .claude/skills/: sheriff-use-deputy, '
+        'sheriff-write-properties.',
+      );
     });
 
     test('warn when one is missing', () async {
@@ -543,7 +546,10 @@ void main() {
       final run = await _doctor(dir);
       final check = _check(run, 'skills');
       expect(check['status'], 'warn');
-      expect(check['message'], 'Missing: .claude/skills/sheriff-use-deputy.');
+      expect(
+        check['message'],
+        'Missing in .claude/skills/: sheriff-use-deputy.',
+      );
     });
 
     test('warn when one differs from the resolved sheriff', () async {
@@ -556,24 +562,30 @@ void main() {
       expect(check['status'], 'warn');
       expect(
         check['message'],
-        '.claude/skills/sheriff-write-properties differs from the files '
-        'sheriff $sheriffVersion ships: installed from another sheriff '
-        'version, or edited.',
+        'Different from the files sheriff $sheriffVersion ships in '
+        '.claude/skills/: sheriff-write-properties (installed from another '
+        'sheriff version, or edited).',
       );
     });
 
-    test('warn when one holds an extra file', () async {
+    test('ignore an extra file, as init --skills does', () async {
       final dir = readyPackage();
-      writeFiles(dir, {'.claude/skills/sheriff-use-deputy/extra.md': 'x\n'});
+      writeFiles(dir, {'.claude/skills/sheriff-use-deputy/.DS_Store': 'x\n'});
       final run = await _doctor(dir);
-      expect(_check(run, 'skills')['status'], 'warn');
+      expect(_check(run, 'skills')['status'], 'ok');
     });
 
-    test('warn when sheriff does not resolve', () async {
+    test('are skipped when sheriff does not resolve', () async {
       final run = await _doctor(readyPackage(resolved: false));
       final check = _check(run, 'skills');
-      expect(check['status'], 'warn');
-      expect(check['message'], contains('sheriff doesn\'t resolve'));
+      expect(check['status'], 'skipped');
+      expect(check['message'], contains('See the sheriff check.'));
+    });
+
+    test('are still checked without pubspec.lock', () async {
+      final run = await _doctor(readyPackage(lockfile: false));
+      expect(_check(run, 'sheriff')['status'], 'fail');
+      expect(_check(run, 'skills')['status'], 'ok');
     });
   });
 

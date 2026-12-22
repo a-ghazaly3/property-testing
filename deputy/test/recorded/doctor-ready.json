@@ -52,7 +52,7 @@
     {
       "id": "skills",
       "status": "ok",
-      "message": "Installed in .claude/skills/, the same files sheriff 0.1.0-dev ships.",
+      "message": "Installed in .claude/skills/ and .agents/skills/, the same files sheriff 0.1.0-dev ships.",
       "hint": null,
       "code": null
     },
