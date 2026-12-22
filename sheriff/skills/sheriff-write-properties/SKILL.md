@@ -110,6 +110,10 @@ doc comment states over one you infer.
 - **Bound by what the code documents, not by what passes.** If a doc says "channels are 0–255",
   draw `integers(min: 0, max: 255)`. If it says nothing, draw the whole type: `integers()`
   reaches the extremes on purpose, and they are where bugs live.
+- **Don't narrow a draw to keep arithmetic from overflowing.** Dart `int`s wrap on the VM and on
+  mobile, and overflow is a bug the property should report unless the docs rule those inputs
+  out. If you think overflow is out of scope, still keep one property over the whole type, and
+  report what it finds.
 - **Bound to get structure, not to avoid failures**: small key spaces (`sampled(['a', 'b'])`)
   make collisions and equal values common, which is what many laws need.
 - **Prefer a bounded generator to `where` or `assume`.** `integers(min: 1)`, not
