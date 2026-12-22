@@ -10,6 +10,7 @@ import '../errors.dart';
 import '../git.dart';
 import '../host.dart';
 import '../package.dart';
+import '../skills.dart';
 import '../verify/tools.dart';
 
 /// How one `doctor` check came out (spec §10.2).
@@ -56,16 +57,6 @@ class DoctorCheck {
     'code': code?.code,
   };
 }
-
-/// The skills sheriff ships in `skills/` (spec §10.3).
-const sheriffSkills = ['sheriff-use-deputy', 'sheriff-write-properties'];
-
-/// Where `dart run skills@ get` installs skills, relative to the package
-/// root, and the `--agent` that installs there (spec §10.3).
-const skillDirectories = {
-  '.claude/skills': 'claude',
-  '.agents/skills': 'codex',
-};
 
 /// The checks behind `deputy doctor` (spec §10.2), for the package at
 /// [package].
@@ -118,12 +109,6 @@ class Doctor {
   /// when it's invalid. Set by [run].
   AgentName? get configuredAgent =>
       configInvalid ? null : (config ?? const DeputyConfig()).agent;
-
-  /// The directory sheriff resolves to, once [run] has found it, or null.
-  String? _sheriffRoot;
-
-  /// The version of the sheriff the package resolves, or null.
-  String? _sheriffVersion;
 
   /// Runs every check, in [checkIds] order.
   Future<List<DoctorCheck>> run() async {
@@ -286,9 +271,7 @@ class Doctor {
         hint: 'Run `$tool pub get`. Then run `deputy doctor` again.',
       );
     }
-    final (root, version) = resolved;
-    _sheriffRoot = root;
-    _sheriffVersion = version;
+    final (_, version) = resolved;
     if (version != sheriffVersion) {
       final ref = dependency.source == 'git' && dependency.ref != null
           ? dependency.ref!
@@ -443,85 +426,60 @@ class Doctor {
     }
   }
 
-  /// The sheriff skills in `.claude/skills/` and `.agents/skills/`, and
-  /// whether they're the files the resolved sheriff ships. Missing or
-  /// different skills never block a run: they only warn.
+  /// The sheriff skills, checked the way `deputy init --skills` checks them
+  /// (`checkSkills`, spec §10.3): for each [SkillsAgent], every file the
+  /// resolved sheriff ships in `skills/` must be in the agent's directory
+  /// with the same bytes. Extra files don't count. Missing or different
+  /// skills never block a run: they only warn.
   ///
-  /// This is a check of its own, apart from `init --skills` (ticket B12).
+  /// It finds the resolved sheriff on its own, so a missing `pubspec.lock`
+  /// doesn't hide it. Without one (sheriff isn't resolved, or ships no
+  /// skills), there is nothing to compare with, and the check is skipped.
   DoctorCheck skills() {
-    final installed = <String, List<String>>{
-      for (final dir in skillDirectories.keys)
-        dir: [
-          for (final name in sheriffSkills)
-            if (File(p.join(package.root, dir, name, 'SKILL.md')).existsSync())
-              name,
-        ],
-    }..removeWhere((_, names) => names.isEmpty);
-    final install = skillDirectories.entries
-        .map(
-          (e) =>
-              '`dart run skills@ get -p sheriff --all --agent ${e.value}` '
-              'for ${e.key}/',
-        )
-        .join(', and ');
-    final hint =
-        'Install them from the sheriff the package resolves: $install. It '
-        'overwrites local edits to them.';
-    if (installed.isEmpty) {
-      return DoctorCheck(
+    final source = resolvedSheriffSkills(package.root);
+    if (source == null) {
+      return const DoctorCheck(
         'skills',
-        CheckStatus.warn,
-        'The sheriff skills aren\'t installed: neither '
-            '${skillDirectories.keys.map((d) => '$d/').join(' nor ')} has them. '
-            'They teach an agent in its own session to write properties and '
-            'drive deputy.',
-        hint: hint,
+        CheckStatus.skipped,
+        'Not checked: .dart_tool/package_config.json lists no sheriff with '
+            'skills to compare them with. See the sheriff check.',
       );
     }
-    final where = installed.keys.map((d) => '$d/').join(' and ');
-    final missing = [
-      for (final MapEntry(key: dir, value: names) in installed.entries)
-        for (final name in sheriffSkills)
-          if (!names.contains(name)) '$dir/$name',
+    final version = _pubspecVersion(p.dirname(source)) ?? '(no version)';
+    final results = [
+      for (final agent in SkillsAgent.values)
+        checkSkills(package.root, agent, source: source),
     ];
-    final sheriffRoot = _sheriffRoot;
-    if (sheriffRoot == null) {
+    String dir(SkillsCheck c) => '${c.agent.directory}/';
+    if (results.every((c) => c.isCurrent)) {
       return DoctorCheck(
         'skills',
-        CheckStatus.warn,
-        'The sheriff skills are in $where, but sheriff doesn\'t resolve, so '
-            'deputy can\'t tell whether they match its version.',
-        hint: 'Fix the sheriff check first, then run `deputy doctor` again.',
+        CheckStatus.ok,
+        'Installed in ${results.map(dir).join(' and ')}, the same files '
+            'sheriff $version ships.',
       );
     }
-    final differ = [
-      for (final MapEntry(key: dir, value: names) in installed.entries)
-        for (final name in names)
-          if (!_sameFiles(
-            p.join(sheriffRoot, 'skills', name),
-            p.join(package.root, dir, name),
-          ))
-            '$dir/$name',
-    ];
-    if (missing.isNotEmpty || differ.isNotEmpty) {
-      final version = _sheriffVersion ?? '(no version)';
-      return DoctorCheck(
-        'skills',
-        CheckStatus.warn,
-        [
-          if (missing.isNotEmpty) 'Missing: ${missing.join(', ')}.',
-          if (differ.isNotEmpty)
-            '${differ.join(', ')} differ${differ.length == 1 ? 's' : ''} '
-                'from the files sheriff $version ships: installed from '
-                'another sheriff version, or edited.',
-        ].join(' '),
-        hint: hint,
-      );
-    }
+    final none = results.every((c) => c.missing.length == c.skills.length);
     return DoctorCheck(
       'skills',
-      CheckStatus.ok,
-      'Installed in $where, the same files sheriff $_sheriffVersion ships.',
+      CheckStatus.warn,
+      none
+          ? 'The sheriff skills aren\'t installed in '
+                '${results.map(dir).join(' or ')}. They teach an agent in its '
+                'own session to write properties and drive deputy.'
+          : [
+              for (final c in results) ...[
+                if (c.missing.isNotEmpty)
+                  'Missing in ${dir(c)}: ${c.missing.join(', ')}.',
+                if (c.differing.isNotEmpty)
+                  'Different from the files sheriff $version ships in '
+                      '${dir(c)}: ${c.differing.join(', ')} (installed from '
+                      'another sheriff version, or edited).',
+              ],
+            ].join(' '),
+      hint:
+          'Run `deputy init --skills`, which installs them from the sheriff '
+          'the package resolves. It overwrites local edits to them.',
     );
   }
 
@@ -609,35 +567,6 @@ class Doctor {
       describe('${output.stdout}\n${output.stderr}'),
     );
   }
-}
-
-/// Whether the directory [installed] holds exactly the files of [source],
-/// byte for byte. `skills get` copies a skill's directory as it is.
-bool _sameFiles(String source, String installed) {
-  Map<String, List<int>> files(String root) {
-    final directory = Directory(root);
-    if (!directory.existsSync()) return const {};
-    return {
-      for (final file
-          in directory
-              .listSync(recursive: true, followLinks: false)
-              .whereType<File>())
-        p.relative(file.path, from: root).replaceAll(r'\', '/'): file
-            .readAsBytesSync(),
-    };
-  }
-
-  final want = files(source);
-  final have = files(installed);
-  if (want.isEmpty || want.length != have.length) return false;
-  for (final MapEntry(key: path, value: bytes) in want.entries) {
-    final other = have[path];
-    if (other == null || other.length != bytes.length) return false;
-    for (var i = 0; i < bytes.length; i++) {
-      if (other[i] != bytes[i]) return false;
-    }
-  }
-  return true;
 }
 
 /// Where [name] would be started from: itself when it holds a path

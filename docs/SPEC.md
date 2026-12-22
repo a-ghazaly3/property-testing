@@ -1170,17 +1170,22 @@ Misuse errors in v0.1, each with its fix:
     configured agent runs (`package.no_lockfile`; a warning for `print`). Warns when
     `.dart_tool/package_config.json` (at the workspace root for a workspace member) doesn't list
     sheriff, or when the sheriff it resolves has another version than the one deputy was built
-    with (`tool/embed_assets.dart` embeds it with the API sheet).
+    with (`tool/embed_assets.dart` embeds it with the API sheet). The comparison is by version
+    only: sheriff stays `0.1.0-dev` across commits on `main`, so a deputy and a sheriff from
+    different commits of the same version still pass.
   - `git`: a clean git work tree outside `test/`, the precondition of §6.1, with its error code.
     Fails when the configured agent runs, and warns for `print`, which runs none.
   - `agent`: the configured agent's CLI. `claude --version` runs for `claude`; the first word of
     `command` is on `PATH` for `custom` (found, never run); `print` needs nothing. Fails
     otherwise, for example with `agent.not_found` or `agent.command_missing`. Skipped when
     `deputy.yaml` is invalid.
-  - `skills`: whether the skills are installed in `.claude/skills/` or `.agents/skills/`, and
-    from the same sheriff version: each installed skill directory must hold exactly the files of
-    `skills/<name>/` in the sheriff the package resolves, since `skills get` copies them as they
-    are. Only warns.
+  - `skills`: whether the skills are installed, and from the same sheriff version, checked as
+    `init --skills` checks them (§10.3, `deputy/lib/src/skills.dart`): for each of
+    `.claude/skills/` and `.agents/skills/`, every file of every skill in the resolved sheriff's
+    `skills/` directory must be there with the same bytes. Extra files are ignored. It finds the
+    resolved sheriff through `.dart_tool/package_config.json` on its own, so a missing
+    `pubspec.lock` doesn't hide it, and is skipped, pointing to the `sheriff` check, when there's
+    none. Only warns, with the hint `deputy init --skills`.
   - `lean`: the Lean toolchain (`lake --version`), checked only when `proofs/` exists in the
     package. Only warns, since only `prove` needs it.
 

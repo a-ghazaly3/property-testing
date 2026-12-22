@@ -3,8 +3,8 @@ import 'dart:io';
 
 import 'package:deputy/src/brief/skill_references.dart';
 import 'package:deputy/src/cli.dart';
-import 'package:deputy/src/doctor/checks.dart';
 import 'package:deputy/src/host.dart';
+import 'package:deputy/src/skills.dart';
 import 'package:json_schema/json_schema.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -713,7 +713,7 @@ Directory fakeSheriff(Directory parent, {String version = sheriffVersion}) {
   final dir = Directory(p.join(parent.path, '.sheriff'));
   writeFiles(dir, {
     'pubspec.yaml': 'name: sheriff\nversion: $version\n',
-    for (final name in sheriffSkills) ...{
+    for (final name in sheriffSkillNames) ...{
       'skills/$name/SKILL.md': '---\nname: $name\n---\n# $name\n',
       'skills/$name/references/api.md': '# $name API\n',
     },
@@ -745,7 +745,7 @@ Directory readyPackage({
   bool lockfile = true,
   bool resolved = true,
   String sheriffAt = sheriffVersion,
-  List<String> skills = const ['.claude/skills'],
+  List<String> skills = const ['.claude/skills', '.agents/skills'],
 }) {
   final dir = gitPackage(
     {
@@ -768,7 +768,7 @@ Directory readyPackage({
     'pubspec.yaml': pubspec.toString(),
     if (resolved) '.dart_tool/package_config.json': packageConfig(fake.path),
     for (final target in skills)
-      for (final name in sheriffSkills) ...{
+      for (final name in sheriffSkillNames) ...{
         '$target/$name/SKILL.md': readFile(fake, 'skills/$name/SKILL.md')!,
         '$target/$name/references/api.md': readFile(
           fake,
