@@ -1,0 +1,13 @@
+name: kit
+description: >-
+  Small helpers: integer math, integer ranges, a fixed-size queue and a
+  run-length text encoding.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6

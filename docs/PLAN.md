@@ -118,9 +118,7 @@ reviewer checks.
 | A15 | Stretch: swarm testing (§5) | A11 | Each case disables a random subset of actions, and shrinking still works | after core |
 | A16 | READMEs, dartdoc, CHANGELOG | A11 | `dart doc` runs without warnings. **Done 2026-12-22** for sheriff: README, CHANGELOG and dartdoc, with 0 warnings from `dart doc`, also with `--validate-links`. deputy's README is B10. | Wed |
 | A17 | One example file per pattern in `example/`, pulled into dartdoc with `{@example}`, and the record's JSON Schema (spec §10.1) | A11 | The examples run in CI. The golden records validate against the schema. **Done 2026-12-22:** seven patterns on neutral domains, copied to the skill with an index, and `doc/schema/record-1.schema.json`. | Tue |
-| A18 | The two skills, with references, `skills_lint` and the example sync check in CI (spec §10.3) | A11 for the draft, A17 for the final | `skills_lint` passes. Draft by Mon for the first trial, final by Wed. | Mon–Wed |
-| A17 | One example file per pattern in `example/`, pulled into dartdoc with `{@example}`, and the record's JSON Schema (spec §10.1) | A11 | The examples run in CI. The golden records validate against the schema. | Tue |
-| A18 | The two skills, with references, `skills_lint` and the example sync check in CI (spec §10.3) | A11 for the draft, A17 for the final | `skills_lint` passes. Draft by Mon for the first trial, final by Wed. Updated for the finished deputy on 2026-12-22 (#38); the overflow rule came from S4. Final pass after A17. | Mon–Wed |
+| A18 | The two skills, with references, `skills_lint` and the example sync check in CI (spec §10.3) | A11 for the draft, A17 for the final | `skills_lint` passes. Draft by Mon for the first trial, final by Wed. Updated for the finished deputy on 2026-12-22 (#38); the overflow rule came from S4. **Done 2026-12-22:** A17 (#40) linked the examples from both skills. | Mon–Wed |
 
 A ticket that builds part of spec §2 also exports it from `package:sheriff`, and moves its checks
 from `test/api_shape_pending_test.dart` to `test/api_shape_test.dart` (D33). Spec §2 lists which
@@ -204,6 +202,13 @@ the discount overflow, because they bounded draws to avoid overflow. A general r
 Opus 5.5, which passed round 2. Sonnet 5.5 still bounded the draw, which the trial record keeps as a
 finding. Left for v0.1: A17 (the examples, drawn from the trial's properties), the final A18 pass,
 then S2 on Wed 23 and S3 on Thu 24.
+
+**Status, 2026-12-22 evening:** S4 (#39) and A17 (#40) are merged, which finishes A18. Every
+ticket in the v0.1 scope is done except the release, S2 and S3. Sonnet 5.5 ran on the cart once
+more with the examples, and on a neutral package, `kit` (`docs/trials/2026-12-22-s4.md`): it found
+all four `kit` bugs, and on the cart it still bounds the draw where a doc is silent about the
+range. That stays a finding for after v0.1. deputy gets an `example/` for definition-of-done item
+6. Next: S2 on Wed 23, S3 on Thu 24.
 
 - **CP1, Sat 19 evening.** A1 to A9 are merged. `property` finds and shrinks a planted bug on the
   VM, and the reproduce string replays it.
