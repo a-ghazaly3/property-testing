@@ -137,7 +137,7 @@ names each of A10 to A13 exports.
 | B7 | The property lock, `approve`, and the report (spec §6.7, §10.2). Triage was dropped on 2026-12-21 (drop order 7). | B6 | Changing a failed property makes `verify` exit 3. `approve` refuses to run without a terminal. A fixed bug clears its lock entry. The report lists bugs with reproduce strings. | Sun–Mon |
 | B8 | End-to-end test on `examples/cart`, plus one manual Claude Code run (spec §9) | B3, B7, A11 | Every planted bug the engine can check in v0.1 is reported with the right counterexample | Mon |
 | B9 | **App integration** (after the package) | B8, the app named | The app's suite runs sheriff properties, and deputy's report for the app exists | after v0.1 |
-| B10 | deputy README, including every error code and exit code | B8 | It covers `init` to report on a sample package | Wed |
+| B10 | deputy README, including every error code and exit code | B8 | It covers `init` to report on a sample package. **Done 2026-12-22** (`deputy/README.md`). | Wed |
 | B11 | `doctor` and `brief` (spec §10.2) | B4, B5 | `doctor` reports each failing check with a hint, and exits 4 on a blocking one | Mon |
 | B12 | `init --skills` through `dart run skills@ get` (spec §10.3) | B1, A18 draft | In a Flutter app with sheriff as a git dev-dependency, the skills land in `.claude/skills/` and `.agents/skills/`. When nothing gets installed, `init` fails with `skills.not_installed`, even though `skills get` exits 0. | Tue |
 

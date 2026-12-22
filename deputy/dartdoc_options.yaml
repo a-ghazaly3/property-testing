@@ -1,0 +1,5 @@
+# deputy is a command-line tool and exports no library, so dartdoc has
+# nothing to document.
+dartdoc:
+  ignore:
+    - no-documentable-libraries

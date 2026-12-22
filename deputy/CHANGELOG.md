@@ -1,4 +1,7 @@
-## 0.1.0-dev
+## 0.1.0 (unreleased)
+
+The first release, installed with `dart pub global activate --source git`.
+Nothing is on pub.dev yet.
 
 - Renamed from `property_testing_cli` to `deputy`.
 - B1: the command structure (`init`, `doctor`, `scan`, `brief`, `generate`,
@@ -114,3 +117,18 @@
 - The `claude` adapter also allows `SHERIFF_REPORT=json dart test` (the
   skill's machine-readable run, which `Bash(dart test:*)` doesn't match) and
   `deputy scan`. B8's manual run was denied both every time.
+- B12: `deputy init --skills` installs sheriff's two agent skills into
+  `.claude/skills/` and `.agents/skills/` through `dart run skills@ get`,
+  falling back to the activated `dart pub global run skills` on Dart 3.11.
+  deputy checks the installed files against the resolved sheriff's, not
+  `skills get`'s exit code, and runs it only for an agent whose skills are
+  missing or differ. The skills step runs last. `deputy.init/1` gains
+  `skills`. New error code `skills.not_installed`.
+- B11: `deputy doctor` checks the Dart and Flutter SDKs, `deputy.yaml`,
+  sheriff, git, the agent CLI, the skills and Lean, each as ok, warn, fail or
+  skipped with a hint and the error code a command would report, and exits
+  with 4 when a check fails (`deputy.doctor/1`). `deputy brief <file>` prints
+  the brief on stdout for an agent already in a session (`deputy.brief/1`).
+- B10: the README covers every command, the agents, the guard, the property
+  lock, `deputy.yaml`, `--json` and every exit and error code, with a
+  walkthrough from `init` to the report on a sample package.
