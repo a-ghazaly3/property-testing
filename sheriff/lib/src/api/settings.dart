@@ -17,9 +17,11 @@ import 'property.dart';
 /// ```
 ///
 /// On the VM, the environment variables `SHERIFF_SEED` (hex) and
-/// `SHERIFF_RUNS` override [seed] and [runs]. Under `flutter test`, the same
-/// names also work as `--dart-define` values. When both are set, the
-/// environment variable wins. On the web, settings come only from code.
+/// `SHERIFF_RUNS` override [seed] and [runs], and `SHERIFF_REPORT=json`
+/// makes every property print one `SHERIFF/1` JSON record. Under
+/// `flutter test`, the same names also work as `--dart-define` values. When
+/// both are set, the environment variable wins. On the web, settings come
+/// only from code.
 final class Settings {
   /// Settings for a property. Every argument has a default, so
   /// `const Settings()` is the same as passing no settings.
@@ -50,8 +52,9 @@ final class Settings {
   /// In a [stateful] property, the most steps one case runs.
   ///
   /// Each case runs a random sequence of up to this many actions. A failing
-  /// sequence is shrunk to a shorter one. At least 1: [stateful] throws a
-  /// `MisuseError` below that. Other properties ignore it.
+  /// sequence is shrunk to a shorter one. At least 1: below that, [stateful]
+  /// throws an [ArgumentError] that gives the fix. Other properties ignore
+  /// it.
   final int maxSteps;
 
   /// Which phases run, in their fixed order. See [Phase].
@@ -79,14 +82,16 @@ enum Phase {
 
 /// How much a property prints.
 enum Verbosity {
-  /// Prints less than [normal].
+  /// In v0.1, the same as [normal].
   quiet,
 
   /// The default. A passing property prints nothing. A failing one reports
   /// its counterexample and how to reproduce it.
   normal,
 
-  /// Also reports on properties that pass.
+  /// Also reports on properties that pass: the verdict's wording, and the
+  /// counts from `TestCase.collect`, `TestCase.classify` and
+  /// `TestCase.cover`.
   verbose,
 }
 

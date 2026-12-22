@@ -12,7 +12,6 @@ import 'sizing.dart';
 /// and grow longer as the run goes on.
 ///
 /// - **Shrinks toward** shorter lists, then simpler elements.
-/// - **Exhaustible** with [maxLength], when [of] is exhaustible.
 /// - **Bounds** read like `lists up to 3`.
 ///
 /// ```dart
@@ -33,7 +32,7 @@ Generator<List<T>> lists<T>(
 /// A generator of sets of [minLength] to [maxLength] distinct elements, each
 /// drawn from [of].
 ///
-/// It shrinks and is exhaustible as [lists] is. [of] must be able to produce
+/// It shrinks as [lists] does. [of] must be able to produce
 /// at least [minLength] distinct values. Each element is drawn up to 3
 /// times. If every draw is already in the set, the case is rejected.
 ///
@@ -56,14 +55,13 @@ Generator<Set<T>> sets<T>(
 /// A generator of maps of [minLength] to [maxLength] entries, with keys
 /// drawn from [keys] and values from [values].
 ///
-/// Keys are distinct. It shrinks and is exhaustible as [lists] is, when both
-/// [keys] and [values] are exhaustible. A duplicate key is drawn again, up
-/// to 3 times, and then the case is rejected.
+/// Keys are distinct. It shrinks as [lists] does. A duplicate key is drawn
+/// again, up to 3 times, and then the case is rejected.
 ///
 /// ```dart
-/// final stock = t.draw(
+/// final scores = t.draw(
 ///     maps(strings(maxLength: 3), integers(min: 0), maxLength: 4),
-///     label: 'stock');
+///     label: 'scores');
 /// ```
 ///
 /// Throws an [ArgumentError] when [minLength] is negative or greater than

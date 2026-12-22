@@ -4,7 +4,7 @@ import 'generator.dart';
 /// A generator of pairs, as records: the first part drawn from [a], the
 /// second from [b].
 ///
-/// Each part shrinks on its own. It's exhaustible when every part is.
+/// Each part shrinks on its own.
 /// `tuples3` to `tuples8` work the same way for more parts.
 ///
 /// ```dart
@@ -16,7 +16,7 @@ Generator<(A, B)> tuples2<A, B>(Generator<A> a, Generator<B> b) =>
 /// A generator of three-part records, each part drawn from the matching
 /// generator: [a], [b] and [c].
 ///
-/// Each part shrinks on its own. It's exhaustible when every part is.
+/// Each part shrinks on its own.
 /// See [tuples2].
 Generator<(A, B, C)> tuples3<A, B, C>(
   Generator<A> a,
@@ -28,7 +28,7 @@ Generator<(A, B, C)> tuples3<A, B, C>(
 /// A generator of four-part records, each part drawn from the matching
 /// generator: [a], [b], [c] and [d].
 ///
-/// Each part shrinks on its own. It's exhaustible when every part is.
+/// Each part shrinks on its own.
 /// See [tuples2].
 Generator<(A, B, C, D)> tuples4<A, B, C, D>(
   Generator<A> a,
@@ -41,7 +41,7 @@ Generator<(A, B, C, D)> tuples4<A, B, C, D>(
 /// A generator of five-part records, each part drawn from the matching
 /// generator: [a], [b], [c], [d] and [e].
 ///
-/// Each part shrinks on its own. It's exhaustible when every part is.
+/// Each part shrinks on its own.
 /// See [tuples2].
 Generator<(A, B, C, D, E)> tuples5<A, B, C, D, E>(
   Generator<A> a,
@@ -55,7 +55,7 @@ Generator<(A, B, C, D, E)> tuples5<A, B, C, D, E>(
 /// A generator of six-part records, each part drawn from the matching
 /// generator: [a], [b], [c], [d], [e] and [f].
 ///
-/// Each part shrinks on its own. It's exhaustible when every part is.
+/// Each part shrinks on its own.
 /// See [tuples2].
 Generator<(A, B, C, D, E, F)> tuples6<A, B, C, D, E, F>(
   Generator<A> a,
@@ -70,7 +70,7 @@ Generator<(A, B, C, D, E, F)> tuples6<A, B, C, D, E, F>(
 /// A generator of seven-part records, each part drawn from the matching
 /// generator: [a], [b], [c], [d], [e], [f] and [g].
 ///
-/// Each part shrinks on its own. It's exhaustible when every part is.
+/// Each part shrinks on its own.
 /// See [tuples2].
 Generator<(A, B, C, D, E, F, G)> tuples7<A, B, C, D, E, F, G>(
   Generator<A> a,
@@ -86,7 +86,7 @@ Generator<(A, B, C, D, E, F, G)> tuples7<A, B, C, D, E, F, G>(
 /// A generator of eight-part records, each part drawn from the matching
 /// generator: [a], [b], [c], [d], [e], [f], [g] and [h].
 ///
-/// Each part shrinks on its own. It's exhaustible when every part is.
+/// Each part shrinks on its own.
 /// See [tuples2].
 Generator<(A, B, C, D, E, F, G, H)> tuples8<A, B, C, D, E, F, G, H>(
   Generator<A> a,

@@ -36,7 +36,6 @@ List<String> _defaultAlphabet() {
 ///
 /// - **Shrinks toward** shorter strings, then the alphabet's first
 ///   character.
-/// - **Exhaustible** with [maxLength].
 ///
 /// ```dart
 /// final code = t.draw(strings(alphabet: 'ABC', maxLength: 4), label: 'code');
@@ -68,7 +67,6 @@ Generator<String> strings({
 /// The default alphabet is the same as for [strings].
 ///
 /// - **Shrinks toward** the alphabet's first character.
-/// - **Exhaustible**: every character of the alphabet.
 ///
 /// ```dart
 /// final separator = t.draw(characters(alphabet: ',;|'), label: 'separator');

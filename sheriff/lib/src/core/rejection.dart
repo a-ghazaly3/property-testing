@@ -9,7 +9,7 @@ final class Rejection {
   const Rejection(this.source, this.advice);
 
   /// A rejection by `assume` called at [location], such as
-  /// `cart_test.dart:12`, or at an unknown place when it's `null`.
+  /// `shapes_test.dart:12`, or at an unknown place when it's `null`.
   Rejection.assume(String? location)
       : this(
           location == null ? '`assume`' : '`assume` at $location',
@@ -20,7 +20,7 @@ final class Rejection {
   Rejection.where(String label)
       : this('`.where` on `$label`', boundedGeneratorAdvice);
 
-  /// Names what rejected the case, such as "`assume` at cart_test.dart:12"
+  /// Names what rejected the case, such as "`assume` at shapes_test.dart:12"
   /// or "`.where` on `n`".
   final String source;
 
@@ -35,7 +35,7 @@ const boundedGeneratorAdvice =
     '    integers(min: 1)';
 
 /// The file and line of the first stack frame in [trace] outside sheriff
-/// and the Dart SDK, such as `cart_test.dart:12`, or `null` when there's
+/// and the Dart SDK, such as `shapes_test.dart:12`, or `null` when there's
 /// none.
 ///
 /// On the web, stack traces name compiled JavaScript, so this is usually

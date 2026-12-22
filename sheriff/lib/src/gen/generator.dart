@@ -33,16 +33,16 @@ abstract class Generator<T> {
   @protected
   T generate(TestCase t);
 
-  /// The values this generator covers, in words, for the exhaustive verdict.
+  /// The values this generator covers, in words.
   ///
   /// For example `integers 1–5`, `lists up to 3`, `one of {1, 2, 4, 8}` or
-  /// `every Weekday`. When a property is checked exhaustively, its report names
-  /// these bounds for each label.
+  /// `every Weekday`. It's for the exhaustive verdict, which comes after
+  /// v0.1, so nothing in v0.1 reports it.
   String get bounds;
 
   /// A generator that applies [convert] to each value drawn from this one.
   ///
-  /// It shrinks as this generator does, and is exhaustible when this one is.
+  /// It shrinks as this generator does.
   ///
   /// ```dart
   /// final evens = integers(min: 0, max: 50).map((n) => n * 2);

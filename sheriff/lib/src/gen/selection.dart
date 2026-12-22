@@ -8,8 +8,7 @@ import 'weights.dart';
 
 /// A generator that always produces [value].
 ///
-/// It makes no choices, so there's nothing to shrink. It's exhaustible: its
-/// one value.
+/// It makes no choices, so there's nothing to shrink.
 ///
 /// ```dart
 /// final xs = t.draw(oneOf([just(<int>[]), lists(integers(), minLength: 1)]),
@@ -23,7 +22,6 @@ Generator<T> just<T>(T value) => _Just(value);
 /// proportion to its weight. Without it, every value is equally likely.
 ///
 /// - **Shrinks toward** the first value, so list the simplest one first.
-/// - **Exhaustible**: every value.
 /// - **Bounds** read like `one of {1, 2, 4, 8}`.
 ///
 /// ```dart
@@ -46,7 +44,6 @@ Generator<T> sampled<T>(List<T> values, {List<double>? weights}) {
 /// A generator that picks one of an enum's [values], usually `E.values`.
 ///
 /// - **Shrinks toward** the first value.
-/// - **Exhaustible**: every value.
 /// - **Bounds** read like `every Weekday`.
 ///
 /// ```dart
@@ -68,7 +65,6 @@ Generator<E> enums<E extends Enum>(List<E> values) {
 /// equally likely.
 ///
 /// - **Shrinks toward** the first generator, so list the simplest one first.
-/// - **Exhaustible** when every generator is.
 ///
 /// ```dart
 /// final n = t.draw(oneOf([integers(min: 0, max: 9), just(-1)]), label: 'n');
@@ -94,7 +90,6 @@ Generator<T> oneOf<T>(List<Generator<T>> generators, {List<double>? weights}) {
 /// [generator].
 ///
 /// - **Shrinks toward** `null`.
-/// - **Exhaustible** when [generator] is.
 ///
 /// ```dart
 /// final nickname = t.draw(nullable(strings(maxLength: 8)), label: 'nickname');

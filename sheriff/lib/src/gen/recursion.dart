@@ -10,7 +10,6 @@ import 'misuse.dart';
 /// [maxDepth] levels deep.
 ///
 /// - **Shrinks toward** the base case.
-/// - **Not exhaustible.**
 ///
 /// ```dart
 /// // Nested lists of ints, like [1, [2, [3]]].
@@ -43,7 +42,6 @@ Generator<T> recursive<T>(
 /// used before it's defined.
 ///
 /// - **Shrinks** as the generator it stands for.
-/// - **Not exhaustible.**
 ///
 /// ```dart
 /// // A top-level variable, so it can refer to itself.

@@ -953,7 +953,7 @@ void docExamples() {
 
   // Generators.
   property('generator examples', (t) {
-    final quantity = t.draw(integers(min: 1, max: 5), label: 'quantity');
+    final level = t.draw(integers(min: 1, max: 5), label: 'level');
     final enabled = t.draw(booleans(), label: 'enabled');
     final ratio = t.draw(doubles(min: 0, max: 1), label: 'ratio');
     final code = t.draw(strings(alphabet: 'ABC', maxLength: 4), label: 'code');
@@ -961,9 +961,9 @@ void docExamples() {
     final xs = t.draw(lists(integers(), maxLength: 10), label: 'xs');
     final ids =
         t.draw(sets(integers(min: 1, max: 99), maxLength: 5), label: 'ids');
-    final stock = t.draw(
+    final scores = t.draw(
         maps(strings(maxLength: 3), integers(min: 0), maxLength: 4),
-        label: 'stock');
+        label: 'scores');
     final (x, y) = t.draw(tuples2(integers(), booleans()), label: 'pair');
     final empty = t.draw(
         oneOf([just(<int>[]), lists(integers(), minLength: 1)]),
@@ -975,14 +975,14 @@ void docExamples() {
     final evens = integers(min: 0, max: 50).map((n) => n * 2);
     final even = t.draw(evens, label: 'x');
 
-    expectType<int>(quantity.exactType);
+    expectType<int>(level.exactType);
     expectType<bool>(enabled.exactType);
     expectType<double>(ratio.exactType);
     expectType<String>(code.exactType);
     expectType<String>(separator.exactType);
     expectType<List<int>>(xs.exactType);
     expectType<Set<int>>(ids.exactType);
-    expectType<Map<String, int>>(stock.exactType);
+    expectType<Map<String, int>>(scores.exactType);
     expectType<int>(x.exactType);
     expectType<bool>(y.exactType);
     expectType<List<int>>(empty.exactType);
@@ -1002,8 +1002,8 @@ void docExamples() {
 
   // Harness and Invariant.
   Harness(create: Counter.new, dispose: (c) => c.close());
-  Invariant<CounterModel, Counter>(
-      'value matches model', (model, sut) => expect(sut.value, model.value));
+  Invariant<List<int>, List<int>>(
+      'sizes match', (model, sut) => expect(sut.length, model.length));
 }
 
 /// A value of any type, for checking member types without a real instance.

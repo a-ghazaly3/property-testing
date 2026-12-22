@@ -1,19 +1,43 @@
-## 0.1.0-dev
+## 0.1.0 (unreleased)
 
-- Renamed from `property_testing` to `sheriff`.
-- The engine: generators with edge bias, `property` and `forAll1`–`forAll4`,
-  shrinking, reproduce strings, `SHERIFF/1` records, and the filter and too-large
-  health checks.
-- Stateful testing: `stateful`, `Behaviour`, `Harness`, `action`, `Action`,
+The first release, as a git dependency. Nothing is on pub.dev yet.
+
+- **Properties:** `property`, and `forAll1`–`forAll4` for typed inputs with
+  `labels:`. A property that passes on random cases gets the **tested**
+  verdict, with fixed wording that gives the cases, the seed and a 95%
+  confidence bound. A passing property prints nothing.
+- **Generators:** `integers`, `doubles`, `booleans`, `strings`, `characters`,
+  `lists`, `sets`, `maps`, `tuples2`–`tuples8`, `just`, `sampled`, `enums`,
+  `oneOf`, `nullable`, `recursive` and `deferred`, with `map`, `flatMap`,
+  `where` and `composite`. Random cases favour edge values, and collections
+  grow over a run.
+- **`TestCase`:** `draw`, `assume`, `note`, `collect`, `classify` and `cover`.
+- **Shrinking:** a failing case shrinks to a simpler one that fails the same
+  way, with the same exception type and, in a stateful property, the same
+  check. The shrinker deletes and simplifies spans, minimises numbers, and moves
+  value between integers with the same label, so failures that need a total
+  shrink to the fewest steps or elements.
+- **Reproduce strings:** every failure ends with
+  `Reproduce: add reproduce: 'sheriff1:…' to property('…')`, which replays the
+  case.
+- **Stateful testing:** `stateful`, `Behaviour`, `Harness`, `action`, `Action`,
   `Invariant`, `Pool` and `Settings.maxSteps`, on the same runner, reproduce
   strings, records and shrinker as `property`.
-- The shrinker deletes a span while keeping the sum of each label's integers, and
-  moves value between integers with the same label, so failures that need a total
-  shrink to the fewest steps or elements.
-- Only what works is exported (D33). `law1`–`law4`, the top-level `assume`,
-  `Exhaustive`, `exhaustive:` on `stateful`, `Phase.exhaust`, and `note`,
-  `collect`, `classify` and `cover` on `TestCase` join the exports with the tickets
-  that build them.
-- Agent skills in `skills/`: `sheriff-write-properties`, with the API sheet and
-  the pattern catalogue in its `references/`, and `sheriff-use-deputy`. Every
-  Dart block in the references runs as a test.
+- **Settings:** `Settings` (`runs`, `seed`, `maxShrinks`, `maxSteps`, `phases`,
+  `verbosity`), `Phase` and `Verbosity`. `SHERIFF_SEED` and `SHERIFF_RUNS`
+  override them from the environment, and under `flutter test` as
+  `--dart-define` values too.
+- **Records:** with `SHERIFF_REPORT=json`, every property prints one
+  `SHERIFF/1` JSON line, which deputy reads.
+- **Health checks:** too many rejected cases, too many oversized cases, and an
+  unmet `cover`, each as a `HealthCheckFailure` that gives the fix. Misuse
+  errors, such as `integers(min: 10, max: 1)`, give the fix as code.
+- **Platforms:** the Dart VM, and Flutter under `flutter test` (Flutter 3.41).
+  Dart 3.5 or later. The engine is pure Dart and runs on the web too, but web
+  isn't required for v0.1.
+- **Agent skills** in `skills/`: `sheriff-write-properties`, with the API sheet
+  and the pattern catalogue in its `references/`, and `sheriff-use-deputy`.
+  Every Dart block in the references runs as a test.
+
+Not in v0.1: exhaustive mode and its verdict, laws (`law1`–`law4`), proofs,
+and `sheriff_flutter`.
