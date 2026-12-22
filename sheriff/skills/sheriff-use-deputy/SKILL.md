@@ -208,6 +208,10 @@ When verify sees a property fail with a counterexample, it adds the property to 
   > locked. I think the property is wrong because <reason>. The change I propose is <diff>. If
   > you agree, apply it and run `deputy approve 9f2c41d0` in your terminal.
 
+  Meanwhile, or when no one can answer (a headless run), leave it failing and add the law you
+  meant as a new property under a new name. Report both: the locked one as a suspected mistake
+  in the test, and what the new one found.
+
 - When the user fixes the code in `lib/` and the locked property passes, also replayed with the
   seed that failed, verify removes its entry by itself (`lock.cleared`).
 - `lock.invalid` (exit 3) means `deputy.lock` was edited: ask the user to restore it

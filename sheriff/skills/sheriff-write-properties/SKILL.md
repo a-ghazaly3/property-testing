@@ -76,8 +76,10 @@ These hold in every task. Each comes with what to do instead.
    the test.
 6. **A property that fails** with `Falsified after …` found a counterexample. Check that the
    property states what the code documents. If it does, leave it failing and report it. If the
-   property itself is wrong (it tests something the code never promised), say so in your report
-   and ask the user before changing it.
+   property itself is wrong (it tests something the code never promised), don't change it:
+   leave it failing, add the law you meant as a new property under a new name, and report the
+   old one as a suspected mistake in the test, with the reason and the change you propose. A
+   person decides whether it changes.
 7. **If `deputy` is on `PATH`, finish with `deputy verify --json`** and report from its output:
    that is the check your tests are judged by. The `sheriff-use-deputy` skill covers it.
 
