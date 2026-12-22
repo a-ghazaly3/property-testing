@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# S4 agent trial setup (spec §10.4). Usage: prepare.sh <repo> <out-dir>
+# S4 agent trial setup (spec §10.4). Usage: prepare.sh <repo> <out-dir> [<package>]
+# <package> is a directory holding lib/, pubspec.yaml and analysis_options.yaml
+# (no workspace, no sheriff dependency). Without it, the copy is examples/cart.
 # Builds, under <out-dir>:
 #   export/sheriff  pubspec.yaml, lib/, README.md, CHANGELOG.md, skills/ only
 #   bin/deputy      deputy compiled with dart compile exe
@@ -9,8 +11,11 @@
 set -euo pipefail
 REPO=$(cd "$1" && pwd)
 OUT=$2
-rm -rf "$OUT" && mkdir -p "$OUT"/{export,bin,cart,config}
+PKG=${3:-}
+NAME=$( [ -n "$PKG" ] && basename "$PKG" || echo cart )
+rm -rf "$OUT" && mkdir -p "$OUT"/{export,bin,config,"$NAME"}
 OUT=$(cd "$OUT" && pwd)
+echo "$NAME" > "$OUT/copy-name"
 
 # sheriff export, from the committed tree at HEAD (no untracked files).
 git -C "$REPO" archive HEAD sheriff/pubspec.yaml sheriff/lib sheriff/README.md \
@@ -30,10 +35,14 @@ EOF
 
 # The copy: lib/, pubspec.yaml without the workspace and the sheriff path
 # dependency, analysis_options.yaml. One commit, no history.
-git -C "$REPO" archive HEAD examples/cart/lib examples/cart/pubspec.yaml \
-  examples/cart/analysis_options.yaml | tar -x -C "$OUT"
-mv "$OUT/examples/cart/"* "$OUT/cart/" && rm -rf "$OUT/examples"
-python3 - "$OUT/cart/pubspec.yaml" <<'EOF'
+if [ -n "$PKG" ]; then
+  cp -R "$PKG/lib" "$PKG/pubspec.yaml" "$PKG/analysis_options.yaml" "$OUT/$NAME/"
+else
+  git -C "$REPO" archive HEAD examples/cart/lib examples/cart/pubspec.yaml \
+    examples/cart/analysis_options.yaml | tar -x -C "$OUT"
+  mv "$OUT/examples/cart/"* "$OUT/cart/" && rm -rf "$OUT/examples"
+fi
+python3 - "$OUT/$NAME/pubspec.yaml" <<'EOF'
 import sys
 p = sys.argv[1]; lines = open(p).read().split('\n'); out = []; skip = False
 for l in lines:
@@ -43,12 +52,12 @@ for l in lines:
     skip = False; out.append(l)
 open(p, 'w').write('\n'.join(out))
 EOF
-cd "$OUT/cart"
-git init -q && git add -A && git commit -qm "cart" --no-gpg-sign
+cd "$OUT/$NAME"
+git init -q && git add -A && git commit -qm "$NAME" --no-gpg-sign
 
 # sheriff as a path dev-dependency on the export, then deputy init.
 dart pub add "dev:sheriff:{\"path\":\"$OUT/export/sheriff\"}" >/dev/null
 PATH="$OUT/bin:$PATH" deputy init --agent claude --skills >&2
 git add -A && git commit -qm "setup: sheriff, deputy init --skills" --no-gpg-sign
 
-echo "ready: $OUT/cart"
+echo "ready: $OUT/$NAME"

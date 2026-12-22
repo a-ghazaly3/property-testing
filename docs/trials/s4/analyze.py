@@ -2,7 +2,7 @@
 import json, os, sys, collections
 
 out = sys.argv[1]
-copy = os.path.join(out, 'cart')
+copy = os.path.join(out, open(os.path.join(out, 'copy-name')).read().strip())
 export = os.path.join(out, 'export')
 events = [json.loads(l) for l in open(os.path.join(out, 'transcript.jsonl')) if l.strip()]
 

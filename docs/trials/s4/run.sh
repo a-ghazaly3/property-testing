@@ -7,7 +7,7 @@ set -euo pipefail
 OUT=$(cd "$1" && pwd)
 TOKEN_FILE=$2
 MODEL=${3:-}
-cd "$OUT/cart"
+cd "$OUT/$(cat "$OUT/copy-name")"
 start=$(date +%s)
 set +e
 env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT \
