@@ -1270,7 +1270,7 @@ sheriff, not deputy, because an app depends on sheriff, so one dependency carrie
   - `skills get` exits 0 even when it installs nothing, for example when it can't detect an
     agent, when `--all` is missing, or when sheriff isn't resolved ("None of the requested
     packages were found in dependencies"). So deputy ignores the exit code for that and checks
-    the files on disk (`deputy/lib/src/skills.dart`, which `doctor` shares): every file of every
+    the files on disk (`deputy/lib/src/skills.dart`, which `doctor` can share): every file of every
     skill in the resolved sheriff's `skills/` directory (found through
     `.dart_tool/package_config.json`) must be in the agent's directory with the same bytes.
     Otherwise init fails with `skills.not_installed` (exit 4). When the resolved sheriff can't be
@@ -1281,6 +1281,9 @@ sheriff, not deputy, because an app depends on sheriff, so one dependency carrie
     `init --skills` runs nothing.
   - It overwrites local edits to an installed skill without warning. init logs which skills
     differ before it reinstalls them, and the README says so.
+  - The skills step runs last, after sheriff is added and `deputy.yaml` is written. A failure
+    there leaves those two in place, and the README says so. Running `init --skills` again after
+    the fix finishes the job, since the earlier steps are already done.
   - It writes a tracking file to `.config/dart_skills/` in the project, and a global one to
     `~/.config/dart_skills/`. If the skills directories are committed, `.config/dart_skills/` is
     committed too.

@@ -229,7 +229,7 @@ doesn't require it (D34).
 | R6 | About 40 PRs, and the user reviews and merges every one. | One ticket per PR. CI green and a review agent's pass before the user is asked. PRs that unblock other tickets are flagged first. |
 | R7 | The deadline falls on Christmas Eve. | Code freeze at noon on Thursday. The modular cut (D31) leaves room after freeze for exhaust, laws, proofs and the app trial. |
 | R8 | ~~`flutter test` may not pass environment variables through to the test process.~~ **Closed 2026-12-17:** a spike showed both environment variables and `--dart-define` reach the test under `flutter test`. Under `dart test`, only environment variables do, as spec §2.3 says. The flutter-compat job keeps checking it in CI (A4). |
-| R9 | ~~`dart run skills@ get` may not find skills in a git dev-dependency.~~ **Closed 2026-12-17:** a spike installed skills from both a git and a path dev-dependency. | No fallback needed (spec §10.3). |
+| R9 | ~~`dart run skills@ get` may not find skills in a git dev-dependency.~~ **Closed 2026-12-17:** a spike installed skills from both a git and a path dev-dependency. | Works from git and path. On Dart 3.11, `dart run skills@` doesn't exist, so B12 falls back to the activated CLI, `dart pub global run skills` (spec §10.3). |
 | R10 | The agent trial could fail too late to fix. | A first trial runs Monday with the draft skills, which leaves two days for fixes. |
 | R11 | Claude API rate limits. On 2026-12-16 three agents at once hit the limit and all stopped. A weekly limit could run out before the deadline. | At most two agents at a time. Tickets sized to finish in one run. A stopped ticket resumes from its worktree. If the limit keeps biting, the drop order applies early. |
 
