@@ -7,7 +7,7 @@ import 'errors.dart';
 
 /// Where apps get sheriff until it's on pub.dev (D24).
 abstract final class SheriffSource {
-  static const url = 'https://github.com/a-ghazaly3/property-testing.git';
+  static const url = 'https://github.com/a-ghazaly3/sheriff.git';
   static const path = 'sheriff';
 
   /// The ref `deputy init` pins by default.

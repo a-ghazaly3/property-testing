@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/error-1.schema.json",
+  "$id": "https://github.com/a-ghazaly3/sheriff/blob/main/deputy/doc/schema/error-1.schema.json",
   "title": "deputy.error/1",
   "description": "What any deputy command prints on stdout with --json when it fails. The exit code gives the kind of failure, and error.code the exact one. deputy's README lists every code with its exit code.",
   "type": "object",

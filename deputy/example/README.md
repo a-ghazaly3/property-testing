@@ -6,7 +6,7 @@ real output.
 
 ```sh
 # Once: install deputy, and the skills CLI that `init --skills` uses on Dart 3.11.
-dart pub global activate --source git https://github.com/a-ghazaly3/property-testing.git --git-path deputy
+dart pub global activate --source git https://github.com/a-ghazaly3/sheriff.git --git-path deputy
 dart pub global activate skills
 
 # In the package: add sheriff and deputy.yaml, and install the agent skills.

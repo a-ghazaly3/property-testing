@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 import 'support.dart';
 
 String _pubAddArgument(String ref) =>
-    'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git",'
+    'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/sheriff.git",'
     '"path":"sheriff","ref":"$ref"}}';
 
 String _read(Directory dir, String name) =>
@@ -53,7 +53,7 @@ void main() {
       expect(sheriff['dependency'], {
         'section': 'dev_dependencies',
         'source': 'git',
-        'url': 'https://github.com/a-ghazaly3/property-testing.git',
+        'url': 'https://github.com/a-ghazaly3/sheriff.git',
         'path': 'sheriff',
         'ref': 'main',
         'version': null,

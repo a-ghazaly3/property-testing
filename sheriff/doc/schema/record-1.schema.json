@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/sheriff/doc/schema/record-1.schema.json",
+  "$id": "https://github.com/a-ghazaly3/sheriff/blob/main/sheriff/doc/schema/record-1.schema.json",
   "title": "SHERIFF/1",
   "description": "The JSON record sheriff prints for each property when SHERIFF_REPORT=json (spec §4.2). The printed line is `SHERIFF/1 ` followed by this object on one line. sheriff prints exactly one per property, and never writes files.",
   "type": "object",

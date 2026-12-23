@@ -107,7 +107,7 @@ abstract class PlannedCommand extends DeputyCommand {
       hint:
           'This version of deputy runs only $working. A newer one may have '
           '`deputy $name`: `dart pub global activate --source git '
-          'https://github.com/a-ghazaly3/property-testing.git --git-path '
+          'https://github.com/a-ghazaly3/sheriff.git --git-path '
           'deputy`.',
     );
   }

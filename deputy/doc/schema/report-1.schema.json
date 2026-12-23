@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/report-1.schema.json",
+  "$id": "https://github.com/a-ghazaly3/sheriff/blob/main/deputy/doc/schema/report-1.schema.json",
   "title": "deputy.report/1",
   "description": "`.dart_tool/deputy/report.json`, which `deputy verify` (and `deputy generate`, through verify) writes after every run that got past its checks, also when a guard or lock violation ended it (spec §6.7). `report.md` says the same for a person.",
   "type": "object",

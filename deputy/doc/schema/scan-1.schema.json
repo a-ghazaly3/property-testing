@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/scan-1.schema.json",
+  "$id": "https://github.com/a-ghazaly3/sheriff/blob/main/deputy/doc/schema/scan-1.schema.json",
   "title": "deputy.scan/1",
   "description": "What `deputy scan --json` prints on stdout when it succeeds. deputy also writes the same document to .dart_tool/deputy/scan.json in the package, with or without --json. It lists the public declarations in each scanned file and the candidate properties for them (spec §6.3).",
   "type": "object",

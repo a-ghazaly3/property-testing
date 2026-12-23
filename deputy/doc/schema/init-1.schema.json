@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/init-1.schema.json",
+  "$id": "https://github.com/a-ghazaly3/sheriff/blob/main/deputy/doc/schema/init-1.schema.json",
   "title": "deputy.init/1",
   "description": "What `deputy init --json` prints on stdout when it succeeds. A second run reports every step as unchanged.",
   "type": "object",

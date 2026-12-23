@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/verify-1.schema.json",
+  "$id": "https://github.com/a-ghazaly3/sheriff/blob/main/deputy/doc/schema/verify-1.schema.json",
   "title": "deputy.verify/1",
   "description": "What `deputy verify --json` prints on stdout when the tests were analyzed, and run if they compiled (spec §6.7). The exit code follows `status`: 0 passed, 1 failed, 2 compile-errors. A guard violation during a compile-fix round is a deputy.error/1 document instead (exit 3), and so is a failed agent or tool (exit 4). `deputy generate` embeds the same fields, without `schema`, `package` and `next`, as its `verify`.",
   "type": "object",
