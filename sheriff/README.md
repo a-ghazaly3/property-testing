@@ -37,14 +37,14 @@ dev_dependencies:
     git:
       url: https://github.com/a-ghazaly3/sheriff.git
       path: sheriff
-      ref: main # pin a release tag, such as v0.1.0, once it exists
+      ref: v0.1.0 # or main, for the latest development version
   test: ^1.25.6 # in a Flutter app, flutter_test instead
 ```
 
 Or from the command line, in a Dart package:
 
 ```sh
-dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/sheriff.git","path":"sheriff","ref":"main"}}'
+dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/sheriff.git","path":"sheriff","ref":"v0.1.0"}}'
 dart pub add dev:test
 ```
 

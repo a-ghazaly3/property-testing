@@ -210,6 +210,11 @@ all four `kit` bugs, and on the cart it still bounds the draw where a doc is sil
 range. That stays a finding for after v0.1. deputy gets an `example/` for definition-of-done item
 6. Next: S2 on Wed 23, S3 on Thu 24.
 
+**Status, 2026-12-25:** v0.1.0 is released. The repository was renamed to `a-ghazaly3/sheriff`
+(D39) and licensed under BSD-3-Clause (D40). S2's `v0.1.0-rc.1` tag was skipped: the checks it
+stood for passed on `main`, so the release went straight to `v0.1.0`. Work after v0.1 aims at
+parity with kiri_check, glados and hegel, starting with generators.
+
 - **CP1, Sat 19 evening.** A1 to A9 are merged. `property` finds and shrinks a planted bug on the
   VM, and the reproduce string replays it.
 - **CP2, Mon 21 evening.** A11 and B8 are merged, and the engine freezes except stretch tickets and

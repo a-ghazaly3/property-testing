@@ -575,8 +575,8 @@ not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
   `dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/sheriff.git","path":"sheriff","ref":"v0.1.0"}}'`.
   (Dart 3.13's pub rejects `--dev` combined with a descriptor, so the section goes in the
   `dev:` prefix. The descriptor follows a colon: Dart 3.11's pub, in Flutter 3.41, reads
-  `sheriff@{…}` as a version constraint and fails.) `--ref` defaults to `main` until the `v0.1.0` tag exists; the release switches
-  it. init never changes an existing `deputy.yaml` or sheriff dependency: when `--agent` or an
+  `sheriff@{…}` as a version constraint and fails.) `--ref` defaults to the tag of deputy's own release, `v0.1.0` since that
+  release. init never changes an existing `deputy.yaml` or sheriff dependency: when `--agent` or an
   explicit `--ref` asks for something else, it fails with `init.agent_differs` or
   `init.sheriff_differs`, and the hint gives the command that makes the change.
 - **Preconditions.** `generate` and `verify --agent` need a git work tree with no uncommitted

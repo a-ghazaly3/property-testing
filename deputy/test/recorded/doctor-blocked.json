@@ -31,7 +31,7 @@
     {
       "id": "sheriff",
       "status": "ok",
-      "message": "sheriff 0.1.0-dev resolves (path /home/me/my_app/.sheriff, in dev_dependencies).",
+      "message": "sheriff 0.1.0 resolves (path /home/me/my_app/.sheriff, in dev_dependencies).",
       "hint": null,
       "code": null
     },

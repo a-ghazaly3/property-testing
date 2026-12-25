@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:deputy/src/commands/init.dart';
 import 'package:deputy/src/host.dart';
+import 'package:deputy/src/package.dart';
 import 'package:deputy/src/skills.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -86,7 +87,7 @@ void main() {
       expect(run.exitCode, 0);
       expect(run.stdout, '''
 deputy.yaml: created (agent: claude)
-sheriff: added (git ref main, in dev_dependencies) with `dart pub add`
+sheriff: added (git ref ${SheriffSource.defaultRef}, in dev_dependencies) with `dart pub add`
 skills: installed in .claude/skills/ (sheriff-use-deputy, sheriff-write-properties)
 skills: installed in .agents/skills/ (sheriff-use-deputy, sheriff-write-properties)
 Next: write sheriff properties under test/sheriff/ and run them with `dart test`.
@@ -127,7 +128,7 @@ Next: write sheriff properties under test/sheriff/ and run them with `dart test`
       );
       expect(human.stdout, '''
 deputy.yaml: already there (agent: claude), unchanged
-sheriff: already a dependency (git ref main, in dev_dependencies), unchanged
+sheriff: already a dependency (git ref ${SheriffSource.defaultRef}, in dev_dependencies), unchanged
 skills: already in .claude/skills/, unchanged
 skills: already in .agents/skills/, unchanged
 Already set up: nothing changed.
