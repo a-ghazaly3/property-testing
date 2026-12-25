@@ -372,8 +372,8 @@ deputy init --agent print --ref main --json
 - It runs `dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/sheriff.git","path":"sheriff","ref":"v0.1.0"}}'`.
   A Flutter package, one whose pubspec depends on the `flutter` SDK, gets
   `flutter pub add` instead.
-- `--ref` defaults to `v0.1.0`, the tag of this deputy's release. Pass
-  `--ref main` for the latest development version.
+- `--ref` defaults to the ref this deputy was installed from: `v0.1.0` for
+  the v0.1.0 release, and `main` for a deputy installed from `main`.
 - `--skills` also installs sheriff's two agent skills,
   `sheriff-write-properties` and `sheriff-use-deputy`, into `.claude/skills/`
   and `.agents/skills/`, through `skills get`. On Dart 3.11 (Flutter 3.41),
