@@ -103,7 +103,7 @@ nothing.
 | `bigInts({min, max})`, `durations({min, max})` | `BigInt`s, and `Duration`s in whole microseconds |
 | `dateTimes({min, max, utc})` | `DateTime`s, favouring month ends, February 29 and midnight |
 | `bytes({minLength, maxLength})`, `uris({schemes})` | `Uint8List`s, and `Uri`s with a host |
-| `lists(of, {minLength, maxLength})`, `sets(...)`, `maps(keys, values, {...})` | collections |
+| `lists(of, {minLength, maxLength, unique, uniqueBy})`, `sets(...)`, `maps(keys, values, {...})` | collections |
 | `tuples2(a, b)` to `tuples8(...)` | records, such as `(int, bool)` |
 | `just(value)`, `sampled(values, {weights})`, `enums(E.values)`, `oneOf(generators, {weights})`, `nullable(g)` | a fixed value, one of a list, or `null` |
 | `recursive(base, extend, {maxDepth})`, `deferred(() => g)` | trees and other recursive values |
@@ -137,6 +137,52 @@ void main() {
 Prefer a bounded generator, such as `integers(min: 1)`, to rejecting cases with
 `.where` or `t.assume`. A property that rejects too many cases fails its health
 check.
+
+`Alphabet` names common alphabets for `alphabet:`, such as `Alphabet.digits`,
+`Alphabet.letters` and `Alphabet.ascii`. They're plain strings, so
+`Alphabet.uppercase + Alphabet.digits` works too.
+
+## Moving from kiri_check or glados
+
+Each generator maps to one sheriff call. sheriff has no named shortcut where a
+bound says the same thing.
+
+| kiri_check | glados | sheriff |
+|---|---|---|
+| `integer(min: a, max: b)` | `any.intInRange(a, b)` (`b` exclusive) | `integers(min: a, max: b)` (`b` inclusive: write `b - 1` for glados's) |
+| | `any.int`, `any.positiveInt`, `any.positiveIntOrZero`, `any.negativeInt`, `any.negativeIntOrZero` | `integers()`, `integers(min: 1)`, `integers(min: 0)`, `integers(max: -1)`, `integers(max: 0)` |
+| | `any.int8`, `any.int16`, `any.int32`, `any.uint8`, `any.uint16`, `any.uint32`, `any.int64` | `integers(min: -128, max: 127)`, `integers(min: -32768, max: 32767)`, `integers(min: -0x80000000, max: 0x7FFFFFFF)`, `integers(min: 0, max: 255)`, `integers(min: 0, max: 65535)`, `integers(min: 0, max: 0xFFFFFFFF)`, `integers()` |
+| `float(min, max, …)` | `any.double`, `any.doubleInRange(a, b)`, `any.positiveDouble`, … | `doubles(min: a, max: b, allowNaN: …, allowInfinity: …)` |
+| | `any.bigInt`, `any.bigIntInRange(a, b)` | `bigInts()`, `bigInts(min: a, max: b)` |
+| `boolean()` | `any.bool` | `booleans()` |
+| `string(minLength, maxLength)` (any Unicode) | `any.letterOrDigits`, `any.lowercaseLetters`, `any.nonEmptyLetters`, … | `strings(unicode: true, minLength: …, maxLength: …)`, `strings(alphabet: Alphabet.alphanumeric)`, `strings(alphabet: Alphabet.lowercase)`, … |
+| `string(characterSet: CharacterSet.fromCharacters('abc'))` | `any.stringOf('abc')`, `any.nonEmptyStringOf('abc')` | `strings(alphabet: 'abc')`, `strings(alphabet: 'abc', minLength: 1)` |
+| `CharacterSet.all(ascii)`, `.alphanum(ascii)`, `.letter(ascii)`, `.lower(ascii)`, `.upper(ascii)`, `.digit(ascii)`, `.hexDigit()`, `.symbol(ascii)`, `.whitespace(ascii)` | | `Alphabet.ascii`, `.alphanumeric`, `.letters`, `.lowercase`, `.uppercase`, `.digits`, `.hexDigits`, `.symbols`, `.whitespace` |
+| `runes()` | | `runes()`, or `strings(unicode: true)` for text |
+| `list(a, minLength, maxLength, unique: true)` | `any.list(a)`, `any.nonEmptyList(a)`, `any.listWithLengthInRange(min, max, a)` | `lists(a, minLength: …, maxLength: …, unique: true)`, `lists(a, minLength: 1)`, `lists(a, minLength: min, maxLength: max - 1)` |
+| `list(a, uniqueBy: (x, y) => x.id == y.id)` | | `lists(a, uniqueBy: (x) => x.id)` |
+| `set(a)`, `map(k, v)` | `any.set(a)`, `any.nonEmptySet(a)`, `any.map(k, v)` | `sets(a)`, `sets(a, minLength: 1)`, `maps(k, v)` |
+| `combine2(a, b)` … `combine8(…)` | `any.combine2(a, b, f)` … `any.combine8(…)` | `tuples2(a, b)` … `tuples8(…)`; for glados, `tuples2(a, b).map((r) => f(r.$1, r.$2))`. Past 8 parts, use `composite` |
+| `constant(x)`, `constantFrom([…])`, `null_()` | `any.always(x)`, `any.choose([…])` | `just(x)`, `sampled([…])`, `just(null)` |
+| `oneOf([null_(), g]).cast<T?>()` | `g.nullable`, `any.null_` | `nullable(g)`, `just(null)` |
+| `oneOf([…])`, `frequency([(3, a), (1, b)])` | `any.either(a, b)`, `any.oneOf([…])` | `oneOf([…])`, `oneOf([a, b], weights: [3, 1])` |
+| `constantFrom(E.values)` | `any.choose(E.values)` | `enums(E.values)` |
+| `dateTime()`, `duration()`, `binary()`, `uri()` | `any.dateTime`, `any.duration`, `any.positiveDuration`, … | `dateTimes()`, `durations()`, `bytes()`, `uris()`; bounds for the rest, e.g. `durations(min: const Duration(microseconds: 1))` |
+| `recursive(base, extend)`, `build(…)`, `deck()` | | `recursive(base, extend)`, `composite((t) => …)`, `t.draw` in the body |
+| `.map(f)`, `.filter(p)`, `.flatMap(f)` | `.map(f)` | `.map(f)`, `.where(p)`, `.flatMap(f)` |
+
+A property moves the same way:
+
+| kiri_check | glados | sheriff |
+|---|---|---|
+| `property('d', () { forAll(combine2(a, b), (x) { … }); })` | `Glados2(a, b).test('d', (x, y) { … })` | `forAll2('d', a, b, (x, y) { … })`, or `property('d', (t) { … t.draw(a) … })` |
+| `forAll(…, maxExamples: 500, seed: 42)` | `Glados(a, ExploreConfig(numRuns: 500, random: Random(42)))` | `settings: const Settings(runs: 500, seed: 42)` |
+| `property(…, skip: …)` | `.test(…, skip: …)` | `property(…, skip: …)`: every `package:test` option works |
+| `runBehavior(MyBehavior(), maxCycles: 60, maxSteps: 25)` | | `stateful('d', MyBehaviour(), settings: const Settings(runs: 60, maxSteps: 25))` |
+
+Not yet in sheriff, and planned in 0.2: drawing a value outside a property
+(kiri_check's `example()`), kiri_check's hooks (`setUp`, `onFalsify`, …) and
+exhaustive mode, and glados's generators by type (`any<T>()`).
 
 ## Reading a failure
 

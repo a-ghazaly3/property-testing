@@ -151,7 +151,7 @@ final class Exhaustive {
 | `doubles({double? min, double? max, bool? allowNaN, bool? allowInfinity})` | 0.0, then whole numbers | no |
 | `strings({String? alphabet, int minLength = 0, int? maxLength})` | shorter, then the alphabet's first character | with `maxLength` |
 | `characters({String? alphabet})` | the alphabet's first character | yes |
-| `lists(Generator<T> of, {int minLength = 0, int? maxLength})` | shorter, then simpler elements | with `maxLength` and exhaustible elements |
+| `lists(Generator<T> of, {int minLength = 0, int? maxLength, bool unique = false, Object? Function(T)? uniqueBy})` | shorter, then simpler elements | with `maxLength` and exhaustible elements |
 | `sets(...)`, `maps(Generator<K>, Generator<V>, {...})` | as `lists` | as `lists` |
 | `tuples2(a, b)` … `tuples8(...)` | each part | when every part is |
 | `just(value)` | n/a | yes |
@@ -222,7 +222,25 @@ final class Exhaustive {
     fragment text includes characters that need percent-encoding, and the `Uri` constructor
     encodes them. An empty `schemes` or a scheme that isn't `[a-zA-Z][a-zA-Z0-9+.-]*` is a misuse
     error. Bounds text: `uris http, https`. Not covered: `file:`, `mailto:` and `data:` URIs.
-- Not yet: `emails`, `uuids`, `fromRegex` (design §4), and `any<T>()` (design §11, P5).
+- **Ready-made variants (0.2, P2).** A bound already says most of what other libraries give a
+  name to, so sheriff adds names only where a bound can't say it as clearly:
+  - `lists` takes `unique: true` (no two elements equal) or `uniqueBy: (e) => key` (no two
+    elements with equal keys; implies `unique`). It draws each element up to 3 times, as `sets`
+    does, keeps the list order, and rejects the case when all 3 repeat, with the same message
+    as `sets` (spec §3.4) naming `lists(of, unique: true, maxLength: n)`. Bounds text:
+    `unique lists up to 3`.
+  - `Alphabet` holds named alphabets as `String` constants, to pass as `alphabet:` or to join:
+    `lowercase`, `uppercase`, `letters`, `digits`, `alphanumeric`, `hexDigits`, `octalDigits`,
+    `binaryDigits`, `symbols` (ASCII punctuation and symbols), `whitespace` (space and tab),
+    `newlines` (`\n` and `\r`), `printableAscii` (U+0020–U+007E) and `ascii` (U+0000–U+007F).
+    Each lists its characters in code-point order, except that `alphanumeric` and `letters`
+    put lowercase first, so strings shrink toward `a`, or `0` for the digit alphabets.
+  - Fixed-width integers and non-empty collections stay bounds: `int8` is
+    `integers(min: -128, max: 127)`, `positiveInt` is `integers(min: 1)`, `nonEmptyList(g)` is
+    `lists(g, minLength: 1)`. The sheriff README's migration table maps every glados and
+    kiri_check generator to one sheriff call.
+- Not yet: `emails`, `uuids`, `fromRegex` (design §4), Unicode categories (kiri_check's
+  `CharacterSet.letter(utf8)` and the like), and `any<T>()` (design §11, P5).
 
 ### 2.5 Stateful testing
 

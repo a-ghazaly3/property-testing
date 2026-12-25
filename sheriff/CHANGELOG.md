@@ -7,6 +7,10 @@
   2000-01-01T00:00:00Z. `bigInts` shrinks to the smallest failing value below
   2^53, and to the smallest failing bit length past that. Each is in the API
   sheet and spec §2.4.
+- **Ready-made variants (P2):** `lists` takes `unique: true` and
+  `uniqueBy: (e) => key`, and `Alphabet` names common alphabets
+  (`Alphabet.digits`, `Alphabet.letters`, `Alphabet.ascii`, …). The sheriff
+  README maps every kiri_check and glados generator to one sheriff call.
 
 ## 0.1.0 (2026-12-25)
 

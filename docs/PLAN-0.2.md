@@ -51,3 +51,11 @@ such as February 30) and its `timezone` locations, which would add a dependency 
 and on Chrome. Unbounded `bigInts` needed a shrink-friendly encoding: a failure that holds below
 2^53 shrinks to the exact smallest value, and one past it to the smallest failing bit length,
 because an `int` choice holds at most 64 bits (spec §2.4). P2 is next.
+
+**2026-12-25, evening:** P1 merged into `plan-0.2` after #4 had gone to `main`, so it reaches
+`main` through #6. The app integration is the Retail package in the connect repo, whose kiri_check
+tests use `property`/`forAll`, `combine2`–`combine8`, `CharacterSet`, `list(unique: true)`,
+`example()` inside `testWidgets`, and one `runBehavior`. That sets the order for the demo on
+2026-12-28: P2, then P3 with a way to run a property inside `testWidgets` (so widget-bound
+properties shrink, which kiri_check's `example()` can't), then the migration (P8), then P4, P5 and
+the stateful part of P7. P6 and the rest of P7 come after parity.

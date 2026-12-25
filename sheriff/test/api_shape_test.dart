@@ -230,7 +230,12 @@ void exactSignatures() {
   expectType<Generator<Uri> Function({List<String> schemes})>(uris.exactType);
   expectType<
       Generator<List<T>> Function<T>(Generator<T> of,
-          {int minLength, int? maxLength})>(lists.exactType);
+          {int minLength,
+          int? maxLength,
+          bool unique,
+          Object? Function(T element)? uniqueBy})>(lists.exactType);
+  expectType<String>(Alphabet.letters.exactType);
+  expectType<String>(Alphabet.ascii.exactType);
   expectType<
       Generator<Set<T>> Function<T>(Generator<T> of,
           {int minLength, int? maxLength})>(sets.exactType);

@@ -168,7 +168,7 @@ To build a custom generator, use `composite` or the combinators: don't extend `G
 | `dateTimes({DateTime? min, DateTime? max, bool utc = true})` | `DateTime`, years 1 to 9999 by default; favours month ends, February 29 and midnight. `utc: false` returns the same instant as local time | 2000-01-01T00:00:00Z, or the bound nearest it |
 | `bytes({int minLength = 0, int? maxLength})` | `Uint8List` (import `dart:typed_data` to name the type) | shorter, then zero bytes |
 | `uris({List<String> schemes = const ['http', 'https']})` | `Uri` with a host, and maybe a port, path, query and fragment that need percent-encoding | `http://a` |
-| `lists(Generator<T> of, {int minLength = 0, int? maxLength})` | `List<T>` | shorter, then simpler elements |
+| `lists(Generator<T> of, {int minLength = 0, int? maxLength, bool unique = false, Object? Function(T)? uniqueBy})` | `List<T>`; `unique: true` or `uniqueBy: (e) => key` keeps elements (or their keys) distinct, in draw order | shorter, then simpler elements |
 | `sets(Generator<T> of, {int minLength = 0, int? maxLength})` | `Set<T>` | as `lists` |
 | `maps(Generator<K> keys, Generator<V> values, {int minLength = 0, int? maxLength})` | `Map<K, V>` | as `lists` |
 | `tuples2(a, b)` … `tuples8(a, …, h)` | a record `(A, B)` … | each part |
@@ -180,6 +180,14 @@ To build a custom generator, use `composite` or the combinators: don't extend `G
 | `recursive(Generator<T> base, Generator<T> Function(Generator<T> inner) extend, {int maxDepth = 5})` | nested values, at most `maxDepth` deep | the base case |
 | `deferred(Generator<T> Function() g)` | the value of `g()`, created on first use, for generators that refer to each other | as `g()` |
 | `composite(T Function(TestCase t) body)` | whatever `body` builds from its own draws | as its draws |
+
+`Alphabet` names common alphabets as `String` constants, for `alphabet:`: `Alphabet.lowercase`,
+`uppercase`, `letters`, `digits`, `alphanumeric`, `hexDigits`, `octalDigits`, `binaryDigits`,
+`symbols`, `whitespace` (space and tab), `newlines`, `printableAscii` and `ascii` (all 128, control
+characters included). Join them with `+`: `strings(alphabet: Alphabet.uppercase + Alphabet.digits)`.
+
+There are no named shortcuts for what a bound says: a non-empty list is `lists(g, minLength: 1)`,
+a positive int `integers(min: 1)`, an `int8` `integers(min: -128, max: 127)`.
 
 List the simplest generator first in `oneOf`. A failure shrinks within its own branch, and
 toward the first branch only when that branch fails too, so a counterexample found in a later
@@ -240,6 +248,12 @@ void main() {
     final letter = t.draw(characters(alphabet: 'xyz'), label: 'letter');
     final xs = t.draw(lists(integers(), maxLength: 3), label: 'xs');
     final ids = t.draw(sets(integers(min: 0, max: 9), maxLength: 3), label: 'ids');
+    final queue = t.draw(
+        lists(integers(min: 0, max: 9), maxLength: 3, unique: true),
+        label: 'queue');
+    final pin = t.draw(
+        strings(alphabet: Alphabet.digits, minLength: 4, maxLength: 4),
+        label: 'pin');
     final stock =
         t.draw(maps(strings(maxLength: 2), integers(min: 0)), label: 'stock');
     final pair = t.draw(tuples2(integers(), booleans()), label: 'pair');
@@ -269,6 +283,8 @@ void main() {
     expect('xyz'.contains(letter), isTrue);
     expect(xs.length, lessThanOrEqualTo(3));
     expect(ids.every((id) => id >= 0 && id <= 9), isTrue);
+    expect(queue.toSet().length, queue.length);
+    expect(int.tryParse(pin), isNotNull);
     expect(stock.values.every((v) => v >= 0), isTrue);
     expect(pair.$2, isA<bool>());
     expect(triple.$1, isA<bool>());

@@ -18,16 +18,34 @@ import 'sizing.dart';
 /// final xs = t.draw(lists(integers(), maxLength: 10), label: 'xs');
 /// ```
 ///
+/// With [unique] `true`, no two elements are equal. With [uniqueBy], no two
+/// elements have equal keys, and [unique] needn't be given. Each element is
+/// drawn up to 3 times, as for [sets], and the list keeps the order of the
+/// draws.
+///
+/// ```dart
+/// final ids = t.draw(
+///     lists(integers(min: 1, max: 99), maxLength: 5, unique: true),
+///     label: 'ids');
+/// ```
+///
 /// Throws an [ArgumentError] when [minLength] is negative or greater than
 /// [maxLength].
 Generator<List<T>> lists<T>(
   Generator<T> of, {
   int minLength = 0,
   int? maxLength,
+  bool unique = false,
+  Object? Function(T element)? uniqueBy,
 }) {
   _checkCollectionLength('lists', minLength, maxLength);
+  if (unique || uniqueBy != null) {
+    return _UniqueLists(of, minLength, maxLength, uniqueBy ?? _itself);
+  }
   return _Lists(of, minLength, maxLength);
 }
+
+Object? _itself(Object? element) => element;
 
 /// A generator of sets of [minLength] to [maxLength] distinct elements, each
 /// drawn from [of].
@@ -120,6 +138,56 @@ final class _Lists<T> extends Generator<List<T>> {
   String get bounds => lengthBounds('lists', _minLength, _maxLength);
 }
 
+final class _UniqueLists<T> extends Generator<List<T>> {
+  _UniqueLists(this._of, this._minLength, this._maxLength, this._key);
+
+  final Generator<T> _of;
+  final int _minLength;
+  final int? _maxLength;
+  final Object? Function(T element) _key;
+
+  @override
+  List<T> generate(TestCase t) {
+    final c = ConcreteTestCase.of(t);
+    if (_maxLength == null) c.noteUnboundedDraw('give `maxLength`');
+    final out = <T>[];
+    final keys = <Object?>{};
+    while (drawAnother(
+      c,
+      length: out.length,
+      minLength: _minLength,
+      maxLength: _maxLength,
+    )) {
+      var added = false;
+      for (var attempt = 0; attempt < 3; attempt++) {
+        final element = t.draw(_of);
+        if (keys.add(_key(element))) {
+          out.add(element);
+          added = true;
+          break;
+        }
+      }
+      if (!added) {
+        c.reject(
+          _repeated(
+            c.openLabel,
+            kind: _Kind.lists,
+            distinct: distinctValuesOf(_of),
+            minLength: _minLength,
+            maxLength: _maxLength,
+            length: out.length,
+          ),
+        );
+      }
+    }
+    return out;
+  }
+
+  @override
+  String get bounds =>
+      'unique ${lengthBounds('lists', _minLength, _maxLength)}';
+}
+
 final class _Sets<T> extends Generator<Set<T>> {
   _Sets(this._of, this._minLength, this._maxLength);
 
@@ -149,7 +217,7 @@ final class _Sets<T> extends Generator<Set<T>> {
         c.reject(
           _repeated(
             c.openLabel,
-            sets: true,
+            kind: _Kind.sets,
             distinct: distinctValuesOf(_of),
             minLength: _minLength,
             maxLength: _maxLength,
@@ -198,7 +266,7 @@ final class _Maps<K, V> extends Generator<Map<K, V>> {
         c.reject(
           _repeated(
             c.openLabel,
-            sets: false,
+            kind: _Kind.maps,
             distinct: distinctValuesOf(_keys),
             minLength: _minLength,
             maxLength: _maxLength,
@@ -214,7 +282,10 @@ final class _Maps<K, V> extends Generator<Map<K, V>> {
   String get bounds => lengthBounds('maps', _minLength, _maxLength);
 }
 
-/// Why a set or map labelled [label] rejected its case: 3 draws in a row
+/// The collections that draw distinct elements or keys.
+enum _Kind { lists, sets, maps }
+
+/// Why a unique list, set or map labelled [label] rejected its case: 3 draws in a row
 /// gave an element or key it already held, when it held [length] of them
 /// (spec §3.4).
 ///
@@ -223,17 +294,22 @@ final class _Maps<K, V> extends Generator<Map<K, V>> {
 /// says so, and gives the `maxLength` that fits.
 Rejection _repeated(
   String label, {
-  required bool sets,
+  required _Kind kind,
   required int? distinct,
   required int minLength,
   required int? maxLength,
   required int length,
 }) {
-  final name = sets ? 'sets' : 'maps';
-  final what = sets ? 'elements' : 'keys';
-  final item = sets ? 'an element' : 'a key';
-  final entries = sets ? 'elements' : 'entries';
-  final call = sets ? 'sets(of' : 'maps(keys, values';
+  final keyed = kind == _Kind.maps;
+  final name = kind.name;
+  final what = keyed ? 'keys' : 'elements';
+  final item = keyed ? 'a key' : 'an element';
+  final entries = keyed ? 'entries' : 'elements';
+  final call = switch (kind) {
+    _Kind.sets => 'sets(of',
+    _Kind.maps => 'maps(keys, values',
+    _Kind.lists => 'lists(of, unique: true',
+  };
   final source = '`$name` on `$label`';
   final its = 'Its $what can take only $distinct distinct '
       '${distinct == 1 ? 'value' : 'values'}';
