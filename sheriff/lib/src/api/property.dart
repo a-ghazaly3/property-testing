@@ -404,6 +404,44 @@ void law4<A, B, C, D>(
 /// Throws a [StateError] when called outside a property.
 void assume(bool condition) => throw UnimplementedError('assume');
 
+/// Runs a property inside the test that calls it, and completes when it
+/// passes.
+///
+/// It checks [body] as [property] does, with the same reproduce, generate
+/// and shrink phases, the same [settings] and [reproduce], and the same
+/// failures: it completes with a [PropertyFailure] or a
+/// [HealthCheckFailure]. Use it where [property] can't declare the test,
+/// above all in Flutter's `testWidgets`, whose `tester` exists only inside
+/// its own body:
+///
+/// ```dart
+/// testWidgets('the label shows the amount', (tester) async {
+///   await checkProperty('the label shows the amount', (t) async {
+///     final cents = t.draw(integers(min: 0, max: 1000000), label: 'cents');
+///     await tester.pumpWidget(AmountLabel(cents: cents));
+///     expect(find.text(formatCents(cents)), findsOneWidget);
+///   });
+/// });
+/// ```
+///
+/// Await it. A widget-bound failure then shrinks like any other. Calling it
+/// inside a property body is a misuse error.
+Future<void> checkProperty(
+  String description,
+  FutureOr<void> Function(TestCase t) body, {
+  Settings? settings,
+  String? reproduce,
+}) {
+  guardNotNested();
+  return runProperty(
+    description: description,
+    declarer: 'checkProperty',
+    body: body,
+    settings: settings,
+    reproduce: reproduce,
+  );
+}
+
 void _declare(
   String declarer,
   String description,

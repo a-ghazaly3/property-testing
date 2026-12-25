@@ -59,3 +59,8 @@ tests use `property`/`forAll`, `combine2`–`combine8`, `CharacterSet`, `list(un
 2026-12-28: P2, then P3 with a way to run a property inside `testWidgets` (so widget-bound
 properties shrink, which kiri_check's `example()` can't), then the migration (P8), then P4, P5 and
 the stateful part of P7. P6 and the rest of P7 come after parity.
+
+**2026-12-25, night:** P2 is in review (#7). P3 is built on top of it: `checkProperty` runs a
+property inside `testWidgets` and shrinks there (checked under `flutter test` by
+`tool/flutter_compat.sh`), and `Generator.example()` draws outside a property. The hooks are D41.
+Next: the migration (P8) on a branch of the connect repo, then P4.

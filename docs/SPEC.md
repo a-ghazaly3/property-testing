@@ -101,6 +101,23 @@ void assume(bool condition); // top level, for law bodies; same as t.assume insi
   thrown error, like any property.
 - Top-level `assume` finds the current test case through a zone value. Outside a property it throws
   a `StateError`.
+- **Running a property inside a test (0.2, P3).**
+  `Future<void> checkProperty(String description, FutureOr<void> Function(TestCase t) body, {Settings? settings, String? reproduce})`
+  runs the same reproduce, generate and shrink phases as `property`, inside whatever test calls
+  it, and completes with a `PropertyFailure` or `HealthCheckFailure` the same way. It's for test
+  bodies that `property` can't make, above all Flutter's `testWidgets`, whose `tester` only
+  exists inside its own body: `await checkProperty('…', (t) async { … await
+  tester.pumpWidget(…); … })` shrinks a widget-bound failure, where kiri_check's workaround
+  (drawing values with `example()` in a loop) can't. Await it. Calling it inside a property body
+  is the nested-property misuse error. Its report reads `Reproduce: add reproduce: '…' to
+  checkProperty('…')`, and its record's `kind` is `property`.
+- **Hooks (0.2, P3).** kiri_check's per-property hooks have no sheriff option, because the
+  body already does each job: setup at the top of the body (or `package:test`'s `setUp`, which
+  runs once per property), teardown in a `try`/`finally` in the body or `Harness.dispose` for
+  stateful, `onFalsify` is the `PropertyFailure` message and the `SHERIFF/1` record, and
+  `ShrinkingPolicy.off` and `maxShrinkingTries` are `Settings(phases: [Phase.generate])` and
+  `Settings(maxShrinks: n)`. `ignoreFalsify` has no equivalent: a property that may fail is
+  `skip:`ped with the reason.
 
 ### 2.2 `TestCase`
 
@@ -169,6 +186,12 @@ final class Exhaustive {
 
 - Combinators: `.map`, `.flatMap`, `.where` (tries 3 times, then rejects the case), and
   `composite((t) => ...)`. To write a custom generator, use `composite`.
+- `T example({int? seed})` (0.2, P3) draws one value outside a property, to look at what a
+  generator makes or to build a fixture. It uses a mid-run case (edge bias 0.2, collection mean
+  5), draws again with the next seed when `where` rejects the case, up to 100 times, and then
+  throws a `StateError`. A missing seed is the time in microseconds plus a counter, so calls in a
+  row differ. Values from `example()` aren't shrunk or reproduced, so a test draws with `t.draw`
+  instead; calling `example()` inside a property body is a misuse error whose fix is `t.draw`.
 - `allowNaN` and `allowInfinity` default to `true` when the matching bound is missing, and to
   `false` otherwise.
 - The default alphabet is printable ASCII, starting with `a`, plus a few awkward characters:

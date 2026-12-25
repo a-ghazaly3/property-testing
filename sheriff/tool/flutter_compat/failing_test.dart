@@ -1,7 +1,8 @@
 // Copied into a throwaway Flutter app by tool/flutter_compat.sh (ticket A4,
-// spec §5). Both properties fail on purpose, and the script checks that the
+// spec §5). Every property fails on purpose, and the script checks that the
 // failure reports are shrunk and carry a reproduce string under
 // `flutter test`.
+import 'package:flutter/widgets.dart' hide Action;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheriff/sheriff.dart';
 
@@ -14,6 +15,19 @@ void main() {
   // A reset after the counter passes 100 is ignored. Eleven adds are the
   // fewest that pass 100, so the shortest failing sequence has twelve steps.
   stateful('counter with a buggy reset', BuggyCounterBehaviour());
+
+  // A widget-bound property shrinks too: to the shortest word that overflows,
+  // 'aaaaaaaaaa'.
+  testWidgets('a failing property inside a widget test', (tester) async {
+    await checkProperty('words fit in nine characters', (t) async {
+      final word = t.draw(strings(alphabet: 'ab'), label: 'word');
+      await tester.pumpWidget(
+        Directionality(textDirection: TextDirection.ltr, child: Text(word)),
+      );
+      final shown = tester.widget<Text>(find.byType(Text)).data!;
+      expect(shown.length, lessThan(10));
+    });
+  });
 }
 
 class BuggyCounter {

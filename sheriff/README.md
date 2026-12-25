@@ -179,10 +179,15 @@ A property moves the same way:
 | `forAll(…, maxExamples: 500, seed: 42)` | `Glados(a, ExploreConfig(numRuns: 500, random: Random(42)))` | `settings: const Settings(runs: 500, seed: 42)` |
 | `property(…, skip: …)` | `.test(…, skip: …)` | `property(…, skip: …)`: every `package:test` option works |
 | `runBehavior(MyBehavior(), maxCycles: 60, maxSteps: 25)` | | `stateful('d', MyBehaviour(), settings: const Settings(runs: 60, maxSteps: 25))` |
+| `arbitrary.example()` | | `generator.example()`, outside tests |
+| `for (…) check(arbitrary.example())` inside `testWidgets` | | `await checkProperty('d', (t) async { … })` inside `testWidgets`: it shrinks |
+| `forAll(…, setUp: …, tearDown: …)` | | setup at the top of the body, teardown in a `try`/`finally` (or `Harness.dispose` for stateful) |
+| `onFalsify`, `onShrink`, `onGenerate` | | the `PropertyFailure` message, the `SHERIFF/1` record, and `t.note`, `t.collect` |
+| `shrinkingPolicy: ShrinkingPolicy.off`, `maxShrinkingTries: n` | | `Settings(phases: [Phase.generate])`, `Settings(maxShrinks: n)` |
+| `ignoreFalsify: true` | | `skip: 'why it fails'` |
 
-Not yet in sheriff, and planned in 0.2: drawing a value outside a property
-(kiri_check's `example()`), kiri_check's hooks (`setUp`, `onFalsify`, …) and
-exhaustive mode, and glados's generators by type (`any<T>()`).
+Not yet in sheriff, and planned in 0.2: exhaustive mode (kiri_check's
+`GenerationPolicy.exhaustive`), and glados's generators by type (`any<T>()`).
 
 ## Reading a failure
 
@@ -432,6 +437,19 @@ void main() {
     expect(find.text('ok'), findsOneWidget);
   });
 }
+```
+
+A property that needs a widget tree runs inside `testWidgets` with
+`checkProperty`, so its body can use `tester`, and a failure still shrinks:
+
+```dart
+testWidgets('the label shows any amount', (tester) async {
+  await checkProperty('the label shows any amount', (t) async {
+    final cents = t.draw(integers(min: 0, max: 100000000), label: 'cents');
+    await tester.pumpWidget(MaterialApp(home: AmountLabel(cents: cents)));
+    expect(find.text(formatCents(cents)), findsOneWidget);
+  });
+});
 ```
 
 Flutter's widgets library also exports a class called `Action`. A test file that
