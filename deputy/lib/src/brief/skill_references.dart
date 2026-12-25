@@ -408,7 +408,10 @@ checks every invariant after every step. A failure is shrunk to a short sequence
 - `abstract class Behaviour<M, S>`: extend it and override
   `Harness<S> get harness`, `M initial()`, `List<Action<M, S>> get actions`,
   `List<Invariant<M, S>> get properties`, and, when actions share values,
-  `List<Pool<Object?>> get pools` (default `const []`).
+  `List<Pool<Object?>> get pools` (default `const []`). To run fixed steps first or last in
+  every case, such as logging in or closing an account, override
+  `List<Action<M, S>> get initialActions` or `get finalActions` (default `const []`): each runs
+  as a full step, before or after the random ones, and is skipped when its precondition is false.
 - `Harness<S>({required FutureOr<S> Function() create, FutureOr<void> Function(S sut)? dispose})`:
   makes a fresh SUT per case, and disposes of it when the case ends, pass or fail.
 - `Action<M, S> action<M, S, A>(String name, {bool Function(M model)? precondition, A Function(TestCase t)? args, required FutureOr<Object?> Function(S sut, A args) run, FutureOr<void> Function(M model, A args)? update, FutureOr<void> Function(M model, A args, Object? result)? postcondition})`:

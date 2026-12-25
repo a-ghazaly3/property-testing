@@ -1156,6 +1156,12 @@ final class _Implemented implements Behaviour<_Poked, _Poked> {
 
   @override
   List<Pool<Object?>> get pools => const [];
+
+  @override
+  List<Action<_Poked, _Poked>> get initialActions => const [];
+
+  @override
+  List<Action<_Poked, _Poked>> get finalActions => const [];
 }
 
 final class _BigArgs extends Behaviour<Object?, Object?> {

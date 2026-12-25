@@ -72,3 +72,9 @@ properties now shrink inside `testWidgets`. The other 2 need rare inputs that th
 and other seeds find. P4 is in review: the exhaust phase walks the choice tree (D22) with
 representative sets (D23), gives the exhaustive verdict, and falls back to random cases with a
 coverage estimate when the budget runs out. Next: P5, then stateful exhaustive (P7's part).
+
+**2026-12-26, later:** P4 merged (#9). P5 is in review with the last kiri_check gap: kiri_check's
+"traversal" turned out to be its random command generation, which `stateful` already covers, so
+its stateful parity needs only `Initialize` and `Finalize`, now `initialActions` and
+`finalActions`. With these, every kiri_check and glados feature in the README's migration table
+has a sheriff call. Stateful exhaustive search (A14) moves to the extras with the rest of P7.

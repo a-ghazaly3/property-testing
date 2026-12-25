@@ -26,6 +26,10 @@
   `registerGenerator<T>(g)`, glados's `any<T>()` and `Any.setDefault`, with
   defaults for the core types. They aren't called `any`, so they don't clash
   with mocktail's `any()`.
+- **Fixed stateful steps:** `Behaviour.initialActions` and `finalActions` run
+  first and last in every case, as kiri_check's `Initialize` and `Finalize`
+  do. A class that `implements Behaviour` (rather than extending it) must add
+  both getters.
 
 ## 0.1.0 (2026-12-25)
 

@@ -179,6 +179,10 @@ A property moves the same way:
 | `forAll(…, maxExamples: 500, seed: 42)` | `Glados(a, ExploreConfig(numRuns: 500, random: Random(42)))` | `settings: const Settings(runs: 500, seed: 42)` |
 | `property(…, skip: …)` | `.test(…, skip: …)` | `property(…, skip: …)`: every `package:test` option works |
 | `runBehavior(MyBehavior(), maxCycles: 60, maxSteps: 25)` | | `stateful('d', MyBehaviour(), settings: const Settings(runs: 60, maxSteps: 25))` |
+| `Behavior`: `initialState`, `createSystem`, `destroySystem`, `generateCommands` | | `Behaviour`: `initial()`, `Harness(create: …, dispose: …)`, `actions` |
+| `Action(name, arbitrary, nextState:, run:, precondition:, postcondition:)` | | `action(name, args: (t) => t.draw(arbitrary), update:, run:, precondition:, postcondition:)`; `update` runs before `postcondition` |
+| `Initialize(command)`, `Finalize(command)` | | `initialActions`, `finalActions` on the `Behaviour` |
+| `Sequence(name, [commands])` | | one `action` whose `run` makes each call |
 | `arbitrary.example()` | | `generator.example()`, outside tests |
 | `for (…) check(arbitrary.example())` inside `testWidgets` | | `await checkProperty('d', (t) async { … })` inside `testWidgets`: it shrinks |
 | `forAll(…, setUp: …, tearDown: …)` | | setup at the top of the body, teardown in a `try`/`finally` (or `Harness.dispose` for stateful) |

@@ -291,6 +291,8 @@ abstract class Behaviour<M, S> {
   List<Action<M, S>> get actions;
   List<Invariant<M, S>> get properties;
   List<Pool<Object?>> get pools => const [];
+  List<Action<M, S>> get initialActions => const [];  // 0.2: kiri_check's Initialize
+  List<Action<M, S>> get finalActions => const [];    // 0.2: kiri_check's Finalize
 }
 
 final class Harness<S> {
@@ -360,6 +362,12 @@ void stateful<M, S>(String description, Behaviour<M, S> behaviour,
   reported.
 - Misuse errors (§10.1): a behaviour with no actions, `action('')`, an action whose argument type
   isn't nullable and that has no `args`, no enabled action, and a draw from an empty pool.
+- **Fixed steps (0.2).** `initialActions` run first in every case, in order, before the random
+  steps, and `finalActions` run last, after them. Each is a full step: its arguments are drawn,
+  `run`, `update`, the postcondition and every invariant run, and the report lists it with the
+  random steps, numbered with them. A fixed action whose precondition is false is skipped. They
+  don't count toward `maxSteps`. kiri_check's `Sequence` needs no counterpart: one action's `run`
+  makes several calls.
 
 ## 3. Engine internals
 
