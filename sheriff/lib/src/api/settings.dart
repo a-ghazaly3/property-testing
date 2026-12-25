@@ -70,8 +70,10 @@ enum Phase {
   /// given, nothing else runs.
   reproduce,
 
-  // `exhaust` goes here, between reproduce and generate, with ticket A12
-  // (D33).
+  /// Checks every input within the generators' bounds, up to the budget of
+  /// the property's `exhaustive:` argument. It runs only when that argument
+  /// is given.
+  exhaust,
 
   /// Draws random cases until [Settings.runs] valid ones pass, or one fails.
   generate,
@@ -95,9 +97,6 @@ enum Verbosity {
   verbose,
 }
 
-// Not exported from package:sheriff until ticket A12 builds the exhaust phase
-// (D33). Until then nothing reads it.
-
 /// Turns on the exhaust phase: sheriff checks every input within the
 /// generators' bounds, up to a [budget] of cases.
 ///
@@ -108,18 +107,23 @@ enum Verbosity {
 /// space was covered.
 ///
 /// ```dart
-/// law2('merging sorted lists keeps them sorted',
+/// forAll2('merging sorted lists keeps them sorted',
 ///     lists(integers(min: 0, max: 9), maxLength: 3),
 ///     lists(integers(min: 0, max: 9), maxLength: 3),
 ///     (a, b) {
 ///   final merged = merge(a..sort(), b..sort());
-///   return isSorted(merged) && merged.length == a.length + b.length;
-/// }, exhaustive: Exhaustive(budget: 2000000));
+///   expect(isSorted(merged), isTrue);
+/// }, exhaustive: const Exhaustive(budget: 2000000));
 /// ```
 ///
 /// Every draw must be bounded, for example `integers(min: 0, max: 9)` or
 /// `lists(..., maxLength: 3)`. An unbounded draw fails with a message that
-/// names its label and the bound to add.
+/// names its label and the bound to add. An integer draw with more than 64
+/// values is checked at its representative values (its bounds, the values
+/// next to them, and -1, 0 and 1 when in range), and the verdict names them.
+///
+/// [maxSteps] and [mergeStates] are for stateful exhaustive search, which
+/// `stateful` doesn't take yet.
 final class Exhaustive {
   /// Exhaustive settings. Every argument has a default.
   const Exhaustive({
@@ -132,11 +136,11 @@ final class Exhaustive {
   /// a `where` counts as explored.
   final int budget;
 
-  /// In a [stateful] test, the longest action sequence checked. Every
+  /// In a `stateful` test, the longest action sequence checked. Every
   /// sequence up to this many steps is checked.
   final int maxSteps;
 
-  /// In a [stateful] test, whether a model state already reached in the same
+  /// In a `stateful` test, whether a model state already reached in the same
   /// or fewer steps is explored again. When `true`, it isn't, and the report
   /// says the states were merged by model.
   final bool mergeStates;

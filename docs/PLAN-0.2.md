@@ -64,3 +64,11 @@ the stateful part of P7. P6 and the rest of P7 come after parity.
 property inside `testWidgets` and shrinks there (checked under `flutter test` by
 `tool/flutter_compat.sh`), and `Generator.example()` draws outside a property. The hooks are D41.
 Next: the migration (P8) on a branch of the connect repo, then P4.
+
+**2026-12-26:** P3 merged (#8). The connect Retail suite runs on sheriff in a local worktree:
+60 passing and 22 skipped, as under kiri_check, in the same time. Un-skipped, sheriff shrinks 20
+of the 22 known bugs to small cases (the transfer form's behaviour to 2 steps), and the mapper
+properties now shrink inside `testWidgets`. The other 2 need rare inputs that this seed missed
+and other seeds find. P4 is in review: the exhaust phase walks the choice tree (D22) with
+representative sets (D23), gives the exhaustive verdict, and falls back to random cases with a
+coverage estimate when the budget runs out. Next: P5, then stateful exhaustive (P7's part).

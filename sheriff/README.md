@@ -185,9 +185,11 @@ A property moves the same way:
 | `onFalsify`, `onShrink`, `onGenerate` | | the `PropertyFailure` message, the `SHERIFF/1` record, and `t.note`, `t.collect` |
 | `shrinkingPolicy: ShrinkingPolicy.off`, `maxShrinkingTries: n` | | `Settings(phases: [Phase.generate])`, `Settings(maxShrinks: n)` |
 | `ignoreFalsify: true` | | `skip: 'why it fails'` |
+| `generationPolicy: GenerationPolicy.exhaustive` | | `exhaustive: const Exhaustive()`: walks every input within the bounds, and gives the exhaustive verdict |
+| `generationPolicy: GenerationPolicy.auto` (the default) | | the default random run, which favours edge values; add `exhaustive:` where the space is small enough to check in full |
 
-Not yet in sheriff, and planned in 0.2: exhaustive mode (kiri_check's
-`GenerationPolicy.exhaustive`), and glados's generators by type (`any<T>()`).
+Not yet in sheriff, and planned in 0.2: glados's generators by type
+(`any<T>()`).
 
 ## Reading a failure
 
@@ -314,6 +316,27 @@ held on 100 random cases (seed 0000002a). With 95% confidence, fewer than 3.0% o
 
 The first line is the tested verdict: the claim covers the generated inputs, at
 the seed given, and nothing more.
+
+## Checking every input: `exhaustive:`
+
+When the inputs are few enough, sheriff can check all of them instead of a
+random sample. Pass `exhaustive:` and keep every draw bounded:
+
+```dart
+forAll2('a discount never exceeds the subtotal', enums(Promo.values),
+    lists(integers(min: 0, max: 99), maxLength: 3), (promo, prices) {
+  expect(discount(promo, prices), lessThanOrEqualTo(prices.fold(0, (a, b) => a + b)));
+}, labels: ['promo', 'prices'], exhaustive: const Exhaustive());
+```
+
+If every case passes within the budget (100,000 cases by default), the
+verdict is **exhaustive**, and with `Verbosity.verbose` or
+`SHERIFF_REPORT=json` it names the bounds it covered: `held for all 255
+cases: promo = every Promo, prices = lists up to 3 at its representative values
+{0, 1, 98, 99}`. An integer draw with more than 64 values is checked at its
+representative values only. If the budget runs out, sheriff carries on with
+random cases, and the tested verdict says how much of the space it covered. A
+failure is shrunk as usual.
 
 ## Settings and environment variables
 

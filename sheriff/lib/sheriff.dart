@@ -51,7 +51,7 @@ import 'src/stateful/pool.dart';
 export 'src/api/failures.dart' show HealthCheckFailure, PropertyFailure;
 export 'src/api/property.dart'
     show checkProperty, forAll1, forAll2, forAll3, forAll4, property;
-export 'src/api/settings.dart' show Phase, Settings, Verbosity;
+export 'src/api/settings.dart' show Exhaustive, Phase, Settings, Verbosity;
 export 'src/core/test_case.dart' show TestCase;
 export 'src/gen/alphabet.dart' show Alphabet;
 export 'src/gen/binary.dart' show bytes;

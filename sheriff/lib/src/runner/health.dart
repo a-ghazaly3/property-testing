@@ -94,3 +94,21 @@ String overrunFailure({
   }
   return lines.join('\n');
 }
+
+/// The unbounded health-check message, for a draw the exhaust phase can't
+/// enumerate (spec §3.4).
+///
+/// [unbounded] lists each such draw's label and the bound to add. The
+/// message names the first, and the others when there are more.
+String unboundedFailure(List<({String label, String hint})> unbounded) {
+  final seen = <String>{};
+  final lines = [
+    'exhaustive: checks every input within the generators\' bounds, and '
+        'this property draws a value with no bound, so it can\'t be '
+        'exhausted. Bound each draw, or remove exhaustive:',
+    for (final draw in unbounded)
+      if (seen.add('${draw.label}\u0000${draw.hint}'))
+        '    label `${draw.label}`: ${draw.hint.startsWith('give') ? '${draw.hint} to enable exhaustive mode' : draw.hint}',
+  ];
+  return lines.join('\n');
+}

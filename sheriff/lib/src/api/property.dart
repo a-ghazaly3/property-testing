@@ -49,6 +49,7 @@ void property(
   String description,
   FutureOr<void> Function(TestCase t) body, {
   Settings? settings,
+  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -61,6 +62,7 @@ void property(
     description,
     body,
     settings: settings,
+    exhaustive: exhaustive,
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -96,6 +98,7 @@ void forAll1<A>(
   FutureOr<void> Function(A a) body, {
   List<String>? labels,
   Settings? settings,
+  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -112,6 +115,7 @@ void forAll1<A>(
       await body(first);
     },
     settings: settings,
+    exhaustive: exhaustive,
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -144,6 +148,7 @@ void forAll2<A, B>(
   FutureOr<void> Function(A a, B b) body, {
   List<String>? labels,
   Settings? settings,
+  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -161,6 +166,7 @@ void forAll2<A, B>(
       await body(first, second);
     },
     settings: settings,
+    exhaustive: exhaustive,
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -184,6 +190,7 @@ void forAll3<A, B, C>(
   FutureOr<void> Function(A a, B b, C c) body, {
   List<String>? labels,
   Settings? settings,
+  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -202,6 +209,7 @@ void forAll3<A, B, C>(
       await body(first, second, third);
     },
     settings: settings,
+    exhaustive: exhaustive,
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -226,6 +234,7 @@ void forAll4<A, B, C, D>(
   FutureOr<void> Function(A a, B b, C c, D d) body, {
   List<String>? labels,
   Settings? settings,
+  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -245,6 +254,7 @@ void forAll4<A, B, C, D>(
       await body(first, second, third, fourth);
     },
     settings: settings,
+    exhaustive: exhaustive,
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -430,6 +440,7 @@ Future<void> checkProperty(
   String description,
   FutureOr<void> Function(TestCase t) body, {
   Settings? settings,
+  Exhaustive? exhaustive,
   String? reproduce,
 }) {
   guardNotNested();
@@ -438,6 +449,7 @@ Future<void> checkProperty(
     declarer: 'checkProperty',
     body: body,
     settings: settings,
+    exhaustive: exhaustive,
     reproduce: reproduce,
   );
 }
@@ -447,6 +459,7 @@ void _declare(
   String description,
   FutureOr<void> Function(TestCase t) body, {
   Settings? settings,
+  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -462,6 +475,7 @@ void _declare(
       declarer: declarer,
       body: body,
       settings: settings,
+      exhaustive: exhaustive,
       reproduce: reproduce,
     ),
     testOn: testOn,

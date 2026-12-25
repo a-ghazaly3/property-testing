@@ -4,6 +4,7 @@ import '../api/failures.dart';
 import '../api/settings.dart';
 import '../core/case.dart';
 import '../core/choice.dart';
+import '../core/exhaust_values.dart';
 import '../core/random_values.dart';
 import '../core/test_case.dart';
 import '../gen/misuse.dart';
@@ -162,7 +163,8 @@ typedef StepsOf = CaseSteps? Function(ConcreteTestCase t);
 /// Runs one property: the reproduce phase, then generate, then shrink on a
 /// failure (spec §3.3, §3.5).
 ///
-/// The exhaust phase is A12. [overrides] defaults to the process environment
+/// With [exhaustive], the exhaust phase runs before generate (spec §3.6).
+/// [overrides] defaults to the process environment
 /// on the VM and to nothing on the web. Tests pass [SheriffOverrides] so a
 /// variable in the surrounding process doesn't change them.
 ///
@@ -179,6 +181,7 @@ Future<void> runProperty({
   required String declarer,
   required FutureOr<void> Function(TestCase t) body,
   Settings? settings,
+  Exhaustive? exhaustive,
   String? reproduce,
   SheriffOverrides? overrides,
   StepsOf? stepsOf,
@@ -192,6 +195,7 @@ Future<void> runProperty({
         stepsOf: stepsOf,
       ),
       settings: settings,
+      exhaustive: exhaustive,
       reproduce: reproduce,
       overrides: overrides ?? readEnvironment(),
     ),
@@ -239,15 +243,31 @@ final class _Property {
 Future<void> _run(
   _Property property, {
   required Settings? settings,
+  required Exhaustive? exhaustive,
   required String? reproduce,
   required SheriffOverrides overrides,
 }) async {
   final resolved = resolveSettings(settings, overrides);
-  // Ticket A12 adds the exhaust phase here, before generate.
+  if (exhaustive != null && exhaustive.budget < 1) {
+    misuse(
+      'Exhaustive(budget: ${exhaustive.budget}): the budget counts cases, '
+          'and it has to be at least 1.',
+      'Exhaustive(budget: 100000)',
+    );
+  }
 
   if (reproduce != null && reproduce.isNotEmpty) {
     await _reproduce(property, reproduce, resolved);
     return;
+  }
+
+  _Exhausted? exhausted;
+  if (exhaustive != null && resolved.phases.contains(Phase.exhaust)) {
+    exhausted = await _exhaust(property, exhaustive, resolved);
+    if (exhausted.complete) {
+      _passExhaustive(property, resolved, exhausted);
+      return;
+    }
   }
 
   if (!resolved.phases.contains(Phase.generate)) return;
@@ -271,23 +291,12 @@ Future<void> _run(
     );
     switch (outcome.status) {
       case CaseStatus.interesting:
-        final error = outcome.error ?? StateError('the property failed');
-        final stack = outcome.stack ?? StackTrace.empty;
-        final shrunk = await _shrink(property, outcome, error, stack, resolved);
-        final fresh = await _replayForShrink(shrunk.choices, property.body);
-        final reported =
-            fresh != null && property.sameFailure(error, outcome.case_, fresh)
-                ? fresh
-                : null;
-        _fail(
+        await _failFrom(
           property,
           resolved,
-          error: reported?.error ?? shrunk.error,
-          stack: stack,
-          reported: reported?.case_ ?? shrunk.drawnCase,
+          outcome,
           cases: valid + 1,
           invalid: invalid,
-          shrinks: shrunk.shrinks,
           statistics: statistics,
         );
       case CaseStatus.invalid:
@@ -347,7 +356,13 @@ Future<void> _run(
     );
   }
 
-  final wording = property.wording(resolved, valid);
+  var wording = property.wording(resolved, valid);
+  if (exhausted != null) {
+    wording = '$wording ${budgetWording(
+      exhausted.explored,
+      exhausted.estimatedTotal ?? exhausted.explored,
+    )}';
+  }
   if (resolved.reportJson) {
     print(
       sheriffRecord(
@@ -361,11 +376,264 @@ Future<void> _run(
         seed: resolved.seed,
         platform: currentPlatform,
         statistics: statistics.toJson(),
+        exhaustive: exhausted?.toJson(),
       ),
     );
   } else if (resolved.verbosity == Verbosity.verbose) {
     print(wording);
     statistics.lines().forEach(print);
+  }
+}
+
+/// Shrinks the failing case [outcome] and fails with the shrunk case
+/// (spec §3.3).
+Future<Never> _failFrom(
+  _Property property,
+  ResolvedSettings resolved,
+  _Outcome outcome, {
+  required int cases,
+  required int invalid,
+  required Statistics statistics,
+}) async {
+  final error = outcome.error ?? StateError('the property failed');
+  final stack = outcome.stack ?? StackTrace.empty;
+  final shrunk = await _shrink(property, outcome, error, stack, resolved);
+  final fresh = await _replayForShrink(shrunk.choices, property.body);
+  final reported =
+      fresh != null && property.sameFailure(error, outcome.case_, fresh)
+          ? fresh
+          : null;
+  _fail(
+    property,
+    resolved,
+    error: reported?.error ?? shrunk.error,
+    stack: stack,
+    reported: reported?.case_ ?? shrunk.drawnCase,
+    cases: cases,
+    invalid: invalid,
+    shrinks: shrunk.shrinks,
+    statistics: statistics,
+  );
+}
+
+/// What the exhaust phase found, when no case failed.
+final class _Exhausted {
+  _Exhausted({
+    required this.complete,
+    required this.explored,
+    required this.valid,
+    required this.invalid,
+    required this.bounds,
+    required this.statistics,
+    this.estimatedTotal,
+  });
+
+  /// Whether every case within the bounds ran before the budget ran out.
+  final bool complete;
+
+  /// The cases run, pruned ones included.
+  final int explored;
+
+  /// The valid cases, all of which passed.
+  final int valid;
+
+  /// The cases an `assume` or a `where` pruned.
+  final int invalid;
+
+  /// For each top-level label, the values it covered, in the order the
+  /// labels were first drawn.
+  final Map<String, String> bounds;
+
+  final Statistics statistics;
+
+  /// When the budget ran out, Knuth's estimate of the number of cases.
+  final int? estimatedTotal;
+
+  Map<String, Object?> toJson() => {
+        'complete': complete,
+        'explored': explored,
+        'estimatedTotal': estimatedTotal,
+        'bounds': bounds,
+        'statesMerged': false,
+      };
+}
+
+/// The exhaust phase (spec §3.6): a depth-first walk of the choice tree,
+/// simplest value first, up to [exhaustive]'s budget.
+///
+/// A failing case is shrunk and reported at once. A case that reaches an
+/// unbounded draw fails the unbounded health check.
+Future<_Exhausted> _exhaust(
+  _Property property,
+  Exhaustive exhaustive,
+  ResolvedSettings resolved,
+) async {
+  final statistics = Statistics();
+  final bounds = <String, String>{};
+  final representative = <String, Set<int>>{};
+  var prefix = <Choice<Object>>[];
+  var explored = 0;
+  var valid = 0;
+  var invalid = 0;
+  while (true) {
+    if (explored >= exhaustive.budget) {
+      return _Exhausted(
+        complete: false,
+        explored: explored,
+        valid: valid,
+        invalid: invalid,
+        bounds: _boundsText(bounds, representative),
+        statistics: statistics,
+        estimatedTotal: await _estimateCases(
+          property,
+          resolved,
+          explored: explored,
+          invalid: invalid,
+          statistics: statistics,
+        ),
+      );
+    }
+    final outcome = await _runBody(
+      ConcreteTestCase.replay(prefix),
+      property.body,
+    );
+    explored++;
+    final unbounded = outcome.case_.unboundedDraws;
+    if (unbounded.isNotEmpty) {
+      _health(
+        resolved: resolved,
+        declarer: property.declarer,
+        description: property.description,
+        cases: valid,
+        invalid: invalid,
+        statistics: statistics,
+        message: unboundedFailure(unbounded),
+      );
+    }
+    switch (outcome.status) {
+      case CaseStatus.interesting:
+        await _failFrom(
+          property,
+          resolved,
+          outcome,
+          cases: valid + 1,
+          invalid: invalid,
+          statistics: statistics,
+        );
+      case CaseStatus.invalid:
+      case CaseStatus.overrun:
+        invalid++;
+      case CaseStatus.valid:
+        valid++;
+        statistics.add(outcome.case_);
+        _noteBounds(outcome.case_, bounds, representative);
+    }
+    final next = nextPrefix(outcome.case_.choices.toList());
+    if (next == null) {
+      return _Exhausted(
+        complete: true,
+        explored: explored,
+        valid: valid,
+        invalid: invalid,
+        bounds: _boundsText(bounds, representative),
+        statistics: statistics,
+      );
+    }
+    prefix = next;
+  }
+}
+
+/// Records the bounds of each top-level draw in [t], and the representative
+/// values of each integer draw too wide to enumerate in full.
+void _noteBounds(
+  ConcreteTestCase t,
+  Map<String, String> bounds,
+  Map<String, Set<int>> representative,
+) {
+  final choices = t.choices;
+  for (final draw in t.drawn) {
+    if (draw.depth != 0) continue;
+    bounds.putIfAbsent(draw.label, () => draw.generator.bounds);
+    for (var i = draw.span.start; i < draw.span.end; i++) {
+      final choice = choices[i];
+      if (choice is IntegerChoice &&
+          !choice.forced &&
+          isRepresentative(choice.lower, choice.upper)) {
+        (representative[draw.label] ??= <int>{})
+            .addAll(integerAlternatives(choice.lower, choice.upper));
+      }
+    }
+  }
+}
+
+Map<String, String> _boundsText(
+  Map<String, String> bounds,
+  Map<String, Set<int>> representative,
+) =>
+    {
+      for (final MapEntry(:key, :value) in bounds.entries)
+        key: representative[key] == null
+            ? value
+            : '$value at its representative values '
+                '{${(representative[key]!.toList()..sort()).join(', ')}}',
+    };
+
+/// Knuth's estimate of the number of cases in the choice tree, from 100
+/// random probes (spec §3.6). A probe that fails is reported as a failure.
+Future<int> _estimateCases(
+  _Property property,
+  ResolvedSettings resolved, {
+  required int explored,
+  required int invalid,
+  required Statistics statistics,
+}) async {
+  const probes = 100;
+  final prng = Prng.forProperty(resolved.seed ^ 0x5eed, property.description);
+  var total = 0.0;
+  for (var i = 0; i < probes; i++) {
+    final outcome = await _runBody(ConcreteTestCase.probe(prng), property.body);
+    if (outcome.status == CaseStatus.interesting) {
+      await _failFrom(
+        property,
+        resolved,
+        outcome,
+        cases: explored - invalid + 1,
+        invalid: invalid,
+        statistics: statistics,
+      );
+    }
+    total += outcome.case_.probeSize;
+  }
+  final estimate = (total / probes).round();
+  return estimate < explored ? explored : estimate;
+}
+
+/// Prints the exhaustive verdict when asked to (spec §4.3).
+void _passExhaustive(
+  _Property property,
+  ResolvedSettings resolved,
+  _Exhausted exhausted,
+) {
+  final wording = exhaustiveWording(exhausted.valid, exhausted.bounds);
+  if (resolved.reportJson) {
+    print(
+      sheriffRecord(
+        property: property.description,
+        kind: recordKind(property.declarer),
+        status: 'passed',
+        verdict: 'exhaustive',
+        wording: wording,
+        cases: exhausted.valid,
+        invalid: exhausted.invalid,
+        seed: resolved.seed,
+        platform: currentPlatform,
+        statistics: exhausted.statistics.toJson(),
+        exhaustive: exhausted.toJson(),
+      ),
+    );
+  } else if (resolved.verbosity == Verbosity.verbose) {
+    print(wording);
+    exhausted.statistics.lines().forEach(print);
   }
 }
 
