@@ -10,7 +10,7 @@
 ///
 /// - Declare properties with [property] and [forAll1]–[forAll4].
 /// - Draw inputs through a [TestCase] from a [Generator], such as
-///   [integers], [lists] or [composite]. The test case also has
+///   [integers], [dateTimes], [lists] or [composite]. The test case also has
 ///   [TestCase.assume], and [TestCase.note], [TestCase.collect],
 ///   [TestCase.classify] and [TestCase.cover] to see what a run did.
 /// - Check a system with state against a model with `stateful`: a
@@ -38,6 +38,7 @@ import 'src/gen/collections.dart';
 import 'src/gen/composite.dart';
 import 'src/gen/generator.dart';
 import 'src/gen/numbers.dart';
+import 'src/gen/time.dart';
 import 'src/stateful/action.dart';
 import 'src/stateful/behaviour.dart';
 import 'src/stateful/pool.dart';
@@ -52,15 +53,19 @@ export 'src/api/property.dart'
     show forAll1, forAll2, forAll3, forAll4, property;
 export 'src/api/settings.dart' show Phase, Settings, Verbosity;
 export 'src/core/test_case.dart' show TestCase;
+export 'src/gen/binary.dart' show bytes;
 export 'src/gen/collections.dart' show lists, maps, sets;
 export 'src/gen/composite.dart' show composite;
 export 'src/gen/generator.dart' show Generator;
-export 'src/gen/numbers.dart' show booleans, doubles, integers;
+export 'src/gen/numbers.dart' show bigInts, booleans, doubles, integers;
 export 'src/gen/recursion.dart' show deferred, recursive;
 export 'src/gen/selection.dart' show enums, just, nullable, oneOf, sampled;
 export 'src/gen/text.dart' show characters, strings;
+export 'src/gen/time.dart' show dateTimes, durations;
 export 'src/gen/tuples.dart'
     show tuples2, tuples3, tuples4, tuples5, tuples6, tuples7, tuples8;
+export 'src/gen/unicode.dart' show runes;
+export 'src/gen/uri.dart' show uris;
 export 'src/stateful/action.dart' show Action, action;
 export 'src/stateful/behaviour.dart' show Behaviour, Harness, Invariant;
 export 'src/stateful/pool.dart' show Pool;

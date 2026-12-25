@@ -166,8 +166,14 @@ To build a custom generator, use `composite` or the combinators: don't extend `G
 | `integers({int? min, int? max})` | `int`, biased toward edge values; unbounded means the whole `int` range | 0, or the bound nearest 0 |
 | `booleans()` | `bool` | `false` |
 | `doubles({double? min, double? max, bool? allowNaN, bool? allowInfinity})` | `double`; NaN and infinities only when the matching bound is missing, unless set | 0.0, then whole numbers |
-| `strings({String? alphabet, int minLength = 0, int? maxLength})` | `String`; the default alphabet is printable ASCII plus `\u0000`, tab, `é` and an emoji | shorter, then the alphabet's first character |
-| `characters({String? alphabet})` | a one-character `String` | the alphabet's first character |
+| `strings({String? alphabet, int minLength = 0, int? maxLength, bool unicode = false})` | `String`; the default alphabet is printable ASCII plus `\u0000`, tab, `é` and an emoji. `unicode: true` draws any Unicode instead (no `alphabet` with it), lengths in code points | shorter, then the alphabet's first character (`a` with `unicode`) |
+| `characters({String? alphabet, bool unicode = false})` | a one-character `String` | the alphabet's first character (`a` with `unicode`) |
+| `runes({int min = 0, int max = 0x10FFFF})` | `int`: a Unicode scalar value, never a surrogate | `min` |
+| `bigInts({BigInt? min, BigInt? max})` | `BigInt`; unbounded reaches about 2^256 | 0, or the bound nearest 0 |
+| `durations({Duration? min, Duration? max})` | `Duration`, in whole microseconds; unbounded like `integers` | zero, or the bound nearest zero |
+| `dateTimes({DateTime? min, DateTime? max, bool utc = true})` | `DateTime`, years 1 to 9999 by default; favours month ends, February 29 and midnight. `utc: false` returns the same instant as local time | 2000-01-01T00:00:00Z, or the bound nearest it |
+| `bytes({int minLength = 0, int? maxLength})` | `Uint8List` (import `dart:typed_data` to name the type) | shorter, then zero bytes |
+| `uris({List<String> schemes = const ['http', 'https']})` | `Uri` with a host, and maybe a port, path, query and fragment that need percent-encoding | `http://a` |
 | `lists(Generator<T> of, {int minLength = 0, int? maxLength})` | `List<T>` | shorter, then simpler elements |
 | `sets(Generator<T> of, {int minLength = 0, int? maxLength})` | `Set<T>` | as `lists` |
 | `maps(Generator<K> keys, Generator<V> values, {int minLength = 0, int? maxLength})` | `Map<K, V>` | as `lists` |

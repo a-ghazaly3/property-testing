@@ -4,6 +4,7 @@ import 'distinct.dart';
 import 'generator.dart';
 import 'misuse.dart';
 import 'sizing.dart';
+import 'unicode.dart';
 
 /// The default alphabet for [strings] and [characters].
 ///
@@ -34,21 +35,28 @@ List<String> _defaultAlphabet() {
 /// alphabet, so a string holding the emoji has a `String.length` greater
 /// than its length here. A missing [maxLength] means no limit.
 ///
+/// With [unicode] `true`, each character is any Unicode scalar value
+/// instead: ASCII, the rest of the Basic Multilingual Plane, and characters
+/// outside it (surrogate pairs in a Dart `String`) all show up. Lengths then
+/// count code points. Don't give an [alphabet] with it.
+///
 /// - **Shrinks toward** shorter strings, then the alphabet's first
-///   character.
+///   character (`a` with [unicode]).
 ///
 /// ```dart
 /// final code = t.draw(strings(alphabet: 'ABC', maxLength: 4), label: 'code');
 /// ```
 ///
 /// Throws an [ArgumentError] when [minLength] is negative or greater than
-/// [maxLength], or when [alphabet] is empty.
+/// [maxLength], when [alphabet] is empty, or when [alphabet] is given with
+/// [unicode].
 Generator<String> strings({
   String? alphabet,
   int minLength = 0,
   int? maxLength,
+  bool unicode = false,
 }) {
-  final chars = _alphabet(alphabet, 'strings');
+  _checkUnicode('strings', alphabet, unicode);
   checkLength(
     name: 'strings',
     minLength: minLength,
@@ -58,24 +66,41 @@ Generator<String> strings({
         ? 'strings(minLength: 0)'
         : 'strings(minLength: $maxLength, maxLength: $minLength)',
   );
+  if (unicode) return _Strings(null, false, minLength, maxLength);
+  final chars = _alphabet(alphabet, 'strings');
   return _Strings(chars, _isDefault(chars), minLength, maxLength);
 }
 
 /// A generator of single characters from [alphabet], as one-character
 /// strings.
 ///
-/// The default alphabet is the same as for [strings].
+/// The default alphabet is the same as for [strings]. With [unicode] `true`,
+/// the character is any Unicode scalar value, as in [strings].
 ///
-/// - **Shrinks toward** the alphabet's first character.
+/// - **Shrinks toward** the alphabet's first character (`a` with
+///   [unicode]).
 ///
 /// ```dart
 /// final separator = t.draw(characters(alphabet: ',;|'), label: 'separator');
 /// ```
 ///
-/// Throws an [ArgumentError] when [alphabet] is empty.
-Generator<String> characters({String? alphabet}) {
+/// Throws an [ArgumentError] when [alphabet] is empty, or when it's given
+/// with [unicode].
+Generator<String> characters({String? alphabet, bool unicode = false}) {
+  _checkUnicode('characters', alphabet, unicode);
+  if (unicode) return _Characters(null, false);
   final chars = _alphabet(alphabet, 'characters');
   return _Characters(chars, _isDefault(chars));
+}
+
+void _checkUnicode(String name, String? alphabet, bool unicode) {
+  if (unicode && alphabet != null) {
+    misuse(
+      '$name(alphabet: ..., unicode: true): unicode draws from all of '
+          'Unicode, so it takes no alphabet.',
+      '$name(unicode: true)',
+    );
+  }
 }
 
 List<String> _alphabet(String? alphabet, String name) {
@@ -109,7 +134,8 @@ String _quotedAlphabet(List<String> chars) {
 final class _Strings extends Generator<String> {
   _Strings(this._alphabet, this._default, this._minLength, this._maxLength);
 
-  final List<String> _alphabet;
+  /// The alphabet, or `null` for any Unicode.
+  final List<String>? _alphabet;
   final bool _default;
   final int _minLength;
   final int? _maxLength;
@@ -126,8 +152,12 @@ final class _Strings extends Generator<String> {
       minLength: _minLength,
       maxLength: _maxLength,
     )) {
-      final index = c.drawInteger(min: 0, max: _alphabet.length - 1);
-      buffer.write(_alphabet[index]);
+      final alphabet = _alphabet;
+      if (alphabet == null) {
+        buffer.write(drawUnicodeCharacter(c));
+      } else {
+        buffer.write(alphabet[c.drawInteger(min: 0, max: alphabet.length - 1)]);
+      }
       length++;
     }
     return buffer.toString();
@@ -137,34 +167,38 @@ final class _Strings extends Generator<String> {
   String get bounds {
     final lengths = lengthBounds('strings', _minLength, _maxLength);
     if (_default) return lengths;
-    if (_minLength == 0 && _maxLength == null) {
-      return 'strings ${_quotedAlphabet(_alphabet)}';
-    }
+    final alphabet = _alphabet;
+    final what = alphabet == null ? 'unicode' : _quotedAlphabet(alphabet);
+    if (_minLength == 0 && _maxLength == null) return 'strings $what';
     final rest = lengths.startsWith('strings')
         ? lengths.substring('strings'.length)
         : lengths;
-    return 'strings ${_quotedAlphabet(_alphabet)}$rest';
+    return 'strings $what$rest';
   }
 }
 
 final class _Characters extends Generator<String> implements CountsValues {
   _Characters(this._alphabet, this._default);
 
-  final List<String> _alphabet;
+  /// The alphabet, or `null` for any Unicode.
+  final List<String>? _alphabet;
   final bool _default;
 
   @override
   String generate(TestCase t) {
-    final index = ConcreteTestCase.of(
-      t,
-    ).drawInteger(min: 0, max: _alphabet.length - 1);
-    return _alphabet[index];
+    final c = ConcreteTestCase.of(t);
+    final alphabet = _alphabet;
+    if (alphabet == null) return drawUnicodeCharacter(c);
+    return alphabet[c.drawInteger(min: 0, max: alphabet.length - 1)];
   }
 
   @override
-  int get distinctValues => _alphabet.toSet().length;
+  int? get distinctValues => _alphabet?.toSet().length;
 
   @override
-  String get bounds =>
-      _default ? 'characters' : 'characters ${_quotedAlphabet(_alphabet)}';
+  String get bounds {
+    final alphabet = _alphabet;
+    if (alphabet == null) return 'characters unicode';
+    return _default ? 'characters' : 'characters ${_quotedAlphabet(alphabet)}';
+  }
 }

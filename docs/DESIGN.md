@@ -301,13 +301,14 @@ whether states were merged. deputy adds `proven` entries itself (§8.8).
 ### Generators (v1)
 
 - **Numbers:** `integers({min, max})`, `doubles(...)`, `booleans()`, `bigInts(...)`
-- **Text:** `strings({alphabet, minLength, maxLength})`, `characters(...)`
+- **Text:** `strings({alphabet, minLength, maxLength, unicode})`, `characters(...)`, `runes(...)`
+- **Time and bytes:** `dateTimes`, `durations`, `bytes`, and `uris` (0.2, P1)
 - **Collections:** `lists`, `sets` (unique), `maps`, `tuples2`…`tuples8` (as records)
 - **Choice:** `just`, `sampled(values, weights:)`, `oneOf(gens, weights:)`, `nullable`,
   `enums(E.values)`
 - **Recursion:** `recursive(base, extend, maxDepth:)`, `deferred(() => gen)`
 - **Combinators:** `.map`, `.flatMap`, `.where`, `composite((t) => ...)`
-- **v1.x:** `dateTimes`, `durations`, `uris`, `emails`, `uuids`, `fromRegex`
+- **Later:** `emails`, `uuids`, `fromRegex`
 
 **Edge bias.** Random generators don't pick uniformly, because bugs gather at the extremes. With
 no bounds, `integers()` draws from the whole 64-bit range but deliberately mixes in 0, ±1, the

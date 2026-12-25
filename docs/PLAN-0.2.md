@@ -46,3 +46,8 @@ such as February 30) and its `timezone` locations, which would add a dependency 
 ## Status
 
 **2026-12-25:** the plan is drafted, and `main` moves to `0.2.0-dev`. P1 is next.
+
+**2026-12-25, later:** P1 is in review. Its six generators and `unicode: true` pass on the VM
+and on Chrome. Unbounded `bigInts` needed a shrink-friendly encoding: a failure that holds below
+2^53 shrinks to the exact smallest value, and one past it to the smallest failing bit length,
+because an `int` choice holds at most 64 bits (spec §2.4). P2 is next.
