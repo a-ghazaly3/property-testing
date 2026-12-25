@@ -2,7 +2,7 @@ name: sheriff
 description: >-
   Property-based testing for Dart. You write the law, and sheriff checks the
   code against it.
-version: 0.1.0
+version: 0.2.0-dev
 # Not on pub.dev in v0.1 (D17). Apps add sheriff as a git dev-dependency (D24).
 publish_to: none
 

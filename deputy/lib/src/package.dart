@@ -12,9 +12,10 @@ abstract final class SheriffSource {
 
   /// The ref `deputy init` pins by default.
   ///
-  /// The tag of the release this deputy belongs to, so a deputy and the sheriff
-  /// it adds match (spec §6.1).
-  static const defaultRef = 'v0.1.0';
+  /// The ref of the sheriff this deputy was built with, so a deputy and the
+  /// sheriff it adds match (spec §6.1): `main` between releases, and the
+  /// release's tag in a release commit.
+  static const defaultRef = 'main';
 
   /// The argument that makes `pub add` add sheriff at [ref] to
   /// `dev_dependencies`. (`--dev` can't be combined with a descriptor.)

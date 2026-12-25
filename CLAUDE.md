@@ -14,7 +14,9 @@ in code or chat.
 
 **`docs/PLAN.md` is the v0.1 plan** (due 2026-12-24): scope, the tickets for each stream, which
 directories each stream owns, checkpoints, and what to drop first if a stream falls behind.
-**`docs/SPEC.md` is the v0.1 spec**: the exact API, formats and algorithms each ticket builds.
+**`docs/PLAN-0.2.md` is the plan after v0.1.0** (released 2026-12-25): parity with kiri_check,
+glados and hegel, one ticket (P1, P2, …) at a time, with Lean proofs as an extra.
+**`docs/SPEC.md` is the spec**: the exact API, formats and algorithms each ticket builds.
 Pick up work by ticket number, keep the plan current when the schedule moves, and change the spec
 before changing a contract between streams.
 
