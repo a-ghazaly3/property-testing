@@ -2,22 +2,18 @@
 // (D33). They live in lib/src as stubs, and join package:sheriff with the
 // ticket that builds them:
 //
-// - A12: Exhaustive, the `exhaustive:` argument of `property` and
-//   `forAll1`–`forAll4`, and `Phase.exhaust`.
 // - A13: `law1`–`law4` and the top-level `assume`.
 // - A14: the `exhaustive:` argument of `stateful`.
 //
 // When a ticket exports its names, it moves their checks to
 // api_shape_test.dart, which sees only package:sheriff's exports. Checks for
-// a name that isn't in lib/src at all (`Phase.exhaust`, and the `exhaustive:`
-// argument of `property`, `forAll` and `stateful`) come back with that
-// ticket too. Spec §2 still gives their shapes.
+// a name that isn't in lib/src at all (the `exhaustive:` argument of
+// `stateful`) come back with that ticket too. Spec §2 still gives their shapes.
 //
 // Compiling this file is the check, as in api_shape_test.dart.
 import 'package:sheriff/sheriff.dart';
 import 'package:sheriff/src/api/property.dart'
     show assume, law1, law2, law3, law4;
-import 'package:sheriff/src/api/settings.dart' show Exhaustive;
 import 'package:test/test.dart';
 
 import 'api_shape_test.dart' show ExactType, Item, Promo, expectType;
@@ -107,14 +103,6 @@ void exactSignatures() {
   expectType<Law3Signature>(law3.exactType);
   expectType<Law4Signature>(law4.exactType);
   expectType<void Function(bool condition)>(assume.exactType);
-
-  // §2.3 Exhaustive (A12).
-  expectType<Exhaustive Function({int budget, int maxSteps, bool mergeStates})>(
-      Exhaustive.new.exactType);
-  const exhaustive = Exhaustive();
-  expectType<int>(exhaustive.budget.exactType);
-  expectType<int>(exhaustive.maxSteps.exactType);
-  expectType<bool>(exhaustive.mergeStates.exactType);
 }
 
 // ---------------------------------------------------------------------------

@@ -40,6 +40,20 @@ void main() {
     );
   });
 
+  test('the exhaustive wordings are the spec §4.3 sentences', () {
+    expect(
+      exhaustiveWording(
+          33684, {'cart': 'lists up to 3', 'code': 'every Promo'}),
+      'held for all 33,684 cases: cart = lists up to 3, code = every Promo',
+    );
+    expect(exhaustiveWording(1, const {}), 'held for all 1 case.');
+    expect(
+      budgetWording(100000, 1234567),
+      'Exhaustive search covered 100,000 of about 1,234,567 cases before its '
+      'budget ran out.',
+    );
+  });
+
   test('three or fewer cases get no confidence sentence', () {
     expect(
         testedWording(1, 0x4f2a9c11), 'held on 1 random case (seed 4f2a9c11).');

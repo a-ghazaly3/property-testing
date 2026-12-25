@@ -16,6 +16,12 @@
   Flutter's `testWidgets` can use `tester` and still shrinks.
   `Generator.example()` draws one value outside a property. The migration
   table says where each kiri_check hook went.
+- **Exhaustive mode (P4):** `exhaustive: const Exhaustive()` on `property`,
+  `forAll1`–`forAll4` and `checkProperty` walks every input within the
+  generators' bounds before any random case. When it completes, the verdict
+  is exhaustive and names the bounds; when the budget runs out, the tested
+  verdict says how much was covered. `Exhaustive` and `Phase.exhaust` are
+  exported.
 
 ## 0.1.0 (2026-12-25)
 

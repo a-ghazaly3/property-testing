@@ -66,6 +66,7 @@ void expectType<T>(Exactly<T> exactType) {}
 typedef PropertySignature = void Function(
     String description, FutureOr<void> Function(TestCase t) body,
     {Settings? settings,
+    Exhaustive? exhaustive,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -78,6 +79,7 @@ typedef ForAll1Signature = void Function<A>(
     String description, Generator<A> a, FutureOr<void> Function(A a) body,
     {List<String>? labels,
     Settings? settings,
+    Exhaustive? exhaustive,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -90,6 +92,7 @@ typedef ForAll2Signature = void Function<A, B>(String description,
     Generator<A> a, Generator<B> b, FutureOr<void> Function(A a, B b) body,
     {List<String>? labels,
     Settings? settings,
+    Exhaustive? exhaustive,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -106,6 +109,7 @@ typedef ForAll3Signature = void Function<A, B, C>(
     FutureOr<void> Function(A a, B b, C c) body,
     {List<String>? labels,
     Settings? settings,
+    Exhaustive? exhaustive,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -123,6 +127,7 @@ typedef ForAll4Signature = void Function<A, B, C, D>(
     FutureOr<void> Function(A a, B b, C c, D d) body,
     {List<String>? labels,
     Settings? settings,
+    Exhaustive? exhaustive,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -162,7 +167,18 @@ void exactSignatures() {
   expectType<
       Future<void> Function(
           String description, FutureOr<void> Function(TestCase t) body,
-          {Settings? settings, String? reproduce})>(checkProperty.exactType);
+          {Settings? settings,
+          Exhaustive? exhaustive,
+          String? reproduce})>(checkProperty.exactType);
+
+  // §2.3 Exhaustive (0.2, P4).
+  expectType<Exhaustive Function({int budget, int maxSteps, bool mergeStates})>(
+      Exhaustive.new.exactType);
+  const exhaustive = Exhaustive();
+  expectType<int>(exhaustive.budget.exactType);
+  expectType<int>(exhaustive.maxSteps.exactType);
+  expectType<bool>(exhaustive.mergeStates.exactType);
+  expectType<Phase>(Phase.exhaust.exactType);
 
   // §2.2 TestCase.
   final TestCase t = _unreachable();

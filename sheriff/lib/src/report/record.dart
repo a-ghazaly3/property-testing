@@ -30,7 +30,8 @@ String recordKind(String declarer) {
 /// are set only when the property passed. [failure] is set only when it
 /// failed, and [healthCheck] only for a health check. [statistics] is what
 /// `collect`, `classify` and `cover` recorded, empty when they recorded
-/// nothing.
+/// nothing. [exhaustive] is `evidence.exhaustive`, set when the exhaust
+/// phase ran.
 String sheriffRecord({
   required String property,
   required String kind,
@@ -44,6 +45,7 @@ String sheriffRecord({
   Map<String, Object?>? failure,
   Map<String, Object?>? healthCheck,
   Map<String, Object?>? statistics,
+  Map<String, Object?>? exhaustive,
 }) {
   return 'SHERIFF/1 ${jsonEncode(<String, Object?>{
         'schema': 1,
@@ -57,7 +59,7 @@ String sheriffRecord({
           'invalid': invalid,
           'seed': seedText(seed),
           'platform': platform,
-          'exhaustive': null,
+          'exhaustive': exhaustive,
         },
         'failure': failure,
         'statistics': statistics ??

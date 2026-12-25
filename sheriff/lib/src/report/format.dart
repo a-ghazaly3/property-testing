@@ -68,6 +68,24 @@ String statefulTestedWording(int cases, int maxSteps, int seed) => _tested(
       'generated sequences',
     );
 
+/// The exhaustive-verdict sentence (spec §4.3): [cases] valid cases, and
+/// the values each top-level label covered, from [bounds].
+String exhaustiveWording(int cases, Map<String, String> bounds) {
+  final held =
+      'held for all ${grouped(cases)} ${cases == 1 ? 'case' : 'cases'}';
+  if (bounds.isEmpty) return '$held.';
+  final parts = [
+    for (final MapEntry(:key, :value) in bounds.entries) '$key = $value',
+  ];
+  return '$held: ${parts.join(', ')}';
+}
+
+/// The sentence added to the tested verdict when the exhaust phase's budget
+/// ran out after [explored] cases, of about [estimated] (spec §4.3).
+String budgetWording(int explored, int estimated) =>
+    'Exhaustive search covered ${grouped(explored)} of about '
+    '${grouped(estimated)} cases before its budget ran out.';
+
 String _tested(int cases, String what, int seed, String population) {
   final held = 'held on ${grouped(cases)} $what (seed ${seedText(seed)}).';
   if (cases <= 3) return held;

@@ -14,6 +14,7 @@ import '../gen/generator.dart';
 import '../gen/misuse.dart';
 import '../random/prng.dart';
 import 'choice.dart';
+import 'exhaust_values.dart';
 import 'random_values.dart';
 import 'rejection.dart';
 import 'test_case.dart';
@@ -114,7 +115,18 @@ final class Span {
 /// a label. Unlabelled nested draws, such as a list's elements, are only
 /// spans.
 final class DrawnValue {
-  DrawnValue._(this.label, this.value, this.depth, this.span, this.labelled);
+  DrawnValue._(
+    this.label,
+    this.value,
+    this.depth,
+    this.span,
+    this.labelled,
+    this.generator,
+  );
+
+  /// The generator the value was drawn from. Its `bounds` name the values
+  /// it covers, for the exhaustive verdict (spec §4.3).
+  final Generator<Object?> generator;
 
   /// The draw's label, or `draw N` for the Nth top-level draw when it had
   /// none.
@@ -178,8 +190,10 @@ final class ConcreteTestCase implements TestCase {
     Prng? prng,
     this.edgeBias = 0,
     this.collectionMean = 2,
+    bool probe = false,
   })  : _prefix = prefix,
-        _prng = prng {
+        _prng = prng,
+        _probe = probe {
     if (!(edgeBias >= 0 && edgeBias <= 1)) {
       throw ArgumentError.value(
         edgeBias,
@@ -209,6 +223,11 @@ final class ConcreteTestCase implements TestCase {
   /// A case that replays [prefix], clamping values that no longer fit, and
   /// takes the simplest value for every choice past its end.
   ConcreteTestCase.replay(List<Choice<Object>> prefix) : this(prefix: prefix);
+
+  /// A case for one probe of Knuth's tree-size estimator (spec §3.6): each
+  /// integer and boolean choice picks uniformly from the values the exhaust
+  /// phase would try for it, and [probeSize] multiplies their counts.
+  ConcreteTestCase.probe(Prng prng) : this(prng: prng, probe: true);
 
   /// The concrete case behind [t], for a generator to make choices through.
   ///
@@ -242,6 +261,13 @@ final class ConcreteTestCase implements TestCase {
 
   final List<Choice<Object>> _prefix;
   final Prng? _prng;
+  final bool _probe;
+
+  /// For a [ConcreteTestCase.probe] case, the product of the number of
+  /// values each choice could have taken: one estimate of the size of the
+  /// choice tree. 1 for every other case.
+  double get probeSize => _probeSize;
+  double _probeSize = 1;
 
   final List<Choice<Object>> _choices = [];
   final List<Span> _spans = [];
@@ -350,6 +376,10 @@ final class ConcreteTestCase implements TestCase {
       value = previous is IntegerChoice
           ? template.clamp(previous.value)
           : template.simplest;
+    } else if (prng != null && _probe) {
+      final alternatives = integerAlternatives(template.lower, template.upper);
+      _probeSize *= alternatives.length;
+      value = alternatives[prng.nextBelow(alternatives.length)];
     } else if (prng != null) {
       value = choose == null
           ? randomInteger(prng, template, edgeBias)
@@ -385,6 +415,13 @@ final class ConcreteTestCase implements TestCase {
       value = previous is BooleanChoice
           ? template.clamp(previous.value)
           : template.simplest;
+    } else if (prng != null && _probe) {
+      final alternatives = [
+        for (final v in const [false, true])
+          if (template.permits(v)) v,
+      ];
+      _probeSize *= alternatives.length;
+      value = alternatives[prng.nextBelow(alternatives.length)];
     } else if (prng != null) {
       value = randomBoolean(prng, p);
     } else {
@@ -527,7 +564,9 @@ final class ConcreteTestCase implements TestCase {
       // ignore: invalid_use_of_protected_member
       final value = generator.generate(this);
       if (depth == 0 || label != null) {
-        _drawn.add(DrawnValue._(name, value, depth, span, label != null));
+        _drawn.add(
+          DrawnValue._(name, value, depth, span, label != null, generator),
+        );
       }
       return value;
     } finally {

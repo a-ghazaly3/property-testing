@@ -140,7 +140,8 @@ void main() {
 - `const Settings({int runs = 100, int? seed, int maxShrinks = 500, int maxSteps = 50, List<Phase> phases = Phase.values, Verbosity verbosity = Verbosity.normal})`:
   pass as `settings:` to any property. `runs` counts valid cases. `maxSteps` is the most steps
   in one `stateful` case (at least 1); other properties ignore it.
-- `enum Phase { reproduce, generate, shrink }`: always run in this order.
+- `enum Phase { reproduce, exhaust, generate, shrink }`: always run in this order. `exhaust` runs
+  only with `exhaustive:`.
 - `enum Verbosity { quiet, normal, verbose }`: `normal` prints nothing for a passing property.
 - Environment overrides, on the VM only: `SHERIFF_SEED` (hex), `SHERIFF_RUNS`, and
   `SHERIFF_REPORT=json` (one `SHERIFF/1 {…}` line per property). Under `flutter test`, pass the
@@ -161,6 +162,41 @@ void main() {
         phases: [Phase.generate, Phase.shrink],
         verbosity: Verbosity.quiet,
       ));
+}
+```
+
+## Exhaustive mode
+
+- `const Exhaustive({int budget = 100000, int maxSteps = 5, bool mergeStates = true})`: pass as
+  `exhaustive:` to `property`, `forAll1`–`forAll4` or `checkProperty` to check every input within
+  the generators' bounds before any random case, up to `budget` cases. If the whole space fits and
+  passes, the verdict is **exhaustive**: `held for all 20 cases: n = integers 0–9, flag = booleans`.
+  If the budget runs out, the verdict stays tested and says how much was covered. `maxSteps` and
+  `mergeStates` are for stateful search, which `stateful` doesn't take yet.
+- Every draw must be bounded: `integers(min: …, max: …)`, `lists(…, maxLength: …)`,
+  `strings(…, maxLength: …)`. An unbounded draw, a `doubles`, `recursive` or `deferred` fails the
+  unbounded health check, which names the label and the bound to add.
+- An integer draw with more than 64 values is tried only at its representative values (the bounds,
+  the values next to them, and -1, 0 and 1 when in range), and the verdict says so.
+- `Phase.exhaust` runs between `Phase.reproduce` and `Phase.generate`. Leave it out of
+  `Settings(phases: …)` to skip the exhaust phase.
+
+```dart
+import 'package:sheriff/sheriff.dart';
+import 'package:test/test.dart';
+
+enum Size { small, medium, large }
+
+void main() {
+  forAll2('every size has a price for every quantity up to 5', enums(Size.values),
+      integers(min: 1, max: 5), (size, quantity) {
+    final price = switch (size) {
+      Size.small => 1,
+      Size.medium => 2,
+      Size.large => 3,
+    };
+    expect(price * quantity, greaterThan(0));
+  }, labels: ['size', 'quantity'], exhaustive: const Exhaustive());
 }
 ```
 

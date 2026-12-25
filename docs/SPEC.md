@@ -91,8 +91,8 @@ void law1<A>(String description, Generator<A> a, bool Function(A a) body,
 void assume(bool condition); // top level, for law bodies; same as t.assume inside property
 ```
 
-- `law1`–`law4` and top-level `assume` are stretch (A13), and so is `exhaustive:` (A12). Until
-  then, `property` and `forAll1`–`forAll4` don't take `exhaustive:`.
+- `law1`–`law4` and top-level `assume` are stretch (A13). `exhaustive:` (A12) is built in 0.2
+  (P4): `property`, `forAll1`–`forAll4` and `checkProperty` take it.
 - The number in `forAll2` or `law2` is how many generated inputs there are. Dart has no variadic
   generics, so one name per arity is what keeps every input statically typed.
 - Dart can't read parameter names at run time. Inputs are labelled `arg1`, `arg2`, and so on,
@@ -152,7 +152,8 @@ final class Exhaustive {
 
 - `maxSteps` is exported with stateful testing (A11). Only `stateful` reads it, and it throws a
   `MisuseError` when `maxSteps` is below 1. Other properties ignore it. `Exhaustive` and
-  `Phase.exhaust` are stretch (A12).
+  `Phase.exhaust` are exported in 0.2 (P4). `Exhaustive.budget` below 1 is a misuse error.
+  `maxSteps` and `mergeStates` wait for stateful exhaustive (A14).
 - `runs` counts valid cases. Cases rejected by `assume` or `where` don't count.
 - Not in v0.1: `deadline`, `database`, and the `explicit`, `reuse` and `target` phases.
 - Environment overrides are read on the VM only: `SHERIFF_SEED` (hex), `SHERIFF_RUNS` and
@@ -465,7 +466,7 @@ accepted steps have been made:
 A candidate is accepted only if it's interesting (§3.3) and smaller in shortlex order: fewer
 choices first, then lexicographically smaller by the simplicity order.
 
-### 3.6 Exhaust phase (design §3.5; stretch, A12)
+### 3.6 Exhaust phase (design §3.5; A12, built in 0.2 as P4)
 
 - **Order (D22).** Walk the choice tree depth-first, simplest value first. After each run, mark its
   leaf done and backtrack to the deepest choice that still has an untried value. This order isn't
@@ -475,7 +476,18 @@ choices first, then lexicographically smaller by the simplicity order.
   only the values inside the range. The report names the exact set used for each label.
 - **Budget** counts test-case runs. When the budget runs out first, the verdict stays `tested`,
   and the wording gives the number explored and an estimate of the total, from Knuth's tree-size
-  estimator over 100 random probes.
+  estimator over 100 random probes. The generate phase then runs as usual. A probe that fails is
+  shrunk and reported like any other failure.
+- **Walk.** Each case replays a prefix of choices and takes the simplest value past it. After a
+  case, the deepest choice with a value not yet tried moves to its next value, simplest first,
+  and every choice after it is dropped. The walk is complete when no choice has a value left.
+  A forced choice has only its own value. A float choice can't be walked: `doubles` already notes
+  its draw as unbounded.
+- **Verdict.** When the walk completes and no case failed, the property gets the exhaustive
+  verdict and the generate phase doesn't run. The wording lists each top-level label with its
+  generator's `bounds`, in the order first drawn; a label with a representative set adds `at its
+  representative values {…}`. `N` counts the valid cases. `evidence.exhaustive.bounds` holds
+  the same label-to-text map.
 - **Pruned branches.** A branch pruned by `assume` or `where` counts as explored.
 - **Stateful exhaustive (stretch).** Search breadth-first over step sequences up to
   `Exhaustive.maxSteps`, replaying each prefix on a fresh SUT. With `mergeStates`, a model state
