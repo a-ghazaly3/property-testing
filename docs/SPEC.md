@@ -160,6 +160,12 @@ final class Exhaustive {
 | `oneOf(List<Generator<T>> generators, {List<double>? weights})` | the first generator | when every option is |
 | `nullable(Generator<T> g)` | `null` | when `g` is |
 | `recursive(base, extend, {int maxDepth = 5})`, `deferred(() => g)` | the base case | no |
+| `bigInts({BigInt? min, BigInt? max})` (0.2, P1) | 0, or the bound nearest 0 | when both bounds are given |
+| `durations({Duration? min, Duration? max})` (0.2, P1) | zero, or the bound nearest zero | when both bounds are given |
+| `dateTimes({DateTime? min, DateTime? max, bool utc = true})` (0.2, P1) | 2000-01-01T00:00:00Z, or the bound nearest it | no |
+| `bytes({int minLength = 0, int? maxLength})` (0.2, P1) | shorter, then zero bytes | with `maxLength` |
+| `runes({int min = 0, int max = 0x10FFFF})` (0.2, P1) | `min` | yes |
+| `uris({List<String> schemes = const ['http', 'https']})` (0.2, P1) | `http://a` (the first scheme, host `a`, nothing else) | no |
 
 - Combinators: `.map`, `.flatMap`, `.where` (tries 3 times, then rejects the case), and
   `composite((t) => ...)`. To write a custom generator, use `composite`.
@@ -169,7 +175,54 @@ final class Exhaustive {
   `\u0000`, `\t`, `é`, and an emoji made of a surrogate pair.
 - Every generator has a `String get bounds` for exhaustive wording, e.g. `integers 1–5`,
   `lists up to 3`, `one of {0, 1, 5, 99}` or `every Promo`.
-- Not in v0.1: `bigInts`, the v1.x generators, and `any<T>()` (design §11).
+- `strings` and `characters` also take `bool unicode = false` (0.2, P1). With `unicode: true`,
+  each character is a Unicode scalar value (any code point but a surrogate) instead of a
+  character of the alphabet, and giving an `alphabet` too is a misuse error. Each character
+  draws a class first, then a code point in it: ASCII, then the Basic Multilingual Plane, then
+  all of Unicode, so ASCII, accented letters, CJK and characters outside the BMP (surrogate
+  pairs in a Dart `String`) all show up. Within ASCII the order starts at `a`, so a string
+  shrinks toward `a`s, as with the default alphabet. Lengths count code points. Bounds text:
+  `strings unicode`, `strings unicode up to 4`, `characters unicode`.
+- The 0.2 generators (P1), in detail:
+  - **`bigInts`** is an origin (0, or the bound nearest 0) plus or minus a magnitude, with a
+    sign choice when both directions are open. A magnitude that can be at most 2^53 − 1 is
+    one `int` draw, so it's exact on JS and the shrinker's binary search finds the smallest
+    failing value. Past that, the low 53 bits are one `int` draw, and when they're at least
+    2^52 a 0-or-1 `int` choice (1 one time in eight) makes the magnitude wide: a bit length k
+    from 54 up, then the bits between the low 53 and the top bit, as 32-bit limbs from the
+    most significant down. When the shrinker binary-searches the low bits below 2^52, the wide
+    part drops away, so a failure that holds below 2^53 shrinks to the smallest failing value.
+    One that needs more shrinks to the smallest failing bit length, within a factor of 2: a
+    choice holds at most 64 bits, so the shrinker can't binary-search the whole magnitude (a
+    later engine change could). Limbs stay at or below the bound's while the limbs above equal
+    the bound's.
+    A missing bound means no limit on that side, and an unbounded side reaches 2^256. Bounds
+    text as `integers`: `bigInts`, `bigInts from 1`, `bigInts 0–255`.
+  - **`durations`** is `integers` over microseconds: a missing bound means no limit (on JS,
+    ±2^53 µs, about 285 years), and edge values include zero, ±1 µs and the bounds. Bounds
+    text: `durations`, `durations from 0:00:00.000000`, `durations 0:00:00.000000–1:00:00.000000`.
+  - **`dateTimes`** compares bounds as instants. The defaults are 0001-01-01T00:00:00Z and
+    9999-12-31T23:59:59.999999Z. It draws the UTC fields one at a time, year (as an offset from
+    2000), month, day, hour, minute, second, millisecond, microsecond, and keeps each inside
+    the bounds while the fields before it equal the bound's. Every field favours its edges, so
+    random cases hit month ends, February 29, midnight and the last microsecond of a day. With
+    `utc: false` the same instant comes back as local time (`toLocal()`), so a seed gives the
+    same instant everywhere but local fields depend on the machine's time zone. On the web,
+    `DateTime` has no microseconds, so the microsecond field is drawn and dropped. Bounds text:
+    `dateTimes`, or `dateTimes <min ISO 8601>–<max ISO 8601>` when a bound is given.
+  - **`bytes`** draws a `Uint8List`, each byte an `int` draw from 0 to 255. Bounds text as
+    `lists`: `bytes`, `bytes up to 16`.
+  - **`runes`** draws a Unicode scalar value from `min` to `max`, skipping the surrogates
+    (U+D800–U+DFFF): an index into the scalars of the range, so it shrinks toward `min`. A
+    bound outside 0–0x10FFFF, `min` greater than `max`, or a range of surrogates only is a misuse
+    error. Bounds text: `runes`, or `runes U+0041–U+005A` when a bound is given.
+  - **`uris`** draws a hierarchical URI with a host: a scheme from `schemes`, a host of one to
+    three labels (lowercase letters and digits, one to eight each), an optional port, zero to
+    three path segments, zero to two query parameters and an optional fragment. Path, query and
+    fragment text includes characters that need percent-encoding, and the `Uri` constructor
+    encodes them. An empty `schemes` or a scheme that isn't `[a-zA-Z][a-zA-Z0-9+.-]*` is a misuse
+    error. Bounds text: `uris http, https`. Not covered: `file:`, `mailto:` and `data:` URIs.
+- Not yet: `emails`, `uuids`, `fromRegex` (design §4), and `any<T>()` (design §11, P5).
 
 ### 2.5 Stateful testing
 
