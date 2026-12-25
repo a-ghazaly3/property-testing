@@ -243,7 +243,7 @@ percentage of correctness.
 package):
 
 ```sh
-dart pub global activate --source git https://github.com/a-ghazaly3/sheriff.git --git-path deputy
+dart pub global activate --source git https://github.com/a-ghazaly3/sheriff.git --git-path deputy --git-ref v0.1.0
 ```
 
 Then, in the package, `deputy init --skills` adds sheriff as a dev dependency, writes

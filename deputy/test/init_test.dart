@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:deputy/src/config.dart';
 import 'package:deputy/src/host.dart';
+import 'package:deputy/src/package.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -29,7 +30,7 @@ void main() {
         'dart',
         'pub',
         'add',
-        _pubAddArgument('main'),
+        _pubAddArgument(SheriffSource.defaultRef),
       ]);
       expect(run.calls.single.workingDirectory, p.normalize(dir.path));
 
@@ -55,7 +56,7 @@ void main() {
         'source': 'git',
         'url': 'https://github.com/a-ghazaly3/sheriff.git',
         'path': 'sheriff',
-        'ref': 'main',
+        'ref': SheriffSource.defaultRef,
         'version': null,
       });
       expect(json['changed'], isTrue);
@@ -68,7 +69,7 @@ void main() {
       expect(run.exitCode, 0);
       expect(run.stdout, '''
 deputy.yaml: created (agent: claude)
-sheriff: added (git ref main, in dev_dependencies) with `dart pub add`
+sheriff: added (git ref ${SheriffSource.defaultRef}, in dev_dependencies) with `dart pub add`
 Next: write sheriff properties under test/sheriff/ and run them with `dart test`.
 ''');
       expect(run.stdout, isNot(contains('\x1B[')));
@@ -132,7 +133,7 @@ Next: write sheriff properties under test/sheriff/ and run them with `dart test`
       final human = await deputy(['init'], directory: dir.path);
       expect(human.stdout, '''
 deputy.yaml: already there (agent: claude), unchanged
-sheriff: already a dependency (git ref main, in dev_dependencies), unchanged
+sheriff: already a dependency (git ref ${SheriffSource.defaultRef}, in dev_dependencies), unchanged
 Already set up: nothing changed.
 ''');
     });
@@ -206,7 +207,7 @@ Already set up: nothing changed.
         'flutter',
         'pub',
         'add',
-        _pubAddArgument('main'),
+        _pubAddArgument(SheriffSource.defaultRef),
       ]);
       expect((run.json['package'] as Map)['flutter'], isTrue);
 

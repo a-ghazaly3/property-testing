@@ -2,7 +2,7 @@ name: deputy
 description: >-
   A command-line tool that hands property-test work on a Dart package to an AI
   agent, then checks the agent's output with sheriff.
-version: 0.1.0-dev
+version: 0.1.0
 publish_to: none
 
 resolution: workspace

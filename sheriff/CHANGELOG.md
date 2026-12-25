@@ -1,4 +1,4 @@
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-25)
 
 The first release, as a git dependency. Nothing is on pub.dev yet.
 

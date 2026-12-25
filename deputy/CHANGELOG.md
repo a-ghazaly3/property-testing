@@ -1,4 +1,4 @@
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-25)
 
 The first release, installed with `dart pub global activate --source git`.
 Nothing is on pub.dev yet.
