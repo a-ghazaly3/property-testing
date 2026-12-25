@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/doctor-1.schema.json",
+  "$id": "https://github.com/a-ghazaly3/sheriff/blob/main/deputy/doc/schema/doctor-1.schema.json",
   "title": "deputy.doctor/1",
   "description": "What `deputy doctor --json` prints on stdout: every check, in a fixed order. deputy exits with 4 when a check failed (blocked is true), and with 0 otherwise.",
   "type": "object",

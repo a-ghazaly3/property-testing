@@ -1,4 +1,4 @@
-# property-testing
+# sheriff
 
 Property-based testing for Dart and Flutter, built to be driven by AI agents.
 
@@ -37,7 +37,7 @@ Each property earns a **verdict** that says exactly what was checked:
 sheriff isn't on pub.dev. Add it as a git dev-dependency:
 
 ```sh
-dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"main"}}'
+dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/sheriff.git","path":"sheriff","ref":"main"}}'
 dart pub add dev:test
 ```
 
@@ -85,7 +85,7 @@ range, a stateful model, and the insight tools.
 Install deputy globally (it needs Dart 3.11 or later, the Dart in Flutter 3.41):
 
 ```sh
-dart pub global activate --source git https://github.com/a-ghazaly3/property-testing.git --git-path deputy
+dart pub global activate --source git https://github.com/a-ghazaly3/sheriff.git --git-path deputy
 dart pub global activate skills   # once, for `deputy init --skills` on Dart 3.11
 ```
 

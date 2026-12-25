@@ -35,7 +35,7 @@ sheriff isn't on pub.dev. Add it as a git dev-dependency:
 dev_dependencies:
   sheriff:
     git:
-      url: https://github.com/a-ghazaly3/property-testing.git
+      url: https://github.com/a-ghazaly3/sheriff.git
       path: sheriff
       ref: main # pin a release tag, such as v0.1.0, once it exists
   test: ^1.25.6 # in a Flutter app, flutter_test instead
@@ -44,7 +44,7 @@ dev_dependencies:
 Or from the command line, in a Dart package:
 
 ```sh
-dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"main"}}'
+dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/sheriff.git","path":"sheriff","ref":"main"}}'
 dart pub add dev:test
 ```
 

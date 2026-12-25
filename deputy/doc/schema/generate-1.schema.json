@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/generate-1.schema.json",
+  "$id": "https://github.com/a-ghazaly3/sheriff/blob/main/deputy/doc/schema/generate-1.schema.json",
   "title": "deputy.generate/1",
   "description": "What `deputy generate --json` prints on stdout when every agent run finished, the guard found nothing to undo, and `deputy verify` ran on the test files they wrote (or didn't need to). A guard violation is a deputy.error/1 document instead (guard.outside_test, guard.protected_file, guard.git_changed or guard.not_undone, exit 3), and so is a failed agent (agent.failed, exit 4).",
   "type": "object",

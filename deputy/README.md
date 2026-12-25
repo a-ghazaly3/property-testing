@@ -41,7 +41,7 @@ nothing prompts without a terminal.
 deputy is installed globally, never added to an app:
 
 ```sh
-dart pub global activate --source git https://github.com/a-ghazaly3/property-testing.git --git-path deputy
+dart pub global activate --source git https://github.com/a-ghazaly3/sheriff.git --git-path deputy
 ```
 
 Add `--git-ref <tag>` to pin a version, and use the same ref for deputy and
@@ -86,7 +86,7 @@ real output of each command, run from the package root.
 
 ```console
 $ deputy init --agent print --skills
-deputy: adding sheriff: dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"main"}}'
+deputy: adding sheriff: dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/sheriff.git","path":"sheriff","ref":"main"}}'
 deputy: installing skills: dart run skills@ get -p sheriff --all --agent claude
 deputy: this Dart SDK has no `dart run <package>@`, so deputy runs the activated skills CLI.
 deputy: installing skills: dart pub global run skills get -p sheriff --all --agent claude
@@ -369,7 +369,7 @@ deputy init --agent print --skills   # the print agent, and sheriff's skills
 deputy init --agent print --ref main --json
 ```
 
-- It runs `dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"main"}}'`.
+- It runs `dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/sheriff.git","path":"sheriff","ref":"main"}}'`.
   A Flutter package, one whose pubspec depends on the `flutter` SDK, gets
   `flutter pub add` instead.
 - `--ref` defaults to `main` until the v0.1.0 tag exists.

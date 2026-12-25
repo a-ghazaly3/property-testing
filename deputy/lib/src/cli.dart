@@ -50,7 +50,7 @@ Future<int> runDeputy(List<String> args, Host host) async {
       'deputy hit an unexpected error: $e',
       hint:
           'This is a bug in deputy. Report it at '
-          'https://github.com/a-ghazaly3/property-testing/issues with the '
+          'https://github.com/a-ghazaly3/sheriff/issues with the '
           'command you ran and its output.',
     );
     if (output.documentWritten) {

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/brief-1.schema.json",
+  "$id": "https://github.com/a-ghazaly3/sheriff/blob/main/deputy/doc/schema/brief-1.schema.json",
   "title": "deputy.brief/1",
   "description": "What `deputy brief <file> --json` prints on stdout: the brief for one target (spec §6.4). Without --json, deputy prints the brief itself.",
   "type": "object",

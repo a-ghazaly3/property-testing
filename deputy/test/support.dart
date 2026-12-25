@@ -463,7 +463,7 @@ JsonSchema schemaFor(String id) {
 /// Where the schemas' `$id`s point. A `$ref` to another schema there reads
 /// the local file in doc/schema/.
 const _schemaBase =
-    'https://github.com/a-ghazaly3/property-testing/blob/main/deputy/doc/schema/';
+    'https://github.com/a-ghazaly3/sheriff/blob/main/deputy/doc/schema/';
 
 final _localSchemas = RefProvider.sync((String ref) {
   if (!ref.startsWith(_schemaBase)) return null;

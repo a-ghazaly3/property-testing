@@ -562,7 +562,7 @@ SDK, a tool deputy ran failed or ran past its timeout), 64 means a usage error (
 not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
 
 - **Installing deputy** (D29): `dart pub global activate --source git
-  https://github.com/a-ghazaly3/property-testing.git --git-path deputy --git-ref v0.1.0`. deputy is
+  https://github.com/a-ghazaly3/sheriff.git --git-path deputy --git-ref v0.1.0`. deputy is
   never added to the app.
 
 - **Flutter packages.** deputy treats a package as a Flutter package when its pubspec depends on
@@ -572,7 +572,7 @@ not implemented yet, or it needs a terminal), and 70 means a bug in deputy.
   <file>:<line>:<column> • <code>`). Formatting always uses `dart format`, which Flutter ships.
 - **`init`** writes `deputy.yaml`, adds sheriff as a git dev-dependency (D24), and with `--skills`
   installs the skills (§10.3). Running it again changes nothing that's already set up:
-  `dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/property-testing.git","path":"sheriff","ref":"v0.1.0"}}'`.
+  `dart pub add 'dev:sheriff:{"git":{"url":"https://github.com/a-ghazaly3/sheriff.git","path":"sheriff","ref":"v0.1.0"}}'`.
   (Dart 3.13's pub rejects `--dev` combined with a descriptor, so the section goes in the
   `dev:` prefix. The descriptor follows a colon: Dart 3.11's pub, in Flutter 3.41, reads
   `sheriff@{…}` as a version constraint and fails.) `--ref` defaults to `main` until the `v0.1.0` tag exists; the release switches
