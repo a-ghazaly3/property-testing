@@ -242,6 +242,12 @@ To build a custom generator, use `composite` or the combinators: don't extend `G
 `symbols`, `whitespace` (space and tab), `newlines`, `printableAscii` and `ascii` (all 128, control
 characters included). Join them with `+`: `strings(alphabet: Alphabet.uppercase + Alphabet.digits)`.
 
+`generatorFor<T>()` returns the generator registered for `T` with `registerGenerator<T>(g)`, or
+sheriff's default for `bool`, `int`, `double`, `String`, `BigInt`, `DateTime`, `Duration`, `Uri`
+and `Uint8List` (each also as `T?` and, but for the last two, `List<T>`). Register in `main`,
+before the properties: `registerGenerator<Size>(enums(Size.values));`. An unregistered type with
+no default is a misuse error.
+
 There are no named shortcuts for what a bound says: a non-empty list is `lists(g, minLength: 1)`,
 a positive int `integers(min: 1)`, an `int8` `integers(min: -128, max: 127)`.
 
@@ -371,6 +377,12 @@ void main() {
     expect(even.isEven, isTrue);
     expect(odd.isOdd, isTrue);
     expect(index, lessThan(list.length));
+  });
+
+  test('generatorFor finds a registered or default generator', () {
+    registerGenerator<Size>(enums(Size.values));
+    expect(Size.values, contains(generatorFor<Size>().example(seed: 1)));
+    expect(generatorFor<int>().example(seed: 1), isA<int>());
   });
 
   test('example draws one value outside a property', () {

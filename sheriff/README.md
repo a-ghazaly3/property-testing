@@ -188,8 +188,12 @@ A property moves the same way:
 | `generationPolicy: GenerationPolicy.exhaustive` | | `exhaustive: const Exhaustive()`: walks every input within the bounds, and gives the exhaustive verdict |
 | `generationPolicy: GenerationPolicy.auto` (the default) | | the default random run, which favours edge values; add `exhaustive:` where the space is small enough to check in full |
 
-Not yet in sheriff, and planned in 0.2: glados's generators by type
-(`any<T>()`).
+| | `Glados<Cart>().test('d', (cart) { … })`, `Glados2<int, String>()` | `forAll1('d', generatorFor<Cart>(), (cart) { … })`, `forAll2('d', generatorFor<int>(), generatorFor<String>(), …)` |
+| | `Any.setDefault<Cart>(any.cart)` | `registerGenerator<Cart>(carts())`, in `main` before the properties |
+| | `extension on Any { Generator<Cart> get cart => … }` | a top-level `Generator<Cart> carts() => composite((t) => …)` |
+
+sheriff's generators by type are called `generatorFor` and `registerGenerator`,
+not `any`, so they don't clash with mocktail's `any()`.
 
 ## Reading a failure
 

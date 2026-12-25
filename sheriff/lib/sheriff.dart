@@ -60,6 +60,7 @@ export 'src/gen/composite.dart' show composite;
 export 'src/gen/generator.dart' show Generator;
 export 'src/gen/numbers.dart' show bigInts, booleans, doubles, integers;
 export 'src/gen/recursion.dart' show deferred, recursive;
+export 'src/gen/registry.dart' show generatorFor, registerGenerator;
 export 'src/gen/selection.dart' show enums, just, nullable, oneOf, sampled;
 export 'src/gen/text.dart' show characters, strings;
 export 'src/gen/time.dart' show dateTimes, durations;

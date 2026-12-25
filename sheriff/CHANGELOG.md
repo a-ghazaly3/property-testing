@@ -22,6 +22,10 @@
   is exhaustive and names the bounds; when the budget runs out, the tested
   verdict says how much was covered. `Exhaustive` and `Phase.exhaust` are
   exported.
+- **Generators by type (P5):** `generatorFor<T>()` and
+  `registerGenerator<T>(g)`, glados's `any<T>()` and `Any.setDefault`, with
+  defaults for the core types. They aren't called `any`, so they don't clash
+  with mocktail's `any()`.
 
 ## 0.1.0 (2026-12-25)
 

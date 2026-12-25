@@ -263,8 +263,16 @@ final class Exhaustive {
     `integers(min: -128, max: 127)`, `positiveInt` is `integers(min: 1)`, `nonEmptyList(g)` is
     `lists(g, minLength: 1)`. The sheriff README's migration table maps every glados and
     kiri_check generator to one sheriff call.
-- Not yet: `emails`, `uuids`, `fromRegex` (design §4), Unicode categories (kiri_check's
-  `CharacterSet.letter(utf8)` and the like), and `any<T>()` (design §11, P5).
+- **Generators by type (0.2, P5, D42).** `Generator<T> generatorFor<T>()` returns the generator
+  registered for `T` with `void registerGenerator<T>(Generator<T> generator)`, or else sheriff's
+  default. Defaults, each the generator called with no arguments: `bool`, `int`, `double`,
+  `String`, `BigInt`, `DateTime`, `Duration`, `Uri` and `Uint8List`; each also as `T?`
+  (`nullable`) and, but for `Uri` and `Uint8List`, as `List<T>` (`lists`). Lookup is by exact
+  `Type`, so `List<Cart>` needs its own registration. A type with neither is a misuse error whose
+  fix is the `registerGenerator<T>(composite((t) => ...))` call. Registration is global: do it in
+  `main` before declaring the properties that use it.
+- Not yet: `emails`, `uuids`, `fromRegex` (design §4), and Unicode categories (kiri_check's
+  `CharacterSet.letter(utf8)` and the like).
 
 ### 2.5 Stateful testing
 
