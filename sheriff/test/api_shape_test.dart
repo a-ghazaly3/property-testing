@@ -159,6 +159,10 @@ void exactSignatures() {
   expectType<ForAll2Signature>(forAll2.exactType);
   expectType<ForAll3Signature>(forAll3.exactType);
   expectType<ForAll4Signature>(forAll4.exactType);
+  expectType<
+      Future<void> Function(
+          String description, FutureOr<void> Function(TestCase t) body,
+          {Settings? settings, String? reproduce})>(checkProperty.exactType);
 
   // §2.2 TestCase.
   final TestCase t = _unreachable();
@@ -234,6 +238,7 @@ void exactSignatures() {
           int? maxLength,
           bool unique,
           Object? Function(T element)? uniqueBy})>(lists.exactType);
+  expectType<int Function({int? seed})>(integers().example.exactType);
   expectType<String>(Alphabet.letters.exactType);
   expectType<String>(Alphabet.ascii.exactType);
   expectType<

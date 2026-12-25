@@ -836,6 +836,7 @@ awaiting sign-off.
 | D38 | sheriff keeps the name `Action` for v0.1. `package:flutter/widgets.dart` (and so `material.dart`) also exports an `Action`, so a widget test file that names sheriff's `Action` (the type of `Behaviour.actions`) imports Flutter with `hide Action`. The API sheet and the skills show that import. The `action(...)` function doesn't clash. Renaming the type stays possible until sheriff is first published (D17). Found by A4. | agreed | `SPEC.md` §2.5, §10.3 |
 | D39 | The GitHub repository is `a-ghazaly3/sheriff` (renamed from `property-testing` on 2026-12-23), after the engine people add to their apps. deputy stays in it, under `deputy/`. Git dependencies, `pub global activate --source git`, deputy's install hints and the JSON Schema IDs use the new URL. GitHub redirects the old one. | agreed | `SPEC.md` §6.1 |
 | D40 | sheriff and deputy are licensed under BSD-3-Clause, the license of the Dart SDK and most dart.dev packages. `LICENSE` is at the repository root and in each package. | agreed | `README.md` |
+| D41 | No per-property hooks (kiri_check's `setUp`, `tearDown`, `onFalsify`, `ignoreFalsify`): the body, `Harness.dispose`, the failure message and the record already do each job. Instead `checkProperty` runs a property inside any test, so widget-bound properties run in `testWidgets` and still shrink, and `Generator.example()` draws a value outside a property. | agreed | spec §2.1, §2.4 |
 
 ## 11. Open questions
 

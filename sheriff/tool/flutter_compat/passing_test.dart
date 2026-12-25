@@ -35,6 +35,18 @@ void main() {
     );
     expect(find.text('ok'), findsOneWidget);
   });
+
+  // checkProperty runs a property inside testWidgets, with the tester.
+  testWidgets('a property inside a widget test', (tester) async {
+    await checkProperty('the text shows what was drawn', (t) async {
+      final word = t.draw(strings(alphabet: Alphabet.letters, minLength: 1),
+          label: 'word');
+      await tester.pumpWidget(
+        Directionality(textDirection: TextDirection.ltr, child: Text(word)),
+      );
+      expect(find.text(word), findsOneWidget);
+    });
+  });
 }
 
 class Counter {

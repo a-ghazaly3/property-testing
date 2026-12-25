@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:meta/meta.dart';
 
 import '../core/case.dart';
+import '../core/random_values.dart';
 import '../core/rejection.dart';
 import '../core/test_case.dart';
+import '../random/prng.dart';
+import '../runner/runner.dart' show insideProperty;
 import 'composite.dart';
 import 'distinct.dart';
+import 'misuse.dart';
 
 /// A description of how to draw a value of type [T].
 ///
@@ -73,7 +79,54 @@ abstract class Generator<T> {
   /// final odd = integers(min: 0, max: 99).where((n) => n.isOdd);
   /// ```
   Generator<T> where(bool Function(T value) test) => _Where(this, test);
+
+  /// Draws one value outside a property: to look at what this generator
+  /// makes, or to build a fixture.
+  ///
+  /// ```dart
+  /// print(lists(integers(min: 0, max: 9), maxLength: 4).example());
+  /// ```
+  ///
+  /// A value from [example] isn't shrunk and can't be reproduced, so a test
+  /// draws with `t.draw` inside a property instead. The same [seed] gives
+  /// the same value. Without one, calls in a row give different values.
+  ///
+  /// Throws a [StateError] when `where` rejects 100 draws in a row, and a
+  /// misuse error when called inside a property body.
+  T example({int? seed}) {
+    if (Zone.current[insideProperty] == true) {
+      misuse(
+        'example() was called inside a property. A value from example() '
+            "isn't shrunk or reproduced: draw it from the case instead.",
+        "t.draw(generator, label: 'value')",
+      );
+    }
+    var next = seed ?? _freshSeed();
+    for (var attempt = 0; attempt < 100; attempt++) {
+      final t = ConcreteTestCase.generate(
+        Prng(next),
+        edgeBias: lateEdgeBias,
+        collectionMean: 5,
+      );
+      try {
+        final value = t.draw(this);
+        t.finish();
+        return value;
+      } on StopCase {
+        next++;
+      }
+    }
+    throw StateError(
+      'example() was rejected 100 times in a row by `where` on $bounds. '
+      'Use a bounded generator in place of the where.',
+    );
+  }
 }
+
+var _examples = 0;
+
+int _freshSeed() =>
+    DateTime.now().microsecondsSinceEpoch + 0x9E3779B9 * _examples++;
 
 final class _Mapped<T, R> extends Generator<R> implements CountsValues {
   _Mapped(this._source, this._convert);

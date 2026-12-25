@@ -34,6 +34,13 @@ Each one declares a `package:test` test. Call them at the top level of `main` or
 
 The body may be `async`. Await everything inside it.
 
+- `Future<void> checkProperty(String description, FutureOr<void> Function(TestCase t) body, {Settings? settings, String? reproduce})`:
+  runs a property inside the test that calls it, with the same phases, shrinking and failures as
+  `property`. Use it where `property` can't declare the test, above all inside Flutter's
+  `testWidgets`, so the body can use `tester`:
+  `testWidgets('…', (tester) async { await checkProperty('…', (t) async { … await tester.pumpWidget(…); … }); });`.
+  Always `await` it. Never call it inside a property body.
+
 ```dart
 import 'package:sheriff/sheriff.dart';
 import 'package:test/test.dart';
@@ -60,6 +67,13 @@ void main() {
         (a, b, c) {
       expect((a + b) + c, a + (b + c));
     }, labels: ['a', 'b', 'c']);
+
+    test('checkProperty runs a property inside a test', () async {
+      await checkProperty('abs is never negative', (t) {
+        final n = t.draw(integers(min: -1000, max: 1000), label: 'n');
+        expect(n.abs(), greaterThanOrEqualTo(0));
+      });
+    });
 
     forAll4('substring stays inside the string', strings(),
         integers(min: 0, max: 10), integers(min: 0, max: 10), booleans(),
@@ -203,6 +217,8 @@ On every `Generator<T>`:
   rejects the case. Prefer a bounded generator: `integers(min: 1)`, not
   `integers().where((n) => n > 0)`.
 - `String get bounds`: the values it covers in words, e.g. `integers 1–5`.
+- `T example({int? seed})`: one value, outside a property, to see what a generator makes. Not
+  for tests: it isn't shrunk or reproduced. Inside a property, draw with `t.draw`.
 
 `sets` and `maps` need distinct elements or keys. When they come from a small space, keep
 `maxLength` at most the number of distinct values: `sets(integers(min: 0, max: 9), maxLength: 10)`.
@@ -313,6 +329,10 @@ void main() {
     expect(even.isEven, isTrue);
     expect(odd.isOdd, isTrue);
     expect(index, lessThan(list.length));
+  });
+
+  test('example draws one value outside a property', () {
+    expect(integers(min: 1, max: 5).example(seed: 1), inInclusiveRange(1, 5));
   });
 
   test('bounds describes the values', () {

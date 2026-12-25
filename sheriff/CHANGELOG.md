@@ -11,6 +11,11 @@
   `uniqueBy: (e) => key`, and `Alphabet` names common alphabets
   (`Alphabet.digits`, `Alphabet.letters`, `Alphabet.ascii`, …). The sheriff
   README maps every kiri_check and glados generator to one sheriff call.
+- **Properties inside any test, and `example()` (P3):** `checkProperty`
+  runs a property inside the test that calls it, so a property inside
+  Flutter's `testWidgets` can use `tester` and still shrinks.
+  `Generator.example()` draws one value outside a property. The migration
+  table says where each kiri_check hook went.
 
 ## 0.1.0 (2026-12-25)
 

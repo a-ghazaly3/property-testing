@@ -6,9 +6,10 @@
 # under `flutter test`. It checks that:
 #
 # - sheriff resolves next to flutter_test, which pins test_api (R3, D20);
-# - passing properties, forAll, stateful and a widget test pass, and print
-#   nothing from sheriff;
-# - failing properties fail with a shrunk report and a reproduce string;
+# - passing properties, forAll, stateful, a widget test and checkProperty in
+#   a widget test pass, and print nothing from sheriff;
+# - failing properties, checkProperty in testWidgets included, fail with a
+#   shrunk report and a reproduce string;
 # - SHERIFF_SEED, SHERIFF_RUNS and SHERIFF_REPORT reach sheriff both as
 #   environment variables and as --dart-define values, and the environment
 #   variable wins when both are set (spec §2.3; R8).
@@ -106,6 +107,11 @@ expect_line "    invariant 'value matches model' failed after step 12" \
   "stateful shrink"
 expect_output "to stateful('counter with a buggy reset')" \
   "stateful reproduce string"
+# Flutter's exception printer doesn't indent the report as the expanded
+# reporter does.
+expect_line "  word = aaaaaaaaaa" "checkProperty in testWidgets shrink"
+expect_output "checkProperty('words fit in nine characters')" \
+  "checkProperty reproduce string"
 
 # The record's JSON sits inside the reporter's JSON, so its quotes are escaped.
 log "--dart-define reaches sheriff, read through --reporter json as deputy does"
