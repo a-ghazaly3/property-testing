@@ -98,7 +98,11 @@ nothing.
 | Generator | Draws |
 |---|---|
 | `integers({min, max})`, `doubles({min, max, allowNaN, allowInfinity})`, `booleans()` | numbers and booleans. Random cases favour edge values such as the bounds, -1, 0, 1 and powers of two. |
-| `strings({alphabet, minLength, maxLength})`, `characters({alphabet})` | text. The default alphabet is printable ASCII plus `\u0000`, a tab, `é` and an emoji. |
+| `strings({alphabet, minLength, maxLength, unicode})`, `characters({alphabet, unicode})` | text. The default alphabet is printable ASCII plus `\u0000`, a tab, `é` and an emoji. `unicode: true` draws from all of Unicode instead. |
+| `runes({min, max})` | Unicode code points, never a surrogate |
+| `bigInts({min, max})`, `durations({min, max})` | `BigInt`s, and `Duration`s in whole microseconds |
+| `dateTimes({min, max, utc})` | `DateTime`s, favouring month ends, February 29 and midnight |
+| `bytes({minLength, maxLength})`, `uris({schemes})` | `Uint8List`s, and `Uri`s with a host |
 | `lists(of, {minLength, maxLength})`, `sets(...)`, `maps(keys, values, {...})` | collections |
 | `tuples2(a, b)` to `tuples8(...)` | records, such as `(int, bool)` |
 | `just(value)`, `sampled(values, {weights})`, `enums(E.values)`, `oneOf(generators, {weights})`, `nullable(g)` | a fixed value, one of a list, or `null` |

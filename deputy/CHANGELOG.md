@@ -1,3 +1,9 @@
+## 0.2.0-dev (unreleased)
+
+- The brief's API sheet lists sheriff's 0.2 generators: `bigInts`,
+  `durations`, `dateTimes`, `bytes`, `runes`, `uris`, and `unicode: true` on
+  `strings` and `characters`.
+
 ## 0.1.0 (2026-12-25)
 
 The first release, installed with `dart pub global activate --source git`.

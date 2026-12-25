@@ -1,3 +1,13 @@
+## 0.2.0-dev (unreleased)
+
+- **More generators (P1):** `bigInts`, `durations`, `dateTimes`, `bytes`,
+  `runes` and `uris`, and `unicode: true` on `strings` and `characters` for
+  text from all of Unicode. `dateTimes` draws field by field, so random cases
+  hit month ends, February 29 and midnight, and a failure shrinks toward
+  2000-01-01T00:00:00Z. `bigInts` shrinks to the smallest failing value below
+  2^53, and to the smallest failing bit length past that. Each is in the API
+  sheet and spec §2.4.
+
 ## 0.1.0 (2026-12-25)
 
 The first release, as a git dependency. Nothing is on pub.dev yet.

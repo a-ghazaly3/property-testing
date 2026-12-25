@@ -14,6 +14,8 @@
 // `strict-casts`.
 import 'dart:async';
 
+import 'dart:typed_data';
+
 import 'package:sheriff/sheriff.dart';
 import 'package:test/test.dart';
 
@@ -210,9 +212,22 @@ void exactSignatures() {
       Generator<String> Function(
           {String? alphabet,
           int minLength,
-          int? maxLength})>(strings.exactType);
-  expectType<Generator<String> Function({String? alphabet})>(
+          int? maxLength,
+          bool unicode})>(strings.exactType);
+  expectType<Generator<String> Function({String? alphabet, bool unicode})>(
       characters.exactType);
+  // 0.2, P1.
+  expectType<Generator<BigInt> Function({BigInt? min, BigInt? max})>(
+      bigInts.exactType);
+  expectType<Generator<Duration> Function({Duration? min, Duration? max})>(
+      durations.exactType);
+  expectType<
+      Generator<DateTime> Function(
+          {DateTime? min, DateTime? max, bool utc})>(dateTimes.exactType);
+  expectType<Generator<Uint8List> Function({int minLength, int? maxLength})>(
+      bytes.exactType);
+  expectType<Generator<int> Function({int min, int max})>(runes.exactType);
+  expectType<Generator<Uri> Function({List<String> schemes})>(uris.exactType);
   expectType<
       Generator<List<T>> Function<T>(Generator<T> of,
           {int minLength, int? maxLength})>(lists.exactType);
