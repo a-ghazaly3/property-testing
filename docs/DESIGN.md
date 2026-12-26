@@ -839,6 +839,7 @@ awaiting sign-off.
 | D41 | No per-property hooks (kiri_check's `setUp`, `tearDown`, `onFalsify`, `ignoreFalsify`): the body, `Harness.dispose`, the failure message and the record already do each job. Instead `checkProperty` runs a property inside any test, so widget-bound properties run in `testWidgets` and still shrink, and `Generator.example()` draws a value outside a property. | agreed | spec §2.1, §2.4 |
 | D42 | A glados-style registry of generators by type, as `generatorFor<T>()` and `registerGenerator<T>(g)`, with defaults for the core types (each also nullable and as a list). Not `any<T>()`: mocktail's `any()` is in most Flutter test files, and two top-level `any`s can't be imported together. Laws that omit generators wait for the law ticket (A13). | agreed | spec §2.4 |
 | D43 | Explicit examples are given both ways: as values or records on `forAll1`–`forAll4` (`examples: [(0, '')]`), and as maps from label to value on `property` and `checkProperty` (`examples: [{'xs': []}]`). A failing example is reported unshrunk, as the user chose it. | agreed | spec §2.3 |
+| D44 | Swarm testing is always on for random stateful cases, drawn like the D36 weights so replay and shrinking ignore it. Stateful exhaustive search reuses the §3.6 walk over a case's choices, not a separate breadth-first search, and merges states by the model's `toString()`, never by a default `Instance of …`, so merging can't wrongly prune. | agreed | spec §2.5 |
 
 ## 11. Open questions
 

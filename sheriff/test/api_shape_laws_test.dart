@@ -1,25 +1,16 @@
-// The API-shape test for the parts of spec §2 that sheriff doesn't export yet
-// (D33). They live in lib/src as stubs, and join package:sheriff with the
-// ticket that builds them:
-//
-// - A13: `law1`–`law4` and the top-level `assume`.
-// - A14: the `exhaustive:` argument of `stateful`.
-//
-// When a ticket exports its names, it moves their checks to
-// api_shape_test.dart, which sees only package:sheriff's exports. Checks for
-// a name that isn't in lib/src at all (the `exhaustive:` argument of
-// `stateful`) come back with that ticket too. Spec §2 still gives their shapes.
+// The API-shape test for the laws, `law1`–`law4` and the top-level `assume`
+// (spec §2.1; A13, built in 0.2 as P7). Until then they were stubs, pinned
+// here; now package:sheriff exports them, and this file sees only its
+// exports, as api_shape_test.dart does.
 //
 // Compiling this file is the check, as in api_shape_test.dart.
 import 'package:sheriff/sheriff.dart';
-import 'package:sheriff/src/api/property.dart'
-    show assume, law1, law2, law3, law4;
 import 'package:test/test.dart';
 
 import 'api_shape_test.dart' show ExactType, Item, Promo, expectType;
 
 void main() {
-  test('the API that is not exported yet keeps the shapes the spec gives', () {
+  test('the laws keep the shapes the spec gives', () {
     // Never called. Compiling them is what this test checks.
     expect(shapes, hasLength(4));
   });
@@ -34,8 +25,7 @@ const shapes = <void Function()>[
 ];
 
 // ---------------------------------------------------------------------------
-// Spec §2: the exact signature of every function, constructor and member
-// that isn't exported yet.
+// Spec §2.1: the exact signature of each law declarer and assume.
 // ---------------------------------------------------------------------------
 
 /// `law1` (spec §2.1).
@@ -44,6 +34,7 @@ typedef Law1Signature = void Function<A>(
     {List<String>? labels,
     Settings? settings,
     Exhaustive? exhaustive,
+    List<A>? examples,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -57,6 +48,7 @@ typedef Law2Signature = void Function<A, B>(String description, Generator<A> a,
     {List<String>? labels,
     Settings? settings,
     Exhaustive? exhaustive,
+    List<(A, B)>? examples,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -70,6 +62,7 @@ typedef Law3Signature = void Function<A, B, C>(String description,
     {List<String>? labels,
     Settings? settings,
     Exhaustive? exhaustive,
+    List<(A, B, C)>? examples,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -88,6 +81,7 @@ typedef Law4Signature = void Function<A, B, C, D>(
     {List<String>? labels,
     Settings? settings,
     Exhaustive? exhaustive,
+    List<(A, B, C, D)>? examples,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -95,7 +89,7 @@ typedef Law4Signature = void Function<A, B, C, D>(
     Object? tags,
     Map<String, dynamic>? onPlatform});
 
-/// Pins every signature in spec §2 that isn't exported yet.
+/// Pins the laws' signatures.
 void exactSignatures() {
   // §2.1 Laws and the top-level assume (A13).
   expectType<Law1Signature>(law1.exactType);

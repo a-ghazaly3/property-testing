@@ -346,6 +346,21 @@ representative values only. If the budget runs out, sheriff carries on with
 random cases, and the tested verdict says how much of the space it covered. A
 failure is shrunk as usual.
 
+## Laws
+
+A law is a property whose body returns its condition, in a restricted style
+that `deputy prove` can turn into a theorem: `assume(…)` lines, then `final`
+locals, then `return`. It runs like `forAll1`–`forAll4`:
+
+```dart
+law1('clamping stays in range', integers(), (n) {
+  final clamped = n.clamp(0, 100);
+  return 0 <= clamped && clamped <= 100;
+}, labels: ['n']);
+```
+
+A false law fails with `law returned false` and a shrunk counterexample.
+
 ## Known inputs, slow cases and saved failures
 
 - **Explicit examples** run before any random case: `examples: [(0, '')]` on
@@ -459,6 +474,14 @@ void main() {
   draws from one `precondition: (_) => !pool.isEmpty`.
 
 A failing sequence is shrunk to fewer steps with simpler arguments.
+
+Each random case turns about half the actions off (swarm testing), so some
+cases repeat a few actions many times, which finds bugs that need a long run of
+one action. To check every sequence of up to a few steps instead, pass
+`exhaustive: const Exhaustive(maxSteps: 5)` to `stateful`. With a model whose
+`toString()` shows its state, states already reached are merged, and the
+verdict reads `held in every reachable state within 5 steps (16 states, merged
+by model).`
 
 ## Use it in a Flutter app
 

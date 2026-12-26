@@ -1,7 +1,7 @@
 // The API-shape test: sheriff's public API has the signatures spec §2 gives,
 // and the examples in design §4 compile as written, with the types inferred
-// that the examples rely on. The parts of spec §2 that aren't exported yet
-// (D33), with design §8.1, are in api_shape_pending_test.dart.
+// that the examples rely on. The laws, with design §8.1, are in
+// api_shape_laws_test.dart.
 //
 // Compiling this file is the check. `main` never calls the functions below:
 // it only counts them. A wrong signature, or an inference that falls back to
@@ -144,6 +144,7 @@ typedef ForAll4Signature = void Function<A, B, C, D>(
 typedef StatefulSignature = void Function<M, S>(
     String description, Behaviour<M, S> behaviour,
     {Settings? settings,
+    Exhaustive? exhaustive,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -895,7 +896,7 @@ final class Digits extends Generator<int> {
 }
 
 // ---------------------------------------------------------------------------
-// Types the generator checks use. api_shape_pending_test.dart uses them too.
+// Types the generator checks use. api_shape_laws_test.dart uses them too.
 // ---------------------------------------------------------------------------
 
 /// The promo codes in design §8.1.

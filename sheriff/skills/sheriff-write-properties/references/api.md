@@ -93,6 +93,34 @@ void main() {
 }
 ```
 
+## Laws
+
+- `law1<A>(String description, Generator<A> a, bool Function(A a) body, {…})`, and `law2`–`law4`:
+  a property whose body **returns** its condition. A law runs like `forAll1`–`forAll4` and takes
+  the same named arguments; it fails with "law returned false" and a shrunk counterexample.
+  Write it in the restricted style `deputy prove` can translate: zero or more `assume(…);` lines,
+  then `final` locals, then `return <condition>;`.
+- `void assume(bool condition)`: the top-level `assume`, for law bodies, which have no `t`. It
+  rejects the case like `t.assume`. Outside a property it throws a `StateError`.
+
+```dart
+import 'package:sheriff/sheriff.dart';
+
+void main() {
+  law1('clamping stays in range', integers(), (n) {
+    final clamped = n.clamp(0, 100);
+    return 0 <= clamped && clamped <= 100;
+  }, labels: ['n']);
+
+  law2('integer division undoes multiplication', integers(min: -1000, max: 1000),
+      integers(min: -1000, max: 1000), (a, b) {
+    assume(b != 0);
+    final product = a * b;
+    return product ~/ b == a;
+  }, labels: ['a', 'b']);
+}
+```
+
 ## `TestCase`
 
 The `t` a property body gets. sheriff creates it; you only call it.
@@ -414,8 +442,14 @@ Checks a system with state (the SUT) against a model: a small, obviously correct
 state. Each case creates a fresh SUT and model, runs a random sequence of actions on both, and
 checks every invariant after every step. A failure is shrunk to a short sequence of steps.
 
-- `stateful<M, S>(String description, Behaviour<M, S> behaviour, {Settings? settings, String? reproduce, String? testOn, Timeout? timeout, Object? skip, Object? tags, Map<String, dynamic>? onPlatform})`:
-  declares the test. `Settings(maxSteps: …)` sets the most steps per case (default 50).
+- `stateful<M, S>(String description, Behaviour<M, S> behaviour, {Settings? settings, Exhaustive? exhaustive, String? reproduce, String? testOn, Timeout? timeout, Object? skip, Object? tags, Map<String, dynamic>? onPlatform})`:
+  declares the test. `Settings(maxSteps: …)` sets the most steps per case (default 50). Each
+  random case turns about half the actions off (swarm testing), so some cases hammer a few
+  actions; shrinking and replay are unaffected.
+- `exhaustive: const Exhaustive(maxSteps: 5)` checks every action sequence of up to `maxSteps`
+  steps (every argument draw must be bounded). With `mergeStates` (default `true`), a model state
+  already reached in as few steps isn't explored again; give the model a `toString()` that shows
+  its whole state, or states aren't merged.
 - `abstract class Behaviour<M, S>`: extend it and override
   `Harness<S> get harness`, `M initial()`, `List<Action<M, S>> get actions`,
   `List<Invariant<M, S>> get properties`, and, when actions share values,

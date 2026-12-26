@@ -751,7 +751,7 @@ class _Counts {
 }
 
 /// Seeds whose first failing case fails 'three a', for 'two'.
-const _threeAFirst = [1, 2, 5, 9];
+const _threeAFirst = [2, 4, 5, 9];
 
 final class _TwoChecks extends Behaviour<_Counts, _Counts> {
   final List<String> failed = [];

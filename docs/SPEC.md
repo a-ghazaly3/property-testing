@@ -58,8 +58,9 @@ examples/cart/                small package with planted bugs (§9)
 
 This is the whole v0.1 API. `package:sheriff/sheriff.dart` exports a name only once it works
 (D33). Until its ticket lands, a name stays in `lib/src`, as a stub or as a recorder nothing
-reports yet, and `test/api_shape_pending_test.dart` pins its signature. The ticket that builds it
-exports it, and moves its checks to `test/api_shape_test.dart`.
+reports yet, and a pending API-shape test pins its signature. The ticket that builds it exports
+it, and moves its checks to `test/api_shape_test.dart`. Since 0.2 (P7) every name in this section
+is exported: the laws' checks are in `test/api_shape_laws_test.dart`.
 
 | Exported with | Names |
 |---|---|
@@ -91,8 +92,11 @@ void law1<A>(String description, Generator<A> a, bool Function(A a) body,
 void assume(bool condition); // top level, for law bodies; same as t.assume inside property
 ```
 
-- `law1`–`law4` and top-level `assume` are stretch (A13). `exhaustive:` (A12) is built in 0.2
-  (P4): `property`, `forAll1`–`forAll4` and `checkProperty` take it.
+- `law1`–`law4` and top-level `assume` (A13) are built in 0.2 (P7). A law runs like
+  `forAll1`–`forAll4` and takes the same named arguments, `examples:` included; its record's
+  `kind` is `law`. Top-level `assume` finds the running case through a zone value.
+  `exhaustive:` (A12) is built in 0.2 (P4): `property`, `forAll1`–`forAll4`, `checkProperty`,
+  the laws and `stateful` take it.
 - The number in `forAll2` or `law2` is how many generated inputs there are. Dart has no variadic
   generics, so one name per arity is what keeps every input statically typed.
 - Dart can't read parameter names at run time. Inputs are labelled `arg1`, `arg2`, and so on,
@@ -161,7 +165,7 @@ final class Exhaustive {
 - `maxSteps` is exported with stateful testing (A11). Only `stateful` reads it, and it throws a
   `MisuseError` when `maxSteps` is below 1. Other properties ignore it. `Exhaustive` and
   `Phase.exhaust` are exported in 0.2 (P4). `Exhaustive.budget` below 1 is a misuse error.
-  `maxSteps` and `mergeStates` wait for stateful exhaustive (A14).
+  `maxSteps` and `mergeStates` are for stateful exhaustive (A14, built in 0.2 P7).
 - `runs` counts valid cases. Cases rejected by `assume` or `where` don't count.
 - **`deadline` (0.2, P6)** is a `Duration?`, off by default. A case whose body takes longer fails
   with `DeadlineExceeded` (a `TestFailure`): `case took 312ms, longer than the deadline of
@@ -354,8 +358,19 @@ void stateful<M, S>(String description, Behaviour<M, S> behaviour,
     {Settings? settings, Exhaustive? exhaustive, String? reproduce, /* test params */});
 ```
 
-- `stateful` doesn't take `exhaustive:` until stateful exhaustive (A14) builds it, as with
-  `property` and A12 (D33).
+- **Stateful exhaustive (A14, 0.2 P7).** `stateful(…, exhaustive: Exhaustive(maxSteps: 5))`
+  runs the exhaust phase over action sequences: the §3.6 walk over the case's choices (whether to
+  take another step, which enabled action, its arguments) checks every sequence of up to
+  `Exhaustive.maxSteps` steps, whose arguments must be bounded, and every case runs up to that
+  many steps. With `mergeStates` (the default), a case that reaches a model state another path
+  already reached in as few steps or fewer stops there, as a pruned branch: states are told
+  apart by the model's `toString()`, so a model left with the default `Instance of …` isn't
+  merged. The wording is `held in every reachable state within 5 steps (16 states, merged by
+  model).`, or `(… action sequences)` without merging.
+- **Swarm testing (A15, 0.2 P7).** Each random stateful case turns about half its actions off
+  (each one with probability ½, from the case's own PRNG), as it draws the D36 weights. When every
+  action whose precondition holds is off, they all come back for that step. As with the weights,
+  only the chosen index is recorded, so replay, shrinking and reproduce strings don't see it.
 
 - **Why `action(...)` and not an `Action(...)` constructor (D25):** inside a
   `List<Action<M, S, Object?>>`, Dart infers an action's argument type from the list, not from

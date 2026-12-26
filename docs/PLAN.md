@@ -121,7 +121,8 @@ reviewer checks.
 | A18 | The two skills, with references, `skills_lint` and the example sync check in CI (spec §10.3) | A11 for the draft, A17 for the final | `skills_lint` passes. Draft by Mon for the first trial, final by Wed. Updated for the finished deputy on 2026-12-22 (#38); the overflow rule came from S4. **Done 2026-12-22:** A17 (#40) linked the examples from both skills. | Mon–Wed |
 
 A ticket that builds part of spec §2 also exports it from `package:sheriff`, and moves its checks
-from `test/api_shape_pending_test.dart` to `test/api_shape_test.dart` (D33). Spec §2 lists which
+from the pending API-shape test to `test/api_shape_test.dart` (D33). Since 0.2 (P7), nothing is
+pending. Spec §2 lists which
 names each of A10 to A13 exports.
 
 ### Stream B: deputy (`deputy/`, `examples/cart/`)
