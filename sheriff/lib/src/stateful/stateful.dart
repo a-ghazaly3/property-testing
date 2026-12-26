@@ -157,6 +157,15 @@ Future<void> _steps(
           '    ];',
     );
   }
+  List<ActionImpl<Object?, Object?, Object?>> impls(
+    List<Action<Object?, Object?>> list,
+  ) =>
+      [
+        for (final action in list)
+          action as ActionImpl<Object?, Object?, Object?>,
+      ];
+  final initialActions = impls(behaviour.initialActions);
+  final finalActions = impls(behaviour.finalActions);
   final invariants = behaviour.properties;
   for (final pool in behaviour.pools) {
     resetPool(pool, record.scope);
@@ -170,10 +179,56 @@ Future<void> _steps(
     record.at(_Phase.initial);
     final model = behaviour.initial();
     await _checkInvariants(model, sut, invariants, record);
+    var done = 0;
 
+    // Draws an action's arguments, runs it, updates the model and checks the
+    // postcondition and the invariants: one step.
+    Future<void> perform(ActionImpl<Object?, Object?, Object?> action) async {
+      record
+        ..at(_Phase.args, action.name)
+        ..scope.action = action.name;
+      final firstDraw = t.drawn.length;
+      final Object? args;
+      try {
+        args = action.drawArgs(t);
+      } finally {
+        record.scope.action = null;
+        record.steps.add(_stepView(action.name, t, firstDraw));
+      }
+
+      record.at(_Phase.run, action.name);
+      final result = await action.runOn(sut, args);
+      record.at(_Phase.update, action.name);
+      await action.updateModel(model, args);
+      record.at(_Phase.postcondition, action.name);
+      await action.checkPostcondition(model, args, result);
+      await _checkInvariants(model, sut, invariants, record);
+    }
+
+    // The fixed steps of initialActions and finalActions, each skipped when
+    // its precondition is false.
+    Future<void> performFixed(
+      List<ActionImpl<Object?, Object?, Object?>> fixed,
+    ) async {
+      for (final action in fixed) {
+        record
+          ..step = done + 1
+          ..at(_Phase.precondition, action.name);
+        if (!action.enabled(model)) continue;
+        t.startSpan(stepSpanLabel);
+        try {
+          done++;
+          await perform(action);
+        } finally {
+          if (!t.isFinished) t.stopSpan();
+        }
+      }
+    }
+
+    await performFixed(initialActions);
     List<double>? weights;
     for (var step = 1; step <= maxSteps; step++) {
-      record.step = step;
+      record.step = done + 1;
       t.startSpan(stepSpanLabel);
       try {
         final enabled = <int>[];
@@ -197,31 +252,13 @@ Future<void> _steps(
             return weightedIndex(prng, [for (final i in enabled) all[i]]);
           },
         );
-        final action = actions[enabled[pick]];
-
-        record
-          ..at(_Phase.args, action.name)
-          ..scope.action = action.name;
-        final firstDraw = t.drawn.length;
-        final Object? args;
-        try {
-          args = action.drawArgs(t);
-        } finally {
-          record.scope.action = null;
-          record.steps.add(_stepView(action.name, t, firstDraw));
-        }
-
-        record.at(_Phase.run, action.name);
-        final result = await action.runOn(sut, args);
-        record.at(_Phase.update, action.name);
-        await action.updateModel(model, args);
-        record.at(_Phase.postcondition, action.name);
-        await action.checkPostcondition(model, args, result);
-        await _checkInvariants(model, sut, invariants, record);
+        done++;
+        await perform(actions[enabled[pick]]);
       } finally {
         if (!t.isFinished) t.stopSpan();
       }
     }
+    await performFixed(finalActions);
     failed = false;
   } finally {
     if (harnessDisposes(harness)) {

@@ -33,7 +33,7 @@ default to its tag, as v0.1.0 did.
 | P2 | **Ready-made variants:** whatever glados's named shortcuts give that a bound can't say as clearly: fixed-width integers (`int8`–`uint32`, `int64`), named alphabets (letters, digits, lowercase, uppercase), and non-empty collections | glados (`positiveInt`, `int8`, `letters`, `nonEmptyList`, …), kiri_check (`nonEmpty`, `CharacterSet`) | The glados and kiri_check shortcuts each map to one sheriff call, listed in a migration table in the sheriff README. |
 | P3 | **Hooks and sampling:** `Generator.example()` outside a test; per-case `setUp`/`tearDown`; `onFailure`-style callbacks; a way to turn shrinking off or bound it per property | kiri_check (`example()`, `setUp`, `tearDown`, `onGenerate`, `onShrink`, `onFalsify`, `ShrinkingPolicy`, `ignoreFalsify`) | Each kiri_check option has a sheriff equivalent or a documented reason it isn't needed (for example, setup in the body). |
 | P4 | **Exhaustive mode** (A12, spec §3.6): the exhaust phase for bounded generators and the **exhaustive** verdict | kiri_check (`GenerationPolicy.exhaustive` and `auto`) | `exhaustive:` works on `property` and `forAll1`–`forAll4`, `Phase.exhaust` is exported, and the wording follows spec §4.3. |
-| P5 | **Generators by type:** a glados-style `any<T>()` registry (settles the open question in §11) | glados (`any`, `Any.setDefault`) | A design decision in §10 first. Then, if adopted, `forAll` without explicit generators for registered types. |
+| P5 | **Generators by type:** a glados-style `any<T>()` registry (settles the open question in §11; D42 names it `generatorFor<T>()`) | glados (`any`, `Any.setDefault`) | A design decision in §10 first. Then, if adopted, `forAll` without explicit generators for registered types. |
 | P6 | **hegel's extras:** the failure database (behind a conditional import, §2), `target`, `deadline`, explicit examples | hegeltest | Each from spec §2.2 and §2.3, with the wording and records they need. |
 | P7 | **Laws, stateful exhaustive and swarm testing** (A13–A15) | kiri_check (stateful traversal), Hypothesis | As their `PLAN.md` tickets say. |
 | P8 | **The app integration:** move a real app's kiri_check or glados tests to sheriff, and `sheriff_flutter` if widget tests need it (D16) | — | The app's tests run on sheriff with nothing dropped, and the gaps found are filed as tickets. |
@@ -72,3 +72,9 @@ properties now shrink inside `testWidgets`. The other 2 need rare inputs that th
 and other seeds find. P4 is in review: the exhaust phase walks the choice tree (D22) with
 representative sets (D23), gives the exhaustive verdict, and falls back to random cases with a
 coverage estimate when the budget runs out. Next: P5, then stateful exhaustive (P7's part).
+
+**2026-12-26, later:** P4 merged (#9). P5 is in review with the last kiri_check gap: kiri_check's
+"traversal" turned out to be its random command generation, which `stateful` already covers, so
+its stateful parity needs only `Initialize` and `Finalize`, now `initialActions` and
+`finalActions`. With these, every kiri_check and glados feature in the README's migration table
+has a sheriff call. Stateful exhaustive search (A14) moves to the extras with the rest of P7.

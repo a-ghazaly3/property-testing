@@ -75,6 +75,20 @@ abstract class Behaviour<M, S> {
   /// List every [Pool] the actions use, so sheriff can empty them at the
   /// start of each case.
   List<Pool<Object?>> get pools => const [];
+
+  /// Actions that run first in every case, in this order, before the random
+  /// steps (kiri_check's `Initialize`). Empty by default.
+  ///
+  /// Each is a step like any other: its arguments are drawn, its
+  /// postcondition and the invariants are checked, and it shows in the
+  /// report. One whose precondition is false is skipped. They don't count
+  /// toward `Settings.maxSteps`.
+  List<Action<M, S>> get initialActions => const [];
+
+  /// Actions that run last in every case, in this order, after the random
+  /// steps (kiri_check's `Finalize`), as [initialActions] run first. Empty by
+  /// default.
+  List<Action<M, S>> get finalActions => const [];
 }
 
 /// Creates and disposes of the system under test (SUT) for a [Behaviour].

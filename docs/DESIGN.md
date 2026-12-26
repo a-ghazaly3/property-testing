@@ -837,6 +837,7 @@ awaiting sign-off.
 | D39 | The GitHub repository is `a-ghazaly3/sheriff` (renamed from `property-testing` on 2026-12-23), after the engine people add to their apps. deputy stays in it, under `deputy/`. Git dependencies, `pub global activate --source git`, deputy's install hints and the JSON Schema IDs use the new URL. GitHub redirects the old one. | agreed | `SPEC.md` §6.1 |
 | D40 | sheriff and deputy are licensed under BSD-3-Clause, the license of the Dart SDK and most dart.dev packages. `LICENSE` is at the repository root and in each package. | agreed | `README.md` |
 | D41 | No per-property hooks (kiri_check's `setUp`, `tearDown`, `onFalsify`, `ignoreFalsify`): the body, `Harness.dispose`, the failure message and the record already do each job. Instead `checkProperty` runs a property inside any test, so widget-bound properties run in `testWidgets` and still shrink, and `Generator.example()` draws a value outside a property. | agreed | spec §2.1, §2.4 |
+| D42 | A glados-style registry of generators by type, as `generatorFor<T>()` and `registerGenerator<T>(g)`, with defaults for the core types (each also nullable and as a list). Not `any<T>()`: mocktail's `any()` is in most Flutter test files, and two top-level `any`s can't be imported together. Laws that omit generators wait for the law ticket (A13). | agreed | spec §2.4 |
 
 ## 11. Open questions
 
@@ -844,8 +845,6 @@ awaiting sign-off.
 
 - **Explicit examples:** the draw-based API has no parameter list. Should examples be given as a
   map from label to value (`examples: [{'xs': [1]}]`), or only through `forAll` and `law`?
-- **Type-driven generators:** is a glados-style `any<T>()` registry worth having? It would let laws
-  omit generators (`law((Cart c, Promo p) => ...)`). Or do deputy and codegen cover that need?
 - **Expected exceptions in laws:** how does a law say "these inputs throw `ArgumentError`"? Options
   include a `throws(...)` condition, or a separate `lawThrows`.
 - **Law subset for v1:** exactly which expressions §8.1 allows at first, e.g. whether local

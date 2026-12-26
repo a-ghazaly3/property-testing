@@ -255,6 +255,9 @@ void exactSignatures() {
           bool unique,
           Object? Function(T element)? uniqueBy})>(lists.exactType);
   expectType<int Function({int? seed})>(integers().example.exactType);
+  expectType<Generator<T> Function<T>()>(generatorFor.exactType);
+  expectType<void Function<T>(Generator<T> generator)>(
+      registerGenerator.exactType);
   expectType<String>(Alphabet.letters.exactType);
   expectType<String>(Alphabet.ascii.exactType);
   expectType<
