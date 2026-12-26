@@ -43,14 +43,21 @@ import 'src/stateful/action.dart';
 import 'src/stateful/behaviour.dart';
 import 'src/stateful/pool.dart';
 
-// Only what works is exported (D33). The rest of spec §2 is in lib/src as
-// stubs, and joins these exports with the ticket that builds it:
-// Exhaustive, `exhaustive:` and Phase.exhaust (A12); law1–law4 and the
-// top-level assume (A13); `exhaustive:` on stateful (A14). test/api_shape_pending_test.dart
-// keeps their shapes until then.
+// Only what works is exported (D33). Since 0.2 (P7), that is all of spec §2.
 export 'src/api/failures.dart' show HealthCheckFailure, PropertyFailure;
 export 'src/api/property.dart'
-    show checkProperty, forAll1, forAll2, forAll3, forAll4, property;
+    show
+        assume,
+        checkProperty,
+        forAll1,
+        forAll2,
+        forAll3,
+        forAll4,
+        law1,
+        law2,
+        law3,
+        law4,
+        property;
 export 'src/api/settings.dart' show Exhaustive, Phase, Settings, Verbosity;
 export 'src/core/test_case.dart' show TestCase;
 export 'src/gen/alphabet.dart' show Alphabet;

@@ -82,3 +82,7 @@ has a sheriff call. Stateful exhaustive search (A14) moves to the extras with th
 **2026-12-26, evening:** P5 merged (#10): kiri_check and glados parity is done, and the connect
 app runs on it. P6 is in review: explicit examples (D43), `deadline`, `target` and the failure
 database. Next: P7 (laws, stateful exhaustive, swarm), then X1.
+
+**2026-12-26, night:** P7 is in review: `law1`–`law4` and `assume` (A13), stateful exhaustive
+search with states merged by model (A14), and swarm testing (A15). Every name in spec §2 is now
+exported. Left: X1 (Lean proofs, stream C).

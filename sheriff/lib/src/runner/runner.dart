@@ -25,6 +25,25 @@ import 'statistics.dart';
 /// at once (spec §10.1).
 const insideProperty = #sheriff.insideProperty;
 
+/// Set on the zone while a case's body runs, to that case, so the top-level
+/// `assume` can find it (spec §2.1).
+const currentCase = #sheriff.currentCase;
+
+/// Set on the zone during a stateful property's exhaust phase, to the
+/// [MergedStates] the cases share (spec §3.6).
+const mergedStatesKey = #sheriff.mergedStates;
+
+/// The model states a stateful exhaust phase has reached, for merging.
+final class MergedStates {
+  /// For each state, by its model's `toString()`: the least number of steps
+  /// it was reached in, and the choices of the path that reached it so.
+  final Map<String, ({int depth, String path})> seen = {};
+
+  /// Whether a model had no `toString()` of its own, so states couldn't be
+  /// told apart and none were merged.
+  bool unmergeable = false;
+}
+
 /// Throws a [MisuseError] when called from inside a property body.
 ///
 /// The fix is to declare the property at the top level of `main`, or inside
@@ -493,7 +512,16 @@ final class _Exhausted {
     required this.bounds,
     required this.statistics,
     this.estimatedTotal,
+    this.maxSteps,
+    this.states,
   });
+
+  /// For a stateful property, the longest action sequence checked.
+  final int? maxSteps;
+
+  /// For a stateful property whose states were merged by model, how many
+  /// distinct model states were reached. `null` when none were merged.
+  final int? states;
 
   /// Whether every case within the bounds ran before the budget ran out.
   final bool complete;
@@ -521,7 +549,7 @@ final class _Exhausted {
         'explored': explored,
         'estimatedTotal': estimatedTotal,
         'bounds': bounds,
-        'statesMerged': false,
+        'statesMerged': states != null,
       };
 }
 
@@ -542,6 +570,9 @@ Future<_Exhausted> _exhaust(
   var explored = 0;
   var valid = 0;
   var invalid = 0;
+  final merged = property.stepsOf != null && exhaustive.mergeStates
+      ? MergedStates()
+      : null;
   while (true) {
     if (explored >= exhaustive.budget) {
       return _Exhausted(
@@ -560,9 +591,9 @@ Future<_Exhausted> _exhaust(
         ),
       );
     }
-    final outcome = await _runBody(
-      ConcreteTestCase.replay(prefix),
-      property.body,
+    final outcome = await runZoned(
+      () => _runBody(ConcreteTestCase.replay(prefix), property.body),
+      zoneValues: {mergedStatesKey: merged},
     );
     explored++;
     final unbounded = outcome.case_.unboundedDraws;
@@ -604,6 +635,9 @@ Future<_Exhausted> _exhaust(
         invalid: invalid,
         bounds: _boundsText(bounds, representative),
         statistics: statistics,
+        maxSteps: exhaustive.maxSteps,
+        states:
+            merged == null || merged.unmergeable ? null : merged.seen.length,
       );
     }
     prefix = next;
@@ -681,7 +715,13 @@ void _passExhaustive(
   ResolvedSettings resolved,
   _Exhausted exhausted,
 ) {
-  final wording = exhaustiveWording(exhausted.valid, exhausted.bounds);
+  final wording = property.stepsOf == null
+      ? exhaustiveWording(exhausted.valid, exhausted.bounds)
+      : statefulExhaustiveWording(
+          exhausted.maxSteps ?? resolved.maxSteps,
+          sequences: exhausted.valid,
+          states: exhausted.states,
+        );
   if (resolved.reportJson) {
     print(
       sheriffRecord(
@@ -923,7 +963,7 @@ Future<_Outcome> _runBody(
   Object? error;
   StackTrace? stack;
   try {
-    await body(t);
+    await runZoned(() => body(t), zoneValues: {currentCase: t});
   } on StopCase {
     // status is already invalid or overrun.
   } on MisuseError {

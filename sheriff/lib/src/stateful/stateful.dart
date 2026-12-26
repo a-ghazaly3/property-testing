@@ -6,6 +6,7 @@ import 'package:test_api/scaffolding.dart' show Timeout, test;
 import '../api/property.dart';
 import '../api/settings.dart';
 import '../core/case.dart';
+import '../core/rejection.dart';
 import '../gen/misuse.dart';
 import '../gen/weights.dart';
 import '../platform/overrides.dart';
@@ -56,6 +57,7 @@ void stateful<M, S>(
   String description,
   Behaviour<M, S> behaviour, {
   Settings? settings,
+  Exhaustive? exhaustive,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -70,6 +72,7 @@ void stateful<M, S>(
       description: description,
       behaviour: behaviour,
       settings: settings,
+      exhaustive: exhaustive,
       reproduce: reproduce,
     ),
     testOn: testOn,
@@ -88,10 +91,14 @@ Future<void> runStateful<M, S>({
   required String description,
   required Behaviour<M, S> behaviour,
   Settings? settings,
+  Exhaustive? exhaustive,
   String? reproduce,
   SheriffOverrides? overrides,
 }) async {
-  final maxSteps = (settings ?? const Settings()).maxSteps;
+  // Under exhaustive:, every case runs up to its maxSteps, so the random
+  // cases after a budget that ran out stay within the same bound.
+  final maxSteps =
+      exhaustive?.maxSteps ?? (settings ?? const Settings()).maxSteps;
   if (maxSteps < 1) {
     misuse(
       'Settings(maxSteps: $maxSteps): maxSteps is the most steps a stateful '
@@ -104,6 +111,7 @@ Future<void> runStateful<M, S>({
     declarer: 'stateful',
     body: (t) => _runCase(ConcreteTestCase.of(t), behaviour, maxSteps),
     settings: settings,
+    exhaustive: exhaustive,
     reproduce: reproduce,
     overrides: overrides,
     stepsOf: (t) => _records[t]?.report(),
@@ -181,6 +189,34 @@ Future<void> _steps(
     await _checkInvariants(model, sut, invariants, record);
     var done = 0;
 
+    // Under a stateful exhaust phase with mergeStates, stops a case that
+    // reaches a model state another path already reached in as few steps
+    // or fewer (spec §3.6). Its subtree is explored from there.
+    final merged = Zone.current[mergedStatesKey];
+    void merge() {
+      if (merged is! MergedStates) return;
+      final key = '$model';
+      if (key.startsWith("Instance of '")) {
+        merged.unmergeable = true;
+        return;
+      }
+      final path = [
+        for (final c in t.choices) '${c.kind.index}:${c.value}',
+      ].join(',');
+      final seen = merged.seen[key];
+      if (seen == null || seen.depth > done) {
+        merged.seen[key] = (depth: done, path: path);
+      } else if (seen.path != path) {
+        t.reject(const Rejection(
+          'a merged state',
+          'The exhaust phase reached this model state before, in as few '
+              'steps.',
+        ));
+      }
+    }
+
+    merge();
+
     // Draws an action's arguments, runs it, updates the model and checks the
     // postcondition and the invariants: one step.
     Future<void> perform(ActionImpl<Object?, Object?, Object?> action) async {
@@ -203,6 +239,7 @@ Future<void> _steps(
       record.at(_Phase.postcondition, action.name);
       await action.checkPostcondition(model, args, result);
       await _checkInvariants(model, sut, invariants, record);
+      merge();
     }
 
     // The fixed steps of initialActions and finalActions, each skipped when
@@ -227,6 +264,7 @@ Future<void> _steps(
 
     await performFixed(initialActions);
     List<double>? weights;
+    List<bool>? swarmOff;
     for (var step = 1; step <= maxSteps; step++) {
       record.step = done + 1;
       t.startSpan(stepSpanLabel);
@@ -249,7 +287,25 @@ Future<void> _steps(
               for (var i = 0; i < actions.length; i++)
                 1 / (1 << uniformBelow(prng, _maxWeightShift + 1)),
             ];
-            return weightedIndex(prng, [for (final i in enabled) all[i]]);
+            // Swarm testing (A15): each case turns about half the actions
+            // off. Like the weights, it only steers random cases: the
+            // chosen index is what's recorded, so replay and shrinking
+            // ignore it. When every enabled action is off, all come back.
+            final off = swarmOff ??= [
+              for (var i = 0; i < actions.length; i++)
+                uniformBelow(prng, 2) == 0,
+            ];
+            final on = [
+              for (var k = 0; k < enabled.length; k++)
+                if (!off[enabled[k]]) k,
+            ];
+            if (on.isEmpty) {
+              return weightedIndex(prng, [for (final i in enabled) all[i]]);
+            }
+            return on[weightedIndex(
+              prng,
+              [for (final k in on) all[enabled[k]]],
+            )];
           },
         );
         done++;

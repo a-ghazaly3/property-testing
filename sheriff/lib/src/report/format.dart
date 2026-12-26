@@ -80,6 +80,24 @@ String exhaustiveWording(int cases, Map<String, String> bounds) {
   return '$held: ${parts.join(', ')}';
 }
 
+/// The stateful exhaustive-verdict sentence (spec §4.3): every action
+/// sequence of up to [maxSteps] steps was checked. With [states], the
+/// number of model states reached when they were merged by model;
+/// otherwise the number of [sequences].
+String statefulExhaustiveWording(
+  int maxSteps, {
+  required int sequences,
+  int? states,
+}) {
+  final steps = '${grouped(maxSteps)} ${maxSteps == 1 ? 'step' : 'steps'}';
+  final count = states == null
+      ? '${grouped(sequences)} action '
+          '${sequences == 1 ? 'sequence' : 'sequences'}'
+      : '${grouped(states)} ${states == 1 ? 'state' : 'states'}, '
+          'merged by model';
+  return 'held in every reachable state within $steps ($count).';
+}
+
 /// The sentence added to the tested verdict when the exhaust phase's budget
 /// ran out after [explored] cases, of about [estimated] (spec §4.3).
 String budgetWording(int explored, int estimated) =>

@@ -26,7 +26,7 @@ A pub workspace (root `pubspec.yaml`, Dart SDK `^3.11.0`, the Dart in Flutter 3.
 
 | Directory | Package | Today |
 |---|---|---|
-| `sheriff/` | `sheriff`: the engine | The v0.1 engine: generators, `property`, `forAll1`–`forAll4`, `stateful`, shrinking, reproduce strings, JSON records, `assume`/`note`/`collect`/`classify`/`cover` and health checks. The two agent skills in `skills/` (A18). One example per pattern in `example/`, copied into the skill, and the record's JSON Schema in `doc/schema/` (A17). Exports only what works (D33). SDK floor `^3.5.0` (D30). |
+| `sheriff/` | `sheriff`: the engine | The 0.2 engine: generators (also by type), `property`, `forAll1`–`forAll4`, `law1`–`law4`, `checkProperty`, `stateful` (with swarm testing and fixed steps), exhaustive mode, explicit examples, `target`, `deadline`, the failure database, shrinking, reproduce strings, JSON records, `assume`/`note`/`collect`/`classify`/`cover` and health checks. The README maps every kiri_check and glados call to sheriff. The two agent skills in `skills/` (A18). One example per pattern in `example/`, copied into the skill, and the record's JSON Schema in `doc/schema/` (A17). Exports only what works (D33). SDK floor `^3.5.0` (D30). |
 | `deputy/` | `deputy`: the agent-driven CLI | Every v0.1 command works: `init` (with `--skills`), `doctor`, `scan`, `brief`, `generate`, `verify` and `approve`, each with `--json` and coded errors. `prove` is stretch. |
 | `examples/cart/` | `cart`: small package with planted bugs (spec §9) | Four files with planted bugs. The prepared properties in `properties/` fail on purpose, so they stay out of `test/`; `test/` checks their counterexamples. `properties/README.md` is a spoiler. |
 | (not created yet) | `sheriff_flutter`: widget properties | |
@@ -70,8 +70,9 @@ first (for example `/usr/bin/chromium`).
 These are design decisions, not style preferences. Breaking one is a bug.
 
 - **Export only what works (D33).** `sheriff/lib/sheriff.dart` exports a name once its ticket builds
-  it, never as a stub. Stubs stay in `lib/src`, and `test/api_shape_pending_test.dart` pins their
-  signatures until the ticket moves them to `test/api_shape_test.dart`.
+  it, never as a stub. A stub stays in `lib/src`, with a pending API-shape test pinning its
+  signature, until its ticket exports it and moves the checks to `test/api_shape_test.dart`.
+  Since 0.2 (P7), every name in spec §2 is exported.
 - **The engine stays pure Dart.** `sheriff/lib` must not import `dart:io`. Code that needs files (the
   failure database) goes behind a conditional import, so web stays possible after v0.1.
 - **Android and iOS come first (D34).** Flutter apps on mobile are the main target. Web (JS and

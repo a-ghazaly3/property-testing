@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:meta/meta.dart';
+import 'package:test_api/hooks.dart' show TestFailure;
 import 'package:test_api/scaffolding.dart' show Timeout, test;
 
 import '../core/test_case.dart';
@@ -274,10 +275,6 @@ void forAll4<A, B, C, D>(
   );
 }
 
-// law1–law4 and the top-level assume are not exported from package:sheriff
-// until ticket A13 builds them (D33). These stubs keep spec §2.1's signatures
-// for it.
-
 /// Declares a law with one input: a property whose [body] returns its
 /// condition.
 ///
@@ -314,14 +311,35 @@ void law1<A>(
   List<String>? labels,
   Settings? settings,
   Exhaustive? exhaustive,
+  List<A>? examples,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
   Object? skip,
   Object? tags,
   Map<String, dynamic>? onPlatform,
-}) =>
-    throw UnimplementedError('law1');
+}) {
+  _checkLabels('law1', labels, 1);
+  _declare(
+    'law1',
+    description,
+    (t) async {
+      final first = t.draw(a, label: _labelAt(labels, 0));
+      if (!body(first)) {
+        throw TestFailure('law returned false');
+      }
+    },
+    settings: settings,
+    exhaustive: exhaustive,
+    examples: _examples1(labels, examples),
+    reproduce: reproduce,
+    testOn: testOn,
+    timeout: timeout,
+    skip: skip,
+    tags: tags,
+    onPlatform: onPlatform,
+  );
+}
 
 /// Declares a law with two inputs, drawn from [a] and [b] and passed to
 /// [body] in that order.
@@ -347,14 +365,36 @@ void law2<A, B>(
   List<String>? labels,
   Settings? settings,
   Exhaustive? exhaustive,
+  List<(A, B)>? examples,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
   Object? skip,
   Object? tags,
   Map<String, dynamic>? onPlatform,
-}) =>
-    throw UnimplementedError('law2');
+}) {
+  _checkLabels('law2', labels, 2);
+  _declare(
+    'law2',
+    description,
+    (t) async {
+      final first = t.draw(a, label: _labelAt(labels, 0));
+      final second = t.draw(b, label: _labelAt(labels, 1));
+      if (!body(first, second)) {
+        throw TestFailure('law returned false');
+      }
+    },
+    settings: settings,
+    exhaustive: exhaustive,
+    examples: _examples(labels, examples, (e) => [e.$1, e.$2]),
+    reproduce: reproduce,
+    testOn: testOn,
+    timeout: timeout,
+    skip: skip,
+    tags: tags,
+    onPlatform: onPlatform,
+  );
+}
 
 /// Declares a law with three inputs, drawn from [a], [b] and [c] and
 /// passed to [body] in that order.
@@ -371,14 +411,37 @@ void law3<A, B, C>(
   List<String>? labels,
   Settings? settings,
   Exhaustive? exhaustive,
+  List<(A, B, C)>? examples,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
   Object? skip,
   Object? tags,
   Map<String, dynamic>? onPlatform,
-}) =>
-    throw UnimplementedError('law3');
+}) {
+  _checkLabels('law3', labels, 3);
+  _declare(
+    'law3',
+    description,
+    (t) async {
+      final first = t.draw(a, label: _labelAt(labels, 0));
+      final second = t.draw(b, label: _labelAt(labels, 1));
+      final third = t.draw(c, label: _labelAt(labels, 2));
+      if (!body(first, second, third)) {
+        throw TestFailure('law returned false');
+      }
+    },
+    settings: settings,
+    exhaustive: exhaustive,
+    examples: _examples(labels, examples, (e) => [e.$1, e.$2, e.$3]),
+    reproduce: reproduce,
+    testOn: testOn,
+    timeout: timeout,
+    skip: skip,
+    tags: tags,
+    onPlatform: onPlatform,
+  );
+}
 
 /// Declares a law with four inputs, drawn from [a], [b], [c] and [d] and
 /// passed to [body] in that order.
@@ -396,14 +459,38 @@ void law4<A, B, C, D>(
   List<String>? labels,
   Settings? settings,
   Exhaustive? exhaustive,
+  List<(A, B, C, D)>? examples,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
   Object? skip,
   Object? tags,
   Map<String, dynamic>? onPlatform,
-}) =>
-    throw UnimplementedError('law4');
+}) {
+  _checkLabels('law4', labels, 4);
+  _declare(
+    'law4',
+    description,
+    (t) async {
+      final first = t.draw(a, label: _labelAt(labels, 0));
+      final second = t.draw(b, label: _labelAt(labels, 1));
+      final third = t.draw(c, label: _labelAt(labels, 2));
+      final fourth = t.draw(d, label: _labelAt(labels, 3));
+      if (!body(first, second, third, fourth)) {
+        throw TestFailure('law returned false');
+      }
+    },
+    settings: settings,
+    exhaustive: exhaustive,
+    examples: _examples(labels, examples, (e) => [e.$1, e.$2, e.$3, e.$4]),
+    reproduce: reproduce,
+    testOn: testOn,
+    timeout: timeout,
+    skip: skip,
+    tags: tags,
+    onPlatform: onPlatform,
+  );
+}
 
 /// Rejects the current case when [condition] is false.
 ///
@@ -422,7 +509,20 @@ void law4<A, B, C, D>(
 /// hold for. Prefer a bounded generator to rejecting most cases.
 ///
 /// Throws a [StateError] when called outside a property.
-void assume(bool condition) => throw UnimplementedError('assume');
+void assume(bool condition) {
+  final t = Zone.current[currentCase];
+  if (t is! TestCase) {
+    throw StateError(
+      'assume was called outside a property. It rejects the current case, '
+      'so call it inside a law or property body:\n'
+      "    law1('…', integers(), (n) {\n"
+      '      assume(n != 0);\n'
+      '      return …;\n'
+      '    });',
+    );
+  }
+  t.assume(condition);
+}
 
 /// Runs a property inside the test that calls it, and completes when it
 /// passes.
