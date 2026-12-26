@@ -187,11 +187,10 @@ A property moves the same way:
 | `for (…) check(arbitrary.example())` inside `testWidgets` | | `await checkProperty('d', (t) async { … })` inside `testWidgets`: it shrinks |
 | `forAll(…, setUp: …, tearDown: …)` | | setup at the top of the body, teardown in a `try`/`finally` (or `Harness.dispose` for stateful) |
 | `onFalsify`, `onShrink`, `onGenerate` | | the `PropertyFailure` message, the `SHERIFF/1` record, and `t.note`, `t.collect` |
-| `shrinkingPolicy: ShrinkingPolicy.off`, `maxShrinkingTries: n` | | `Settings(phases: [Phase.generate])`, `Settings(maxShrinks: n)` |
+| `shrinkingPolicy: ShrinkingPolicy.off`, `maxShrinkingTries: n` | | `Settings(phases: [for (final p in Phase.values) if (p != Phase.shrink) p])`, `Settings(maxShrinks: n)` |
 | `ignoreFalsify: true` | | `skip: 'why it fails'` |
 | `generationPolicy: GenerationPolicy.exhaustive` | | `exhaustive: const Exhaustive()`: walks every input within the bounds, and gives the exhaustive verdict |
 | `generationPolicy: GenerationPolicy.auto` (the default) | | the default random run, which favours edge values; add `exhaustive:` where the space is small enough to check in full |
-
 | | `Glados<Cart>().test('d', (cart) { … })`, `Glados2<int, String>()` | `forAll1('d', generatorFor<Cart>(), (cart) { … })`, `forAll2('d', generatorFor<int>(), generatorFor<String>(), …)` |
 | | `Any.setDefault<Cart>(any.cart)` | `registerGenerator<Cart>(carts())`, in `main` before the properties |
 | | `extension on Any { Generator<Cart> get cart => … }` | a top-level `Generator<Cart> carts() => composite((t) => …)` |
@@ -392,7 +391,9 @@ property('...', (t) {
 | `seed` | a fresh one each run | the random seed. The report gives the seed each run used. |
 | `maxShrinks` | 500 | the most shrink steps before reporting the simplest case found |
 | `maxSteps` | 50 | in a `stateful` property, the most steps in one case |
-| `phases` | all | which of `Phase.reproduce`, `Phase.generate` and `Phase.shrink` run |
+| `deadline` | none | the longest one case may take. A slower case fails, and is shrunk like any other failure. |
+| `database` | on on the VM, off on the web | whether failures are saved and replayed first on the next run. `null` leaves it to `SHERIFF_DB`. |
+| `phases` | all | which of `Phase.reproduce`, `Phase.explicit`, `Phase.reuse`, `Phase.exhaust`, `Phase.generate`, `Phase.target` and `Phase.shrink` run. They always run in this order. `exhaust` runs only with `exhaustive:`, and `target` only when a case called `t.target`. |
 | `verbosity` | `Verbosity.normal` | `verbose` also reports on passing properties |
 
 Environment variables override the code, for every property in the run:
@@ -402,6 +403,7 @@ Environment variables override the code, for every property in the run:
 | `SHERIFF_SEED` | the seed, in hex, such as `SHERIFF_SEED=2a` |
 | `SHERIFF_RUNS` | the number of runs |
 | `SHERIFF_REPORT=json` | print a `SHERIFF/1` record for every property (see below) |
+| `SHERIFF_DB` | `off` turns the failure database off, and a path moves it there. Unlike the others, a property's `database` setting wins over it. |
 
 ```sh
 SHERIFF_RUNS=1000 SHERIFF_SEED=2a dart test
