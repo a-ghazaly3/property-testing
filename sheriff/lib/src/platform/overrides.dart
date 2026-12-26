@@ -4,7 +4,21 @@
 /// A null [seed] or [runs] means that setting was not overridden.
 final class SheriffOverrides {
   /// Overrides parsed from the environment, or none.
-  const SheriffOverrides({this.seed, this.runs, this.reportJson = false});
+  const SheriffOverrides({
+    this.seed,
+    this.runs,
+    this.reportJson = false,
+    this.database = false,
+    this.databaseDir,
+  });
+
+  /// Whether the failure database is on when `Settings.database` is `null`:
+  /// `true` on the VM unless `SHERIFF_DB` turns it off. `false` by default,
+  /// so a test of sheriff itself never touches files.
+  final bool database;
+
+  /// The directory `SHERIFF_DB` names, or `null` for the default.
+  final String? databaseDir;
 
   /// The seed from `SHERIFF_SEED`, when it was set.
   final int? seed;
@@ -25,14 +39,19 @@ SheriffOverrides overridesFrom({
   String? envSeed,
   String? envRuns,
   String? envReport,
+  String? envDatabase,
   String defineSeed = '',
   String defineRuns = '',
   String defineReport = '',
+  String defineDatabase = '',
+  bool filesAvailable = false,
 }) {
   return parseOverrides(
     seed: _first(envSeed, defineSeed),
     runs: _first(envRuns, defineRuns),
     report: _first(envReport, defineReport),
+    database: _first(envDatabase, defineDatabase),
+    filesAvailable: filesAvailable,
   );
 }
 
@@ -49,11 +68,21 @@ String? _first(String? fromEnv, String fromDefine) {
 /// [report], when set, is `json`.
 ///
 /// Throws an [ArgumentError] naming the variable and a value that works.
-SheriffOverrides parseOverrides({String? seed, String? runs, String? report}) {
+SheriffOverrides parseOverrides({
+  String? seed,
+  String? runs,
+  String? report,
+  String? database,
+  bool filesAvailable = false,
+}) {
+  final db = _blank(database);
+  final off = db != null && const {'off', '0', 'false'}.contains(db);
   return SheriffOverrides(
     seed: _parseSeed(seed),
     runs: _parseRuns(runs),
     reportJson: _parseReport(report),
+    database: filesAvailable && !off,
+    databaseDir: off || db == null || db == 'on' ? null : db,
   );
 }
 

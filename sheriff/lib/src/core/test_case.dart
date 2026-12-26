@@ -112,4 +112,19 @@ abstract interface class TestCase {
   /// t.cover(10, xs.length > 5, 'long lists');
   /// ```
   void cover(double percent, bool condition, String label);
+
+  /// Records [score] for this case, for sheriff to maximise under [label].
+  ///
+  /// After the random cases, the target phase changes the best-scoring case
+  /// a little at a time, keeping changes that raise the score, to reach
+  /// inputs random cases rarely do: the longest queue, the largest total.
+  /// Calling it twice with one [label] keeps the higher score.
+  ///
+  /// ```dart
+  /// final orders = t.draw(lists(integers(min: 1, max: 100)), label: 'orders');
+  /// t.target(orders.fold(0, (a, b) => a + b).toDouble(), label: 'total');
+  /// ```
+  ///
+  /// [score] must be finite: NaN or an infinity is a misuse error.
+  void target(double score, {String label = 'target'});
 }

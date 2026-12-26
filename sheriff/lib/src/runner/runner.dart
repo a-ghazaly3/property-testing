@@ -8,6 +8,8 @@ import '../core/exhaust_values.dart';
 import '../core/random_values.dart';
 import '../core/test_case.dart';
 import '../gen/misuse.dart';
+import '../platform/database.dart'
+    if (dart.library.io) '../platform/database_io.dart';
 import '../platform/env.dart' if (dart.library.io) '../platform/env_io.dart';
 import '../platform/overrides.dart';
 import '../random/prng.dart';
@@ -16,6 +18,7 @@ import '../report/record.dart';
 import '../report/reproduce.dart';
 import 'health.dart';
 import 'shrink.dart';
+import 'mutate.dart';
 import 'statistics.dart';
 
 /// Set on the zone while a property body runs, so a nested property fails
@@ -49,7 +52,19 @@ final class ResolvedSettings {
     required this.phases,
     required this.verbosity,
     required this.reportJson,
+    this.deadline,
+    this.database = false,
+    this.databaseDir,
   });
+
+  /// The longest a case's body may take, or `null` for no limit.
+  final Duration? deadline;
+
+  /// Whether the failure database is on (spec §3.7).
+  final bool database;
+
+  /// The database's directory, or `null` for the default.
+  final String? databaseDir;
 
   /// How many valid cases the generate phase runs.
   final int runs;
@@ -101,6 +116,9 @@ ResolvedSettings resolveSettings(
     phases: base.phases,
     verbosity: base.verbosity,
     reportJson: overrides.reportJson,
+    deadline: base.deadline,
+    database: base.database ?? overrides.database,
+    databaseDir: overrides.databaseDir,
   );
 }
 
@@ -182,6 +200,7 @@ Future<void> runProperty({
   required FutureOr<void> Function(TestCase t) body,
   Settings? settings,
   Exhaustive? exhaustive,
+  List<Map<String, Object?>>? examples,
   String? reproduce,
   SheriffOverrides? overrides,
   StepsOf? stepsOf,
@@ -193,6 +212,7 @@ Future<void> runProperty({
         declarer: declarer,
         body: body,
         stepsOf: stepsOf,
+        examples: examples ?? const [],
       ),
       settings: settings,
       exhaustive: exhaustive,
@@ -209,14 +229,39 @@ final class _Property {
   _Property({
     required this.description,
     required this.declarer,
-    required this.body,
+    required FutureOr<void> Function(TestCase t) body,
     required this.stepsOf,
-  });
+    required this.examples,
+  }) : _body = body;
 
   final String description;
   final String declarer;
-  final FutureOr<void> Function(TestCase t) body;
+  final FutureOr<void> Function(TestCase t) _body;
   final StepsOf? stepsOf;
+
+  /// The explicit examples, as maps from label to value (spec §2.3).
+  final List<Map<String, Object?>> examples;
+
+  /// `Settings.deadline`, set once the settings are resolved.
+  Duration? deadline;
+
+  /// The property's body, which fails with [DeadlineExceeded] when it takes
+  /// longer than [deadline].
+  FutureOr<void> Function(TestCase t) get body {
+    final limit = deadline;
+    final raw = _body;
+    if (limit == null) return raw;
+    return (t) async {
+      final watch = Stopwatch()..start();
+      await raw(t);
+      watch.stop();
+      if (watch.elapsed > limit) throw DeadlineExceeded(watch.elapsed, limit);
+    };
+  }
+
+  /// The failure database's key for this property (spec §3.7).
+  String get databaseKey =>
+      fnv1a32('$declarer $description').toRadixString(16).padLeft(8, '0');
 
   /// Whether [candidate] fails the same way as the case [original] did with
   /// [error] (spec §3.3): with the same exception type and, in a stateful
@@ -256,9 +301,18 @@ Future<void> _run(
     );
   }
 
+  property.deadline = resolved.deadline;
+
   if (reproduce != null && reproduce.isNotEmpty) {
     await _reproduce(property, reproduce, resolved);
     return;
+  }
+
+  if (resolved.phases.contains(Phase.explicit)) {
+    await _explicit(property, resolved);
+  }
+  if (resolved.database && resolved.phases.contains(Phase.reuse)) {
+    await _reuse(property, resolved);
   }
 
   _Exhausted? exhausted;
@@ -279,6 +333,7 @@ Future<void> _run(
   final largest = _SpanSize();
   final rejections = RejectionCounts();
   final statistics = Statistics();
+  final best = <String, ({double score, List<Choice<Object>> choices})>{};
 
   while (valid < resolved.runs) {
     final outcome = await _runBody(
@@ -340,6 +395,7 @@ Future<void> _run(
       case CaseStatus.valid:
         valid++;
         statistics.add(outcome.case_);
+        _noteBest(outcome.case_, best);
     }
   }
 
@@ -353,6 +409,17 @@ Future<void> _run(
       invalid: invalid,
       statistics: statistics,
       message: uncovered,
+    );
+  }
+
+  if (best.isNotEmpty && resolved.phases.contains(Phase.target)) {
+    await _target(
+      property,
+      resolved,
+      best,
+      statistics: statistics,
+      valid: valid,
+      invalid: invalid,
     );
   }
 
@@ -637,6 +704,167 @@ void _passExhaustive(
   }
 }
 
+/// The explicit phase (spec §2.3): runs each example, and fails at once,
+/// unshrunk, on the first that fails.
+Future<void> _explicit(_Property property, ResolvedSettings resolved) async {
+  final examples = property.examples;
+  for (var i = 0; i < examples.length; i++) {
+    final outcome = await _runBody(
+      ConcreteTestCase.example(examples[i]),
+      property.body,
+    );
+    if (outcome.status != CaseStatus.interesting) continue;
+    final error = outcome.error ?? StateError('the property failed');
+    final reported = outcome.case_;
+    final draws = [
+      for (final draw in reported.drawn)
+        (label: draw.label, value: '${draw.value}', depth: draw.depth),
+    ];
+    if (resolved.reportJson) {
+      print(
+        sheriffRecord(
+          property: property.description,
+          kind: recordKind(property.declarer),
+          status: 'failed',
+          cases: i,
+          invalid: 0,
+          seed: resolved.seed,
+          platform: currentPlatform,
+          failure: failureRecord(
+            error: error,
+            draws: draws,
+            cases: i + 1,
+            shrinks: 0,
+            reproduce: null,
+            notes: reported.notes.toList(),
+          ),
+        ),
+      );
+    }
+    Error.throwWithStackTrace(
+      PropertyFailure(
+        formatExplicitFailure(
+          error: error,
+          index: i,
+          count: examples.length,
+          draws: draws,
+          notes: reported.notes.toList(),
+        ),
+      ),
+      outcome.stack ?? StackTrace.empty,
+    );
+  }
+}
+
+/// The reuse phase (spec §3.7): replays the failures the database saved for
+/// this property. One that still fails is shrunk and reported; one that
+/// passes, or no longer decodes, is removed.
+Future<void> _reuse(_Property property, ResolvedSettings resolved) async {
+  final key = property.databaseKey;
+  final dir = resolved.databaseDir;
+  for (final saved in loadFailures(key, dir)) {
+    final List<Choice<Object>> choices;
+    try {
+      choices = decodeReproduce(saved);
+    } on Object {
+      removeFailure(key, dir, saved);
+      continue;
+    }
+    final _Outcome outcome;
+    try {
+      outcome = await _runBody(ConcreteTestCase.replay(choices), property.body);
+    } on MisuseError {
+      removeFailure(key, dir, saved);
+      continue;
+    }
+    if (outcome.status == CaseStatus.interesting) {
+      await _failFrom(
+        property,
+        resolved,
+        outcome,
+        cases: 1,
+        invalid: 0,
+        statistics: Statistics(),
+      );
+    }
+    removeFailure(key, dir, saved);
+  }
+}
+
+/// Keeps, for each `target` label in [t], the case with the highest score.
+void _noteBest(
+  ConcreteTestCase t,
+  Map<String, ({double score, List<Choice<Object>> choices})> best,
+) {
+  for (final MapEntry(key: label, value: score) in t.targets.entries) {
+    final previous = best[label];
+    if (previous == null || score > previous.score) {
+      best[label] = (score: score, choices: t.choices.toList());
+    }
+  }
+}
+
+/// The target phase (spec §3.3): hill-climbs from each label's best case,
+/// one mutated choice at a time.
+Future<void> _target(
+  _Property property,
+  ResolvedSettings resolved,
+  Map<String, ({double score, List<Choice<Object>> choices})> best, {
+  required Statistics statistics,
+  required int valid,
+  required int invalid,
+}) async {
+  final prng = Prng.forProperty(resolved.seed ^ 0x7a76e7, property.description);
+  final budget = resolved.runs ~/ 2 < 10 ? 10 : resolved.runs ~/ 2;
+  final labels = best.keys.toList();
+  final stale = {for (final label in labels) label: 0};
+  var used = 0;
+  var turn = 0;
+  while (used < budget) {
+    final active = [
+      for (final label in labels)
+        if (stale[label]! < 20) label,
+    ];
+    if (active.isEmpty) break;
+    final label = active[turn++ % active.length];
+    final mutant = mutateChoices(best[label]!.choices, prng);
+    if (mutant == null) {
+      stale[label] = stale[label]! + 1;
+      continue;
+    }
+    final outcome = await _replayForShrink(mutant, property.body);
+    used++;
+    if (outcome == null) {
+      stale[label] = stale[label]! + 1;
+      continue;
+    }
+    if (outcome.status == CaseStatus.interesting) {
+      await _failFrom(
+        property,
+        resolved,
+        outcome,
+        cases: valid + used,
+        invalid: invalid,
+        statistics: statistics,
+      );
+    }
+    var gained = false;
+    if (outcome.status == CaseStatus.valid) {
+      for (final MapEntry(key: l, value: score)
+          in outcome.case_.targets.entries) {
+        final previous = best[l];
+        if (previous == null || score > previous.score) {
+          best[l] = (score: score, choices: outcome.case_.choices.toList());
+          statistics.noteTarget(l, score);
+          stale[l] = 0;
+          if (l == label) gained = true;
+        }
+      }
+    }
+    if (!gained) stale[label] = stale[label]! + 1;
+  }
+}
+
 Future<void> _reproduce(
   _Property property,
   String reproduce,
@@ -791,6 +1019,9 @@ Never _fail(
             (label: draw.label, value: '${draw.value}', depth: draw.depth),
         ];
   final reproduce = encodeReproduce(reported.choices.toList());
+  if (resolved.database) {
+    saveFailure(property.databaseKey, resolved.databaseDir, reproduce);
+  }
   if (resolved.reportJson) {
     print(
       sheriffRecord(

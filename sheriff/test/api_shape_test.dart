@@ -67,6 +67,7 @@ typedef PropertySignature = void Function(
     String description, FutureOr<void> Function(TestCase t) body,
     {Settings? settings,
     Exhaustive? exhaustive,
+    List<Map<String, Object?>>? examples,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -80,6 +81,7 @@ typedef ForAll1Signature = void Function<A>(
     {List<String>? labels,
     Settings? settings,
     Exhaustive? exhaustive,
+    List<A>? examples,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -93,6 +95,7 @@ typedef ForAll2Signature = void Function<A, B>(String description,
     {List<String>? labels,
     Settings? settings,
     Exhaustive? exhaustive,
+    List<(A, B)>? examples,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -110,6 +113,7 @@ typedef ForAll3Signature = void Function<A, B, C>(
     {List<String>? labels,
     Settings? settings,
     Exhaustive? exhaustive,
+    List<(A, B, C)>? examples,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -128,6 +132,7 @@ typedef ForAll4Signature = void Function<A, B, C, D>(
     {List<String>? labels,
     Settings? settings,
     Exhaustive? exhaustive,
+    List<(A, B, C, D)>? examples,
     String? reproduce,
     String? testOn,
     Timeout? timeout,
@@ -169,6 +174,7 @@ void exactSignatures() {
           String description, FutureOr<void> Function(TestCase t) body,
           {Settings? settings,
           Exhaustive? exhaustive,
+          List<Map<String, Object?>>? examples,
           String? reproduce})>(checkProperty.exactType);
 
   // §2.3 Exhaustive (0.2, P4).
@@ -190,6 +196,7 @@ void exactSignatures() {
   expectType<void Function(bool condition, String label)>(t.classify.exactType);
   expectType<void Function(double percent, bool condition, String label)>(
       t.cover.exactType);
+  expectType<void Function(double score, {String label})>(t.target.exactType);
 
   // §2.3 Settings.
   expectType<
@@ -199,7 +206,9 @@ void exactSignatures() {
           int maxShrinks,
           int maxSteps,
           List<Phase> phases,
-          Verbosity verbosity})>(Settings.new.exactType);
+          Verbosity verbosity,
+          Duration? deadline,
+          bool? database})>(Settings.new.exactType);
   const settings = Settings();
   expectType<int>(settings.runs.exactType);
   expectType<int?>(settings.seed.exactType);
@@ -207,6 +216,8 @@ void exactSignatures() {
   expectType<int>(settings.maxSteps.exactType);
   expectType<List<Phase>>(settings.phases.exactType);
   expectType<Verbosity>(settings.verbosity.exactType);
+  expectType<Duration?>(settings.deadline.exactType);
+  expectType<bool?>(settings.database.exactType);
   expectType<List<Phase>>(Phase.values.exactType);
   expectType<List<Verbosity>>(Verbosity.values.exactType);
 

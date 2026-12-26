@@ -346,6 +346,21 @@ representative values only. If the budget runs out, sheriff carries on with
 random cases, and the tested verdict says how much of the space it covered. A
 failure is shrunk as usual.
 
+## Known inputs, slow cases and saved failures
+
+- **Explicit examples** run before any random case: `examples: [(0, '')]` on
+  `forAll1`–`forAll4`, or `examples: [{'amount': 'NaN'}]` (label to value) on
+  `property`. A failing example is reported as is.
+- **`Settings(deadline: Duration(milliseconds: 200))`** fails any case whose
+  body takes longer, and shrinks it to the simplest slow case.
+- **`t.target(score, label: …)`** asks sheriff to push `score` up: after the
+  random cases, it hill-climbs from the best case to reach inputs random cases
+  rarely do.
+- **The failure database** saves each failure under
+  `.dart_tool/sheriff/database/` and replays it first on the next run, until
+  it passes, whatever the seed. It's on by default on the VM: turn it off with
+  `SHERIFF_DB=off` or `Settings(database: false)`.
+
 ## Settings and environment variables
 
 Pass `Settings` to any property:

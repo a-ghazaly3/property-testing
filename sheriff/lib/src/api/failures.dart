@@ -41,3 +41,19 @@ final class HealthCheckFailure extends TestFailure {
   /// A failure with [message], which says what's wrong and how to fix it.
   HealthCheckFailure(String super.message);
 }
+
+/// A case's body took longer than `Settings.deadline` (spec §2.3).
+///
+/// sheriff throws it from the case, so it's shrunk and reported like any
+/// failure. Not exported: the report's message says what happened.
+final class DeadlineExceeded extends TestFailure {
+  /// A case that took [took], against a deadline of [deadline].
+  DeadlineExceeded(Duration took, Duration deadline)
+      : super('case took ${_ms(took)}, longer than the deadline of '
+            '${_ms(deadline)}');
+}
+
+String _ms(Duration d) {
+  final ms = d.inMicroseconds / 1000;
+  return ms >= 10 ? '${ms.round()}ms' : '${ms.toStringAsFixed(1)}ms';
+}

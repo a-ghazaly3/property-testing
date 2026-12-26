@@ -129,20 +129,28 @@ abstract interface class TestCase {
   void collect(Object? value, {String label = 'collect'});
   void classify(bool condition, String label);
   void cover(double percent, bool condition, String label);
+  void target(double score, {String label = 'target'});  // 0.2, P6
 }
 ```
 
 Unlabelled draws show up as `draw 1`, `draw 2`, and so on. deputy's conventions require a label on
 every draw.
 
+- **`target` (0.2, P6).** Records a score to maximise for this case, under `label`. A finite
+  score only: NaN or an infinity is a misuse error. Calling it twice with one label keeps the
+  higher score. After the generate phase, the target phase (§3.3) hill-climbs on each label's
+  best case. A passing property's record lists each label's best score under
+  `statistics.target`, and `Verbosity.verbose` prints `target <label>: <best>`.
+
 ### 2.3 Settings
 
 ```dart
 final class Settings {
   const Settings({this.runs = 100, this.seed, this.maxShrinks = 500,
-      this.maxSteps = 50, this.phases = Phase.values, this.verbosity = Verbosity.normal});
+      this.maxSteps = 50, this.phases = Phase.values, this.verbosity = Verbosity.normal,
+      this.deadline, this.database});  // deadline and database: 0.2, P6
 }
-enum Phase { reproduce, exhaust, generate, shrink }
+enum Phase { reproduce, explicit, reuse, exhaust, generate, target, shrink }
 enum Verbosity { quiet, normal, verbose }
 
 final class Exhaustive {
@@ -155,7 +163,26 @@ final class Exhaustive {
   `Phase.exhaust` are exported in 0.2 (P4). `Exhaustive.budget` below 1 is a misuse error.
   `maxSteps` and `mergeStates` wait for stateful exhaustive (A14).
 - `runs` counts valid cases. Cases rejected by `assume` or `where` don't count.
-- Not in v0.1: `deadline`, `database`, and the `explicit`, `reuse` and `target` phases.
+- **`deadline` (0.2, P6)** is a `Duration?`, off by default. A case whose body takes longer fails
+  with `DeadlineExceeded` (a `TestFailure`): `case took 312ms, longer than the deadline of
+  200ms`. While shrinking, a candidate counts only if it exceeds the deadline too. When the shrunk
+  case's fresh replay is faster, since timing varies, the shrink's own error is reported. Under
+  Flutter's fake async, the time measured is real time.
+- **`database` (0.2, P6)** is a `bool?`. `null` means on when the environment allows it: on the
+  VM, unless `SHERIFF_DB=off` (or `0`, `false`); never on the web, which has no files. `true` or
+  `false` overrides that. See §3.7.
+- `SHERIFF_DB` also takes a directory, which then holds the database instead of the default.
+- **Explicit examples (0.2, P6, D43).** `forAll1`–`forAll4` take `examples:`, a list of the
+  inputs as `forAll1` values or `forAll2`–`forAll4` records: `examples: [(0, ''), (-1, 'x')]`.
+  `property` and `checkProperty` take `examples:` as a list of maps from label to value:
+  `examples: [{'xs': <int>[]}]`. In an example, a draw whose label is in the map returns that
+  value, unchecked against the generator, and the generator isn't called. A top-level draw whose
+  label isn't in the map is a misuse error naming the label; a nested draw (inside `composite` or
+  `flatMap`) whose label isn't there runs as a replay with no prefix, so it takes its simplest
+  value. A value of the wrong type is a misuse error. The explicit phase runs every example
+  first. A failing example is reported at once, unshrunk, as `Explicit example 2 of 3 failed.`
+  with its values and no reproduce line. Examples don't count toward `runs`, and `stateful`
+  doesn't take them.
 - Environment overrides are read on the VM only: `SHERIFF_SEED` (hex), `SHERIFF_RUNS` and
   `SHERIFF_REPORT=json`. Under `flutter test`, the same names also work as `--dart-define` values.
   When both are set, the environment variable wins. On the web, settings come only from code.
@@ -423,9 +450,18 @@ sealed class Choice { }  // IntegerChoice(min, max, value, unbounded)
 
 1. **reproduce:** if `reproduce:` is given, replay only that choice sequence, then pass or fail
    with it. Nothing else runs.
-2. **exhaust:** only with `exhaustive:` (§3.6).
-3. **generate:** draw cases until `runs` valid ones pass, or one fails.
-4. **shrink:** see §3.5.
+2. **explicit:** run each of the `examples:` (§2.3, 0.2).
+3. **reuse:** replay the failures the database holds for this property (§3.7, 0.2).
+4. **exhaust:** only with `exhaustive:` (§3.6).
+5. **generate:** draw cases until `runs` valid ones pass, or one fails.
+6. **target:** only when some case called `t.target` (0.2). For each label, starting from its
+   best case, mutate one choice at a time and keep a mutant whose score for that label is
+   higher. Each mutation picks a random integer or float choice in the case and moves it by a
+   random step of ±1, ±2, ±4 … up to a quarter of its range, clamped; a boolean flips. The phase
+   runs `runs ~/ 2` cases in all (at least 10), shared across labels round-robin, and stops early
+   for a label after 20 mutants in a row bring no gain. A failing mutant is shrunk and reported
+   like any failure. The tested wording still counts only generate-phase cases.
+7. **shrink:** see §3.5.
 
 - **Replay rules.** A replayed value that no longer fits its constraints is clamped into range.
   Once the prefix is used up, every further draw takes its simplest value. A case that makes more
@@ -509,6 +545,22 @@ choices first, then lexicographically smaller by the simplicity order.
   `Exhaustive.maxSteps`, replaying each prefix on a fresh SUT. With `mergeStates`, a model state
   seen before at the same or a smaller depth is not expanded again. The report says "states merged
   by model".
+
+### 3.7 Failure database (0.2, P6; design §3.3)
+
+- **Where:** `.dart_tool/sheriff/database/` under the working directory (the package root under
+  `dart test` and `flutter test`), or the directory `SHERIFF_DB` names. The code that touches
+  files sits behind a conditional import, so `sheriff/lib` stays free of `dart:io` on the web.
+- **Key:** one file per property, named by the 8-hex-digit FNV-1a hash of `<declarer>
+  <description>`, holding one reproduce string per line, at most 10.
+- **Save:** when a property fails, the shrunk case's reproduce string is added to its file,
+  unless already there. A health check saves nothing.
+- **Reuse:** before exhaust and generate, each saved string is replayed. One that still fails is
+  shrunk and reported like any failure, so a fixed seed or a new seed alike see the old bug
+  first. One that passes, or no longer decodes, is removed. When every saved string passes, the
+  property carries on as usual.
+- **Misuse and I/O:** a file that can't be read or written is skipped silently; the database
+  never fails a property.
 
 ## 4. Report
 

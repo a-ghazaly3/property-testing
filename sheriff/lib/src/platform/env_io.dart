@@ -13,8 +13,11 @@ SheriffOverrides readEnvironment() {
     envSeed: env['SHERIFF_SEED'],
     envRuns: env['SHERIFF_RUNS'],
     envReport: env['SHERIFF_REPORT'],
+    envDatabase: env['SHERIFF_DB'],
     defineSeed: const String.fromEnvironment('SHERIFF_SEED'),
     defineRuns: const String.fromEnvironment('SHERIFF_RUNS'),
     defineReport: const String.fromEnvironment('SHERIFF_REPORT'),
+    defineDatabase: const String.fromEnvironment('SHERIFF_DB'),
+    filesAvailable: true,
   );
 }
