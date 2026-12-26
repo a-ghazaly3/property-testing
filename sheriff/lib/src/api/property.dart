@@ -50,6 +50,7 @@ void property(
   FutureOr<void> Function(TestCase t) body, {
   Settings? settings,
   Exhaustive? exhaustive,
+  List<Map<String, Object?>>? examples,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -63,6 +64,7 @@ void property(
     body,
     settings: settings,
     exhaustive: exhaustive,
+    examples: examples,
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -99,6 +101,7 @@ void forAll1<A>(
   List<String>? labels,
   Settings? settings,
   Exhaustive? exhaustive,
+  List<A>? examples,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -116,6 +119,7 @@ void forAll1<A>(
     },
     settings: settings,
     exhaustive: exhaustive,
+    examples: _examples1(labels, examples),
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -149,6 +153,7 @@ void forAll2<A, B>(
   List<String>? labels,
   Settings? settings,
   Exhaustive? exhaustive,
+  List<(A, B)>? examples,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -167,6 +172,7 @@ void forAll2<A, B>(
     },
     settings: settings,
     exhaustive: exhaustive,
+    examples: _examples(labels, examples, (e) => [e.$1, e.$2]),
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -191,6 +197,7 @@ void forAll3<A, B, C>(
   List<String>? labels,
   Settings? settings,
   Exhaustive? exhaustive,
+  List<(A, B, C)>? examples,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -210,6 +217,7 @@ void forAll3<A, B, C>(
     },
     settings: settings,
     exhaustive: exhaustive,
+    examples: _examples(labels, examples, (e) => [e.$1, e.$2, e.$3]),
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -235,6 +243,7 @@ void forAll4<A, B, C, D>(
   List<String>? labels,
   Settings? settings,
   Exhaustive? exhaustive,
+  List<(A, B, C, D)>? examples,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -255,6 +264,7 @@ void forAll4<A, B, C, D>(
     },
     settings: settings,
     exhaustive: exhaustive,
+    examples: _examples(labels, examples, (e) => [e.$1, e.$2, e.$3, e.$4]),
     reproduce: reproduce,
     testOn: testOn,
     timeout: timeout,
@@ -441,6 +451,7 @@ Future<void> checkProperty(
   FutureOr<void> Function(TestCase t) body, {
   Settings? settings,
   Exhaustive? exhaustive,
+  List<Map<String, Object?>>? examples,
   String? reproduce,
 }) {
   guardNotNested();
@@ -450,6 +461,7 @@ Future<void> checkProperty(
     body: body,
     settings: settings,
     exhaustive: exhaustive,
+    examples: examples,
     reproduce: reproduce,
   );
 }
@@ -460,6 +472,7 @@ void _declare(
   FutureOr<void> Function(TestCase t) body, {
   Settings? settings,
   Exhaustive? exhaustive,
+  List<Map<String, Object?>>? examples,
   String? reproduce,
   String? testOn,
   Timeout? timeout,
@@ -476,6 +489,7 @@ void _declare(
       body: body,
       settings: settings,
       exhaustive: exhaustive,
+      examples: examples,
       reproduce: reproduce,
     ),
     testOn: testOn,
@@ -504,3 +518,31 @@ void _checkLabels(String name, List<String>? labels, int count) {
 
 String _labelAt(List<String>? labels, int index) =>
     labels == null ? 'arg${index + 1}' : labels[index];
+
+/// [examples] of a one-input `forAll1` as maps from label to value.
+List<Map<String, Object?>>? _examples1<A>(
+  List<String>? labels,
+  List<A>? examples,
+) =>
+    examples == null
+        ? null
+        : [
+            for (final e in examples) {_labelAt(labels, 0): e},
+          ];
+
+/// [examples] of `forAll2`–`forAll4`, each split into its [parts], as maps
+/// from label to value.
+List<Map<String, Object?>>? _examples<E>(
+  List<String>? labels,
+  List<E>? examples,
+  List<Object?> Function(E example) parts,
+) =>
+    examples == null
+        ? null
+        : [
+            for (final e in examples)
+              {
+                for (final (i, value) in parts(e).indexed)
+                  _labelAt(labels, i): value,
+              },
+          ];

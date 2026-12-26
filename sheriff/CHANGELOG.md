@@ -26,6 +26,14 @@
   `registerGenerator<T>(g)`, glados's `any<T>()` and `Any.setDefault`, with
   defaults for the core types. They aren't called `any`, so they don't clash
   with mocktail's `any()`.
+- **hegel's extras (P6):** explicit `examples:` on every property declarer
+  (D43), `Settings.deadline`, `t.target` with a hill-climbing target phase,
+  and the failure database, which saves failures under
+  `.dart_tool/sheriff/database/` and replays them first (on by default on
+  the VM; `SHERIFF_DB=off` or `Settings(database: false)` turns it off).
+  `Phase` gains `explicit`, `reuse` and `target`. The record's `statistics`
+  has a `target` object when a case called `t.target`, and a failed explicit
+  example's `reproduce` is null.
 - **Fixed stateful steps:** `Behaviour.initialActions` and `finalActions` run
   first and last in every case, as kiri_check's `Initialize` and `Finalize`
   do. A class that `implements Behaviour` (rather than extending it) must add

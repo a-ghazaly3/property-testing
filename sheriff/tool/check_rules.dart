@@ -1,7 +1,8 @@
 // Checks two design rules on sheriff's library code (CLAUDE.md, spec §5):
 //
 // 1. No file under `lib/` imports or exports `dart:io`, except
-//    `lib/src/platform/env_io.dart`, which sits behind a conditional import.
+//    `lib/src/platform/env_io.dart` and `lib/src/platform/database_io.dart`,
+//    which sit behind conditional imports.
 // 2. No file under `lib/` uses `Random` from `dart:math`. Every random
 //    decision goes through the test case as a recorded choice (design §3.1).
 //
@@ -13,8 +14,12 @@
 // per violation, with the fix, to stderr and exits 1.
 import 'dart:io';
 
-/// The only file allowed to import `dart:io`, relative to the lib directory.
-const _ioAllowed = 'src/platform/env_io.dart';
+/// The only files allowed to import `dart:io`, relative to the lib
+/// directory. Each sits behind a conditional import.
+const _ioAllowed = {
+  'src/platform/env_io.dart',
+  'src/platform/database_io.dart',
+};
 
 void main(List<String> args) {
   final libDir = Directory(args.isEmpty ? 'lib' : args.first);
@@ -37,12 +42,14 @@ void main(List<String> args) {
     final relative = _relative(file.path, libDir.path);
     final source = _stripComments(file.readAsStringSync());
     for (final directive in _directives(source)) {
-      if (directive.uris.contains('dart:io') && relative != _ioAllowed) {
+      if (directive.uris.contains('dart:io') &&
+          !_ioAllowed.contains(relative)) {
         final line = _lineOf(source, directive.offset);
         violations.add(
             '${file.path}:$line: imports dart:io. sheriff/lib must run on the '
-            'VM, JS and wasm. Move the code that needs dart:io into '
-            'lib/$_ioAllowed and reach it through the conditional import:\n'
+            'VM, JS and wasm. Move the code that needs dart:io into a '
+            'platform file such as lib/src/platform/env_io.dart, and reach it '
+            'through a conditional import:\n'
             "    import 'package:sheriff/src/platform/env.dart'\n"
             "        if (dart.library.io) 'package:sheriff/src/platform/env_io.dart';");
       }

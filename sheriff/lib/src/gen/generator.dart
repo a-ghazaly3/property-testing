@@ -80,6 +80,10 @@ abstract class Generator<T> {
   /// ```
   Generator<T> where(bool Function(T value) test) => _Where(this, test);
 
+  bool _accepts(Object? value) => value is T;
+
+  String get _typeName => '$T';
+
   /// Draws one value outside a property: to look at what this generator
   /// makes, or to build a fixture.
   ///
@@ -180,3 +184,13 @@ final class _Where<T> extends Generator<T> implements CountsValues {
   @override
   int? get distinctValues => distinctValuesOf(_source);
 }
+
+/// Whether [value] is of the type [generator] makes, for an explicit
+/// example's value (spec §2.3). The draw's own type argument can be wider,
+/// as when the draw is the value of an arrow function.
+bool generatorAccepts(Generator<Object?> generator, Object? value) =>
+    generator._accepts(value);
+
+/// The type [generator] makes, as 'a T', for misuse messages.
+String generatorTypeName(Generator<Object?> generator) =>
+    'a ${generator._typeName}';

@@ -21,8 +21,15 @@ void main() {
   });
 
   test('phases are listed in the order they run (spec §3.3)', () {
-    expect(Phase.values,
-        [Phase.reproduce, Phase.exhaust, Phase.generate, Phase.shrink]);
+    expect(Phase.values, [
+      Phase.reproduce,
+      Phase.explicit,
+      Phase.reuse,
+      Phase.exhaust,
+      Phase.generate,
+      Phase.target,
+      Phase.shrink,
+    ]);
   });
 
   test('verbosity runs from quiet to verbose', () {

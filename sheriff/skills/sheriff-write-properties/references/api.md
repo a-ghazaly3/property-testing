@@ -34,6 +34,12 @@ Each one declares a `package:test` test. Call them at the top level of `main` or
 
 The body may be `async`. Await everything inside it.
 
+Explicit examples run before any random case, every time: `forAll1`–`forAll4` take
+`examples:` as values or records of the inputs (`examples: [(0, ''), (-1, 'x')]`), and
+`property` and `checkProperty` take maps from label to value (`examples: [{'amount': 'NaN'}]`).
+Give a value for every top-level draw. A failing example is reported as it is, unshrunk. Use them
+for the inputs someone already knows are risky, so they're checked on every run.
+
 - `Future<void> checkProperty(String description, FutureOr<void> Function(TestCase t) body, {Settings? settings, String? reproduce})`:
   runs a property inside the test that calls it, with the same phases, shrinking and failures as
   `property`. Use it where `property` can't declare the test, above all inside Flutter's
@@ -60,7 +66,7 @@ void main() {
     forAll2('max of two is one of them', integers(), integers(), (a, b) {
       final m = a > b ? a : b;
       expect(m == a || m == b, isTrue);
-    }, labels: ['a', 'b']);
+    }, labels: ['a', 'b'], examples: [(0, 0), (-1, 1)]);
 
     forAll3('addition is associative', integers(min: -1000, max: 1000),
         integers(min: -1000, max: 1000), integers(min: -1000, max: 1000),
@@ -107,6 +113,11 @@ The `t` a property body gets. sheriff creates it; you only call it.
   health check: the generators didn't make the cases the law needs. Ask for well below what
   the generators usually give, since the share varies with the seed.
 
+- `void target(double score, {String label = 'target'})`: asks sheriff to make `score` as high as
+  it can. After the random cases, the target phase changes the best case a little at a time and
+  keeps changes that raise the score, to reach inputs random cases rarely do: the largest total,
+  the longest queue. The score must be finite.
+
 `collect`, `classify` and `cover` never change which cases are drawn. A passing property prints
 their counts only with `Verbosity.verbose`; the `SHERIFF/1` record always carries them, under
 `statistics`.
@@ -130,6 +141,7 @@ void main() {
     t.collect(word.length, label: 'length');
     t.classify(word.isEmpty, 'empty');
     t.cover(10, flag, 'flag is true'); // about half the cases: 10 is safe
+    t.target(word.length.toDouble(), label: 'length'); // seek long words
     expect(word.split('').reversed.join().length, word.length);
   });
 }
@@ -137,14 +149,19 @@ void main() {
 
 ## `Settings`, `Phase`, `Verbosity`
 
-- `const Settings({int runs = 100, int? seed, int maxShrinks = 500, int maxSteps = 50, List<Phase> phases = Phase.values, Verbosity verbosity = Verbosity.normal})`:
+- `const Settings({int runs = 100, int? seed, int maxShrinks = 500, int maxSteps = 50, List<Phase> phases = Phase.values, Verbosity verbosity = Verbosity.normal, Duration? deadline, bool? database})`:
   pass as `settings:` to any property. `runs` counts valid cases. `maxSteps` is the most steps
-  in one `stateful` case (at least 1); other properties ignore it.
-- `enum Phase { reproduce, exhaust, generate, shrink }`: always run in this order. `exhaust` runs
-  only with `exhaustive:`.
+  in one `stateful` case (at least 1); other properties ignore it. `deadline` fails a case whose
+  body takes longer. `database` turns the failure database on or off; `null` (the default) means
+  on, on the VM, unless `SHERIFF_DB=off`. With it on, a failure is saved under
+  `.dart_tool/sheriff/database/` and replayed first on the next run, until it passes.
+- `enum Phase { reproduce, explicit, reuse, exhaust, generate, target, shrink }`: always run in
+  this order. `explicit` runs the `examples:`, `reuse` the database's saved failures, `exhaust`
+  only with `exhaustive:`, and `target` only when a case called `t.target`.
 - `enum Verbosity { quiet, normal, verbose }`: `normal` prints nothing for a passing property.
-- Environment overrides, on the VM only: `SHERIFF_SEED` (hex), `SHERIFF_RUNS`, and
-  `SHERIFF_REPORT=json` (one `SHERIFF/1 {…}` line per property). Under `flutter test`, pass the
+- Environment overrides, on the VM only: `SHERIFF_SEED` (hex), `SHERIFF_RUNS`,
+  `SHERIFF_REPORT=json` (one `SHERIFF/1 {…}` line per property), and `SHERIFF_DB` (`off`, or a
+  directory for the failure database). Under `flutter test`, pass the
   same names as `--dart-define=NAME=value`.
 
 ```dart

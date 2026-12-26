@@ -176,6 +176,25 @@ String formatFailure({
   return '$errorText\n\n${lines.join('\n')}';
 }
 
+/// The report for an explicit example that failed (spec §2.3): the error,
+/// which example it was, and its values. Explicit examples aren't shrunk,
+/// and have no reproduce line: the example itself reproduces it.
+String formatExplicitFailure({
+  required Object error,
+  required int index,
+  required int count,
+  required List<({String label, String value, int depth})> draws,
+  List<String> notes = const [],
+}) {
+  final lines = <String>[
+    'Explicit example ${index + 1} of $count failed.',
+    for (final draw in draws)
+      if (draw.depth == 0) '  ${draw.label} = ${_cut(draw.value)}',
+    for (final note in notes) '  note: ${_cut(note)}',
+  ];
+  return '${error.toString().trimRight()}\n\n${lines.join('\n')}';
+}
+
 String _cut(String value) {
   if (value.length <= 500) return value;
   final more = value.length - 500;

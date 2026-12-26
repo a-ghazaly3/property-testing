@@ -32,6 +32,8 @@ final class Settings {
     this.maxSteps = 50,
     this.phases = Phase.values,
     this.verbosity = Verbosity.normal,
+    this.deadline,
+    this.database,
   });
 
   /// How many valid cases the generate phase runs, unless one fails first.
@@ -57,6 +59,17 @@ final class Settings {
   /// it.
   final int maxSteps;
 
+  /// The longest one case's body may take, or `null` for no limit.
+  ///
+  /// A case that takes longer fails with a deadline error, which is shrunk
+  /// like any other failure.
+  final Duration? deadline;
+
+  /// Whether failures are saved and replayed first on the next run (the
+  /// failure database), or `null` to leave it to the environment: on on the
+  /// VM unless `SHERIFF_DB=off`, and off on the web.
+  final bool? database;
+
   /// Which phases run, in their fixed order. See [Phase].
   final List<Phase> phases;
 
@@ -70,6 +83,12 @@ enum Phase {
   /// given, nothing else runs.
   reproduce,
 
+  /// Runs each of the property's `examples:`.
+  explicit,
+
+  /// Replays the failures the failure database saved for this property.
+  reuse,
+
   /// Checks every input within the generators' bounds, up to the budget of
   /// the property's `exhaustive:` argument. It runs only when that argument
   /// is given.
@@ -77,6 +96,9 @@ enum Phase {
 
   /// Draws random cases until [Settings.runs] valid ones pass, or one fails.
   generate,
+
+  /// Hill-climbs on the scores cases gave `TestCase.target`, when any did.
+  target,
 
   /// Shrinks a failing case to a simpler one that still fails the same way.
   shrink,

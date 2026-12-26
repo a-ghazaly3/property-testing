@@ -78,3 +78,7 @@ coverage estimate when the budget runs out. Next: P5, then stateful exhaustive (
 its stateful parity needs only `Initialize` and `Finalize`, now `initialActions` and
 `finalActions`. With these, every kiri_check and glados feature in the README's migration table
 has a sheriff call. Stateful exhaustive search (A14) moves to the extras with the rest of P7.
+
+**2026-12-26, evening:** P5 merged (#10): kiri_check and glados parity is done, and the connect
+app runs on it. P6 is in review: explicit examples (D43), `deadline`, `target` and the failure
+database. Next: P7 (laws, stateful exhaustive, swarm), then X1.

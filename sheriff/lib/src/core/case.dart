@@ -191,9 +191,11 @@ final class ConcreteTestCase implements TestCase {
     this.edgeBias = 0,
     this.collectionMean = 2,
     bool probe = false,
+    Map<String, Object?>? example,
   })  : _prefix = prefix,
         _prng = prng,
-        _probe = probe {
+        _probe = probe,
+        _example = example {
     if (!(edgeBias >= 0 && edgeBias <= 1)) {
       throw ArgumentError.value(
         edgeBias,
@@ -229,6 +231,11 @@ final class ConcreteTestCase implements TestCase {
   /// phase would try for it, and [probeSize] multiplies their counts.
   ConcreteTestCase.probe(Prng prng) : this(prng: prng, probe: true);
 
+  /// A case for one explicit example (spec §2.3): a draw whose label is in
+  /// [values] returns that value, and every other choice takes its simplest
+  /// value.
+  ConcreteTestCase.example(Map<String, Object?> values) : this(example: values);
+
   /// The concrete case behind [t], for a generator to make choices through.
   ///
   /// ```dart
@@ -262,6 +269,11 @@ final class ConcreteTestCase implements TestCase {
   final List<Choice<Object>> _prefix;
   final Prng? _prng;
   final bool _probe;
+  final Map<String, Object?>? _example;
+  final Map<String, double> _targets = {};
+
+  /// The scores [target] recorded, by label: the highest for each.
+  Map<String, double> get targets => UnmodifiableMapView(_targets);
 
   /// For a [ConcreteTestCase.probe] case, the product of the number of
   /// values each choice could have taken: one estimate of the size of the
@@ -557,6 +569,32 @@ final class ConcreteTestCase implements TestCase {
     final depth = _drawDepth;
     if (depth == 0) _topLevelDraws++;
     final name = label ?? (depth == 0 ? 'draw $_topLevelDraws' : 'draw');
+    final example = _example;
+    if (example != null) {
+      if (example.containsKey(name) && (label != null || depth == 0)) {
+        final value = example[name];
+        if (!generatorAccepts(generator, value)) {
+          misuse(
+            "examples: the value for '$name' is ${_describe(value)}, and "
+                'its draw makes ${generatorTypeName(generator)}.',
+            "examples: [{'$name': ...}]  // ${generatorTypeName(generator)}",
+          );
+        }
+        final span = _openSpan(name);
+        _drawn.add(DrawnValue._(name, value, depth, span, true, generator));
+        _closeThrough(span);
+        // The generator makes a T, and generatorAccepts checked the value
+        // against the generator's type.
+        return value as T;
+      }
+      if (depth == 0) {
+        misuse(
+          "examples: an example has no value for '$name', which the property "
+              'draws. Give every top-level draw a value.',
+          "examples: [{'$name': ...}]",
+        );
+      }
+    }
     final span = _openSpan(name);
     _drawDepth++;
     try {
@@ -617,6 +655,20 @@ final class ConcreteTestCase implements TestCase {
     );
   }
 
+  @override
+  void target(double score, {String label = 'target'}) {
+    _checkNotFinished();
+    if (!score.isFinite) {
+      misuse(
+        "target(${showDouble(score)}, label: '$label'): the score must be a "
+            'finite number.',
+        "t.target(score.isFinite ? score : 0, label: '$label');",
+      );
+    }
+    final previous = _targets[label];
+    if (previous == null || score > previous) _targets[label] = score;
+  }
+
   // ---------------------------------------------------------------------
   // Internals.
 
@@ -673,3 +725,6 @@ final class ConcreteTestCase implements TestCase {
     }
   }
 }
+
+String _describe(Object? value) =>
+    value == null ? 'null' : 'a ${value.runtimeType} ($value)';

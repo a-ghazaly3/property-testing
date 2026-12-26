@@ -83,7 +83,7 @@ Map<String, Object?> failureRecord({
   required List<({String label, String value, int depth})> draws,
   required int cases,
   required int shrinks,
-  required String reproduce,
+  required String? reproduce,
   List<String>? steps,
   String? stepFailure,
   List<String> notes = const [],

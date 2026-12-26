@@ -11,6 +11,7 @@ final class Statistics {
   final Map<String, Map<String, int>> _collect = {};
   final Map<String, int> _classify = {};
   final Map<String, ({double percent, int hits})> _cover = {};
+  final Map<String, double> _target = {};
 
   /// How many valid cases were added.
   int get cases => _cases;
@@ -18,6 +19,7 @@ final class Statistics {
   /// Adds what the valid case [t] recorded.
   void add(ConcreteTestCase t) {
     _cases++;
+    t.targets.forEach(noteTarget);
     for (final (:label, :value) in t.collected) {
       final counts = _collect.putIfAbsent(label, () => {});
       final key = '$value';
@@ -38,6 +40,15 @@ final class Statistics {
       );
     }
   }
+
+  /// Records [score] for the `target` [label], keeping the highest.
+  void noteTarget(String label, double score) {
+    final previous = _target[label];
+    if (previous == null || score > previous) _target[label] = score;
+  }
+
+  /// The highest score each `target` label reached.
+  Map<String, double> get targets => Map.unmodifiable(_target);
 
   /// The cases a `cover` label needs out of [cases]: [percent] of them, rounded
   /// up.
@@ -85,6 +96,8 @@ final class Statistics {
               'met': hits >= _needed(percent),
             },
         ],
+        // Only when some case called target, so older records are unchanged.
+        if (_target.isNotEmpty) 'target': <String, Object?>{..._target},
       };
 
   /// The lines a verbose passing run prints after its wording, one per
@@ -99,6 +112,8 @@ final class Statistics {
             in _cover.entries)
           '  $label: ${grouped(hits)} of ${grouped(_cases)} cases '
               '(needs ${grouped(_needed(percent))})',
+        for (final MapEntry(key: label, value: best) in _target.entries)
+          '  target $label: ${_number(best)}',
       ];
 }
 

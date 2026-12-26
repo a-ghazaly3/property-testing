@@ -264,8 +264,8 @@
           "$ref": "#/$defs/count"
         },
         "reproduce": {
-          "description": "The reproduce string that replays the case (spec §4.4).",
-          "type": "string",
+          "description": "The reproduce string that replays the case (spec §4.4), or null when an explicit example failed (spec §2.3).",
+          "type": ["string", "null"],
           "pattern": "^sheriff1:[A-Za-z0-9_-]*$"
         }
       }
@@ -303,6 +303,11 @@
               "met": { "type": "boolean" }
             }
           }
+        },
+        "target": {
+          "description": "For each t.target label, the highest score any case reached (spec §2.2, 0.2). Present only when some case called t.target.",
+          "type": "object",
+          "additionalProperties": { "type": "number" }
         }
       }
     }
